@@ -6,7 +6,7 @@ const $=id=>document.getElementById(id);
 const urlParams=new URLSearchParams(location.search);
 let viewerId=urlParams.get('as')||'ananya';
 const state={
-  mode:'explore',scene:'courtyard',viewerColor:'#607e72',
+  mode:'explore',scene:'courtyard',era:'twilight',viewerColor:'#607e72',
   draft:[],saved:[],peers:[],destinations:[],selected:null,suggestion:null,
 };
 let snapshot=null,worldSocket=null,inspectedItem=null;
@@ -80,6 +80,48 @@ document.querySelectorAll('.tab').forEach(btn=>{
     document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',String(b===btn)));
     document.querySelectorAll('.tab-panel').forEach(p=>p.hidden=p.id!==`panel-${target}`);
   });
+});
+
+// Era lighting toggle (preserves selected tab/story when switching eras or travelling)
+document.querySelectorAll('.era-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    state.era=btn.dataset.era;
+    document.querySelectorAll('.era-btn').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
+    if(state.era==='1940s')toast('Viewing in 1940s heirloom tone (imagined layout).');
+  });
+});
+
+// Permission-scoped global search
+let searchTimer=null;
+async function runSearch(){
+  const q=$('global-search').value.trim();
+  const pop=$('search-results');
+  if(!q){pop.hidden=true;return;}
+  const r=await fetch(`/api/search?as=${encodeURIComponent(viewerId)}&q=${encodeURIComponent(q)}`);
+  if(!r.ok){pop.hidden=true;return;}
+  const {results}=await r.json();
+  if(!results.length){
+    pop.innerHTML='<small style="padding:8px 10px;display:block">No accessible matches found.</small>';
+    pop.hidden=false;return;
+  }
+  pop.replaceChildren(...results.map(hit=>{
+    const b=document.createElement('button');b.type='button';b.className='search-hit';
+    b.innerHTML=`<strong>${escapeHtml(hit.title)}</strong><small>${escapeHtml(hit.type.toUpperCase())} · ${escapeHtml(hit.subtitle)}</small>`;
+    b.addEventListener('click',()=>{
+      if(hit.scene&&state.destinations.some(d=>d.id===hit.scene))setScene(hit.scene);
+      if(hit.tab)document.querySelector(`[data-tab="${hit.tab}"]`)?.click();
+      pop.hidden=true;$('global-search').value='';
+    });
+    return b;
+  }));
+  pop.hidden=false;
+}
+$('global-search').addEventListener('input',()=>{
+  clearTimeout(searchTimer);searchTimer=setTimeout(runSearch,160);
+});
+$('global-search').addEventListener('keydown',e=>{if(e.key==='Escape'){$('search-results').hidden=true;}});
+document.addEventListener('click',e=>{
+  if(!e.target.closest('.search-wrap'))$('search-results').hidden=true;
 });
 
 function setScene(next){

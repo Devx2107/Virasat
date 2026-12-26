@@ -17,6 +17,10 @@
       <a class="brand" href="/">Virasat <span lang="hi">विरासत</span></a>
       <nav id="destinations" aria-label="Travel destinations"></nav>
       <div class="top-right">
+        <div class="search-wrap">
+          <input id="global-search" type="search" placeholder="Search memories…" aria-label="Search accessible memories" autocomplete="off">
+          <div id="search-results" class="search-pop" hidden role="listbox"></div>
+        </div>
         <label class="viewer-pick" for="viewer">
           <span>As</span>
           <select id="viewer" aria-label="Active family member"></select>
@@ -33,7 +37,14 @@
               <p class="overline">THE FAMILY MUSEUM</p>
               <h1 id="scene-title">The ancestral home</h1>
             </div>
-            <span class="peers-badge" id="peers-badge">1 online</span>
+            <div class="stage-meta">
+              <div class="era-pill" role="group" aria-label="Era lighting">
+                <button type="button" class="era-btn" data-era="twilight" aria-pressed="true">Twilight</button>
+                <button type="button" class="era-btn" data-era="1940s" aria-pressed="false">1940s</button>
+                <button type="button" class="era-btn" data-era="afternoon" aria-pressed="false">Sunlit</button>
+              </div>
+              <span class="peers-badge" id="peers-badge">1 online</span>
+            </div>
           </div>
           <div class="frame">
             <canvas id="map" width="400" height="272" tabindex="0" aria-label="Walk with arrow keys or WASD. Approach a clue to reveal a memory. Press E to replay a nearby memory."></canvas>

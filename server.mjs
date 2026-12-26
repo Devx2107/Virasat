@@ -141,6 +141,10 @@ const server = createServer(async (request, response) => {
     if (request.method === 'GET' && url.pathname === '/api/world') {
       return send(response, 200, store.snapshotFor(viewerFrom(url)));
     }
+    if (request.method === 'GET' && url.pathname === '/api/search') {
+      const q = url.searchParams.get('q') || '';
+      return send(response, 200, { results: store.searchFor(viewerFrom(url), q) });
+    }
     if (request.method === 'GET' && url.pathname.startsWith('/api/invite/')) {
       const token = url.pathname.slice('/api/invite/'.length).trim();
       const inv = store.getInvitationByToken(token);

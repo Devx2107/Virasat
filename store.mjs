@@ -859,7 +859,109 @@ export class VirasatStore {
     return { draft, memory: mem };
   }
 
-  async addMemory({ ownerId, scene = 'courtyard', audience = 'family', origin = 'Voice memory', language = '', transcript, recordedTranscript = '', corrected = false, audioId = null, photoFileName = null, segments = [], objects = [] }) {
+  /**
+   * Permission-scoped global search.
+   * Never leaks hidden capsules, sealed capsule contents, withdrawn memories,
+   * private clips, or unauthorized destinations / linked photo captions.
+   */
+  searchFor(viewerId, rawQuery) {
+    const q = String(rawQuery || '').trim().toLowerCase();
+    if (!q || q.length > 120) return [];
+    const view = this.snapshotFor(viewerId);
+    const hits = [];
+
+    for (const mem of view.memories) {
+      const objNames = (mem.objects || []).map(o => o.label).join(' ');
+      if (`${mem.transcript} ${mem.origin} ${mem.ownerName} ${mem.scene} ${objNames}`.toLowerCase().includes(q)) {
+        hits.push({
+          type: 'memory',
+          id: mem.id,
+          title: mem.objects?.[0]?.label || mem.origin,
+          subtitle: `${mem.ownerName} · ${mem.scene}`,
+          scene: mem.scene,
+          tab: 'journal',
+        });
+      }
+    }
+    for (const story of view.stories) {
+      const accText = story.accounts.map(a => `${a.ownerName} ${a.quote} ${a.place} ${a.dateLabel}`).join(' ');
+      if (`${story.title} ${story.neutralQuestion} ${accText}`.toLowerCase().includes(q)) {
+        hits.push({
+          type: 'story',
+          id: story.id,
+          title: story.title,
+          subtitle: `${story.accounts.length} accessible account${story.accounts.length === 1 ? '' : 's'}`,
+          scene: null,
+          tab: 'stories',
+        });
+      }
+    }
+    for (const cap of view.capsules) {
+      // Only match contentText if viewer canOpen; NEVER search sealed/guardian-hidden contents!
+      const searchable = `${cap.title} ${cap.ownerName} ${cap.milestone || ''} ${cap.canOpen ? (cap.contentText || '') : ''}`.toLowerCase();
+      if (searchable.includes(q)) {
+        hits.push({
+          type: 'capsule',
+          id: cap.id,
+          title: cap.title,
+          subtitle: `${cap.status === 'released' ? 'Released' : 'Sealed'} capsule · from ${cap.ownerName}`,
+          scene: null,
+          tab: 'capsules',
+        });
+      }
+    }
+    for (const d of view.discoveries) {
+      if (`${d.claim} ${d.source} ${d.person} ${d.place} ${d.questionForRelative}`.toLowerCase().includes(q)) {
+        hits.push({
+          type: 'discovery',
+          id: d.id,
+          title: d.claim || d.rawText,
+          subtitle: `${d.certainty}${d.source ? ` · Source: ${d.source}` : ''}`,
+          scene: null,
+          tab: 'guide',
+        });
+      }
+    }
+    for (const p of view.photos) {
+      const searchable = `${p.caption} ${p.ownerName} ${p.linkedLabel || ''}`.toLowerCase();
+      if (searchable.includes(q)) {
+        hits.push({
+          type: 'photo',
+          id: p.id,
+          title: p.caption || 'Family photo',
+          subtitle: p.linkedLabel ? `Photo · linked to ${p.linkedLabel}` : `Photo by ${p.ownerName}`,
+          scene: null,
+          tab: 'journal',
+        });
+      }
+    }
+    return hits.slice(0, 12);
+  }
+
+  /**
+   * Computes effective tree/object support across independent accessible sources:
+   * - If Dadi's mango tree is withdrawn and Papa independently remembers an unnamed tree
+   *   at the same spot, the tree stays (kind: 'unknown', label: 'Tree') and mangoes vanish.
+   * - Derived entries pointing only to a withdrawn source (`derivedFromMemoryId`) are filtered out.
+   */
+  resolveEffectiveObjects(viewerId) {
+    const view = this.snapshotFor(viewerId);
+    const activeMemoryIds = new Set(view.memories.map(m => m.id));
+    const independentObjects = view.objects.filter(obj => {
+      const mem = view.memories.find(m => m.id === obj.memoryId);
+      if (mem?.derivedFromMemoryId && !activeMemoryIds.has(mem.derivedFromMemoryId)) return false;
+      return true;
+    });
+    const hasMango = independentObjects.some(o => o.kind === 'mango');
+    const hasGenericTree = independentObjects.some(o => o.kind === 'unknown' && /tree/i.test(o.label));
+    return {
+      objects: independentObjects,
+      hasMango,
+      hasAnyTree: hasMango || hasGenericTree || independentObjects.some(o => o.kind === 'neem'),
+    };
+  }
+
+  async addMemory({ ownerId, scene = 'courtyard', audience = 'family', origin = 'Voice memory', language = '', transcript, recordedTranscript = '', corrected = false, audioId = null, photoFileName = null, segments = [], derivedFromMemoryId = null, objects = [] }) {
     if (!isMember(ownerId)) throw new Error('Unknown storyteller.');
     const safeScene = ['courtyard', 'station', 'lahore'].includes(scene) ? scene : 'courtyard';
     const safeAudience = audience === 'private' || audience === 'family' || Array.isArray(audience)
@@ -887,6 +989,7 @@ export class VirasatStore {
       photoUrl: photoFileName ? `/api/photo/${photoFileName}` : null,
       photoFileName,
       segments: safeSegments,
+      derivedFromMemoryId: derivedFromMemoryId || null,
       withdrawn: false,
       createdAt: new Date().toISOString(),
       objects: objects.map((obj, idx) => ({

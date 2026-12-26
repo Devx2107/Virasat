@@ -684,7 +684,25 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
     }
     actors.push({y:player.y,draw:()=>avatar(ctx,Math.round(player.x),Math.round(player.y),now,Boolean(dx||dy),player.facing,state.viewerColor||'#607e72')});
     actors.sort((a,b)=>a.y-b.y).forEach(actor=>actor.draw());
-    drawFireflies(ctx,now,scene);
+    drawFireflies(ctx,state.era==='afternoon'?0:now,scene);
+
+    // Multi-era visual tint overlay so visitors can revisit the same place in different eras
+    if(state.era==='1940s'){
+      ctx.save();
+      ctx.fillStyle='rgba(122, 86, 48, 0.28)';
+      ctx.fillRect(0,0,WIDTH,HEIGHT);
+      const vig=ctx.createRadialGradient(WIDTH/2,HEIGHT/2,70,WIDTH/2,HEIGHT/2,240);
+      vig.addColorStop(0,'rgba(0,0,0,0)');
+      vig.addColorStop(1,'rgba(28,18,10,0.48)');
+      ctx.fillStyle=vig;
+      ctx.fillRect(0,0,WIDTH,HEIGHT);
+      ctx.restore();
+    } else if(state.era==='afternoon'){
+      ctx.save();
+      ctx.fillStyle='rgba(255, 224, 162, 0.16)';
+      ctx.fillRect(0,0,WIDTH,HEIGHT);
+      ctx.restore();
+    }
 
     // Portal prompt detection
     let portal=null;
