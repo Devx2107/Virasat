@@ -291,6 +291,38 @@ const server = createServer(async (request, response) => {
       broadcastWorld();
       return send(response, 200, { world: store.snapshotFor(viewerId) });
     }
+    if (url.pathname === '/api/stories/compare') {
+      if (!key) return send(response, 409, { error: 'Connect your Sarvam API key to compare accounts.' });
+      // Strictly compare ONLY accounts accessible to the current viewer.
+      const view = store.snapshotFor(viewerId);
+      const story = view.stories.find(s => s.id === body.storyId);
+      if (!story) return send(response, 404, { error: 'Story not found.' });
+      if (story.accounts.length < 2) {
+        return send(response, 200, { comparison: 'Only one accessible account is available right now. Ask a relative to add another perspective.', neutralQuestion: story.neutralQuestion, elapsedMs: 0 });
+      }
+      const lines = story.accounts.map(a => `- ${a.ownerName}${a.dateLabel ? ` (${a.dateLabel})` : ''}${a.place ? ` [${a.place}]` : ''}: "${a.quote}"`).join('\n');
+      const cmpPrompt = `You are a careful family historian. Compare these accessible accounts without overwriting any speaker or treating a birthday/visit as proof of permanent residence. Return ONLY valid JSON: { "comparison": "2 short sentences noting what aligns, what differs, and what remains open", "neutralQuestion": "1 short non-leading question to ask on a family call" }.`;
+      const started = Date.now();
+      const result = await fetch(base + '/v2/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'api-subscription-key': key },
+        signal: AbortSignal.any([AbortSignal.timeout(12000), responseSignal(response)]),
+        body: JSON.stringify({
+          model: 'sarvam-105b-conversations', max_tokens: 300, temperature: 0,
+          response_format: { type: 'json_object' },
+          messages: [{ role: 'system', content: cmpPrompt }, { role: 'user', content: lines }],
+        }),
+      });
+      if (!result.ok) return send(response, 502, { error: httpErrorMessage('Sarvam 105B', result.status) });
+      const completion = await result.json();
+      const parsed = parseJsonReply(completion.choices?.[0]?.message?.content);
+      return send(response, 200, {
+        comparison: String(parsed.comparison || '').trim(),
+        neutralQuestion: String(parsed.neutralQuestion || story.neutralQuestion).trim(),
+        accountCount: story.accounts.length,
+        elapsedMs: Date.now() - started,
+      });
+    }
 
     // Onboarding / First Discovery routes
     if (url.pathname === '/api/onboarding/parse') {

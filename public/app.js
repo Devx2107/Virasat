@@ -529,11 +529,58 @@ function renderStories(){
     const box=document.createElement('div');box.className='card-box';
     box.innerHTML=`<h4>${escapeHtml(s.title)}</h4>
       <div class="neutral-q"><strong>Question first:</strong> ${escapeHtml(s.neutralQuestion)}</div>`;
+    const qRow=document.createElement('div');qRow.className='vote-row';
+    const speakQ=document.createElement('button');speakQ.type='button';speakQ.className='mini';speakQ.textContent='Listen (Bulbul)';
+    speakQ.addEventListener('click',()=>speakText(s.neutralQuestion,'en-IN',speakQ));
+    const askLink=document.createElement('button');askLink.type='button';askLink.className='mini';askLink.textContent='Ask via invite';
+    askLink.addEventListener('click',async()=>{
+      const r=await fetch(`/api/invitations?as=${encodeURIComponent(viewerId)}`,{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({question:s.neutralQuestion,context:'Share your recollection in your own words. All earlier accounts stay preserved.'}),
+      });
+      if(r.ok){
+        const d=await r.json();
+        toast(`Invite link ready: ${d.link}`);
+        document.querySelector('[data-tab="invite"]').click();
+      }
+    });
+    const cmpBtn=document.createElement('button');cmpBtn.type='button';cmpBtn.className='mini';cmpBtn.textContent='Compare (105B)';
+    const cmpBox=document.createElement('p');cmpBox.className='evidence-sub';cmpBox.hidden=true;
+    cmpBtn.addEventListener('click',async()=>{
+      cmpBox.hidden=false;cmpBox.textContent='Comparing accessible accounts with Sarvam 105B…';
+      try{
+        const r=await fetch(`/api/stories/compare?as=${encodeURIComponent(viewerId)}`,{
+          method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({storyId:s.id}),
+        });
+        const d=await r.json();
+        if(!r.ok)throw new Error(d.error);
+        cmpBox.textContent=`${d.comparison}${d.neutralQuestion?' · Ask: '+d.neutralQuestion:''}${d.elapsedMs?` (${d.elapsedMs}ms)`:''}`;
+      }catch(err){cmpBox.textContent=err.message;}
+    });
+    qRow.append(speakQ,askLink,cmpBtn);
+    box.append(qRow,cmpBox);
+
     for(const acc of s.accounts){
       const el=document.createElement('div');el.className='acct';
       el.innerHTML=`<strong>${escapeHtml(acc.ownerName)}${acc.dateLabel?' · '+escapeHtml(acc.dateLabel):''}${acc.place?' · '+escapeHtml(acc.place):''}</strong>
         <p>“${escapeHtml(acc.quote)}”</p>
         ${acc.translation?`<small>${escapeHtml(acc.translation)}</small>`:''}`;
+      const tools=document.createElement('div');tools.className='vote-row';
+      const trBtn=document.createElement('button');trBtn.type='button';trBtn.className='mini';trBtn.textContent='Translate (Mayura)';
+      const trOut=document.createElement('small');trOut.hidden=true;
+      trBtn.addEventListener('click',async()=>{
+        trOut.hidden=false;trOut.textContent='Translating…';
+        try{
+          const r=await fetch('/api/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:acc.quote,target:'en-IN'})});
+          const d=await r.json();
+          if(!r.ok)throw new Error(d.error);
+          trOut.textContent=`Mayura: ${d.translatedText}`;
+        }catch(err){trOut.textContent=err.message;}
+      });
+      const spBtn=document.createElement('button');spBtn.type='button';spBtn.className='mini';spBtn.textContent='Play (Bulbul)';
+      spBtn.addEventListener('click',()=>speakText(acc.quote,acc.language||'en-IN',spBtn));
+      tools.append(trBtn,spBtn);
+      el.append(tools,trOut);
       box.appendChild(el);
     }
     if(s.proposedLink){
@@ -576,6 +623,24 @@ function renderStories(){
     box.appendChild(form);
     return box;
   }));
+}
+
+async function speakText(text,language='en-IN',btn=null){
+  if(!keyReady){$('api-dialog').showModal();return;}
+  const orig=btn?.textContent;
+  if(btn){btn.disabled=true;btn.textContent='Speaking…';}
+  try{
+    const r=await fetch('/api/speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language})});
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.error);
+    if(d.audioBase64){
+      const a=new Audio(`data:audio/wav;base64,${d.audioBase64}`);
+      a.play().catch(()=>{
+        $('audio').src=`data:audio/wav;base64,${d.audioBase64}`;$('audio').hidden=false;
+      });
+    }
+  }catch(err){toast(err.message);}
+  finally{if(btn){btn.disabled=false;btn.textContent=orig;}}
 }
 
 function renderCapsules(){
