@@ -14,8 +14,11 @@ const undo=[];
 let keyReady=false,recording=null,connecting=false,finishing=false,pending=false;
 let version=0,requestController,sourceAudio=null,draftOrigin='';
 let drag=null,noticeTimer,currentAudioUrl='',draftAudioUrl='';
-let appliedTranscript='',recordedTranscript='';
+let appliedTranscript='',recordedTranscript='',recordedSegments=[];
 let language='',pendingQuestion='',lastTimingMs=null,lastNearbyId='',lastPortalKey='';
+// WebRTC proximity voice state (starts muted / listen-only)
+let localVoiceStream=null,voiceCtx=null;
+const peerConns=new Map(); // peerId -> { pc, gain, audio }
 
 const blockLabels={
   doorway:'the doorway path',gate:'the gate entrance',well:'the stone well',
@@ -137,6 +140,7 @@ function applySnapshot(data){
   }
   renderDestinations();
   paintJournal();
+  renderPhotos();
   renderGuide();
   renderGather();
   renderStories();
@@ -156,6 +160,10 @@ function connectWorld(){
       state.peers=(msg.peers||[]).filter(p=>p.viewerId!==viewerId);
       const count=state.peers.length+1;
       $('peers-badge').textContent=`${count} online`;
+      updateProximityAudio();
+    }
+    if(msg.event==='rtc.offer'||msg.event==='rtc.answer'||msg.event==='rtc.ice'){
+      handleRtcSignal(msg).catch(()=>{});
     }
   });
   ws.addEventListener('close',()=>{
@@ -235,15 +243,70 @@ function paintJournal(){
   $('discoveries').replaceChildren(...entries);
 }
 
+function formatSec(sec){
+  const s=Math.max(0,Math.floor(sec||0));
+  return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+}
+
+function renderPhotos(){
+  const photos=snapshot?.photos||[];
+  $('photos-section').hidden=!photos.length;
+  $('photos-grid').replaceChildren(...photos.map(p=>{
+    const card=document.createElement('div');card.className='photo-card';
+    const img=document.createElement('img');img.src=p.photoUrl;img.alt=p.caption||'Family photo';
+    const cap=document.createElement('small');cap.textContent=p.caption||p.ownerName;
+    card.append(img,cap);
+    if(p.linkedLabel){
+      const link=document.createElement('div');link.className='photo-link';
+      link.textContent=`◈ ${p.linkedLabel}`;
+      card.appendChild(link);
+    }
+    return card;
+  }));
+}
+
 function renderEvidence(item){
   inspectedItem=item;
   $('evidence').hidden=false;
   $('ev-translation').hidden=true;
   $('evidence-title').textContent=item.label;
   $('evidence-origin').textContent=[item.ownerName,item.origin,item.language?`Saaras ${item.language}`:''].filter(Boolean).join(' · ');
+  $('evidence-photo').hidden=!item.photoUrl;
+  if(item.photoUrl)$('evidence-photo').src=item.photoUrl;
   const quote=item.quote||'';
   $('evidence-quote').textContent=quote?`“${quote}”`:'';
   $('evidence-quote').hidden=!quote;
+  // Clickable timestamped lines for jumping directly to words in the audio clip
+  const segs=(item.segments&&item.segments.length)?item.segments:[];
+  const fallbackLines=!segs.length&&item.audioUrl&&item.transcript?item.transcript.split(/(?<=[.!?।])\s+/).filter(Boolean):[];
+  const linesWrap=$('evidence-lines');
+  if(segs.length){
+    linesWrap.hidden=false;
+    linesWrap.replaceChildren(...segs.map(seg=>{
+      const b=document.createElement('button');b.type='button';b.className='line-btn';
+      b.innerHTML=`<span class="line-ts">${formatSec(seg.startSec)}</span><span>${escapeHtml(seg.text)}</span>`;
+      b.addEventListener('click',()=>{
+        const a=$('audio');
+        if(!a.src)return;
+        a.currentTime=Math.max(0,seg.startSec||0);
+        a.play().catch(()=>{});
+      });
+      return b;
+    }));
+  } else if(fallbackLines.length>1){
+    linesWrap.hidden=false;
+    linesWrap.replaceChildren(...fallbackLines.map((ln,idx)=>{
+      const b=document.createElement('button');b.type='button';b.className='line-btn';
+      b.innerHTML=`<span class="line-ts">#${idx+1}</span><span>${escapeHtml(ln)}</span>`;
+      b.addEventListener('click',()=>{
+        const a=$('audio');
+        if(!a.src||!a.duration)return;
+        a.currentTime=(idx/fallbackLines.length)*a.duration;
+        a.play().catch(()=>{});
+      });
+      return b;
+    }));
+  } else linesWrap.hidden=true;
   const tags=[];
   const addTag=(text,kind='speech')=>{
     const s=document.createElement('span');s.className='tag';s.dataset.kind=kind;s.textContent=text;tags.push(s);
@@ -504,7 +567,115 @@ async function postGather(body){
   if(!r.ok)toast((await r.json()).error);
 }
 
-$('gather-mic').addEventListener('click',()=>{micMuted=!micMuted;renderGather();});
+// Live WebRTC proximity voice helpers (muted by default; connects only after unmuting)
+function ensureVoiceCtx(){
+  if(!voiceCtx)voiceCtx=new (window.AudioContext||window.webkitAudioContext)();
+  if(voiceCtx.state==='suspended')voiceCtx.resume().catch(()=>{});
+  return voiceCtx;
+}
+function computePeerGain(peer){
+  const g=snapshot?.gathering;
+  const pc=g?.privateCall?.members;
+  if(pc){
+    const amIn=pc.includes(viewerId);
+    const peerIn=pc.includes(peer.viewerId);
+    return amIn&&peerIn?1:0; // Private call: outsiders hear neither side.
+  }
+  if(peer.scene!==state.scene)return 0;
+  const dist=Math.hypot(peer.x-world.x,peer.y-world.y);
+  if(dist<=68)return 1;
+  if(dist>=135)return 0;
+  return +(1-(dist-68)/(135-68)).toFixed(2);
+}
+function updateProximityAudio(){
+  for(const [pid,entry] of peerConns.entries()){
+    const peer=state.peers.find(p=>p.viewerId===pid);
+    if(!peer){entry.pc.close();peerConns.delete(pid);continue;}
+    if(entry.gain)entry.gain.gain.value=computePeerGain(peer);
+  }
+}
+function getOrCreatePeer(peerId){
+  if(peerConns.has(peerId))return peerConns.get(peerId);
+  const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+  const entry={pc,gain:null,audio:new Audio()};
+  entry.audio.autoplay=true;
+  if(localVoiceStream){
+    for(const track of localVoiceStream.getAudioTracks())pc.addTrack(track,localVoiceStream);
+  }
+  pc.onicecandidate=e=>{
+    if(e.candidate&&worldSocket?.readyState===WebSocket.OPEN){
+      worldSocket.send(JSON.stringify({event:'rtc.ice',to:peerId,data:e.candidate}));
+    }
+  };
+  pc.ontrack=e=>{
+    const stream=e.streams[0];if(!stream)return;
+    try{
+      const ctx=ensureVoiceCtx();
+      const src=ctx.createMediaStreamSource(stream);
+      const gain=ctx.createGain();
+      entry.gain=gain;
+      src.connect(gain);gain.connect(ctx.destination);
+      updateProximityAudio();
+    }catch{
+      entry.audio.srcObject=stream;
+    }
+  };
+  peerConns.set(peerId,entry);
+  return entry;
+}
+async function startVoiceConnections(){
+  for(const peer of state.peers){
+    if(peerConns.has(peer.viewerId))continue;
+    const {pc}=getOrCreatePeer(peer.viewerId);
+    const offer=await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    if(worldSocket?.readyState===WebSocket.OPEN){
+      worldSocket.send(JSON.stringify({event:'rtc.offer',to:peer.viewerId,data:offer}));
+    }
+  }
+}
+async function handleRtcSignal(msg){
+  const {event,from,data}=msg;
+  const entry=getOrCreatePeer(from);
+  if(event==='rtc.offer'){
+    await entry.pc.setRemoteDescription(new RTCSessionDescription(data));
+    const answer=await entry.pc.createAnswer();
+    await entry.pc.setLocalDescription(answer);
+    if(worldSocket?.readyState===WebSocket.OPEN){
+      worldSocket.send(JSON.stringify({event:'rtc.answer',to:from,data:answer}));
+    }
+  } else if(event==='rtc.answer'){
+    await entry.pc.setRemoteDescription(new RTCSessionDescription(data));
+  } else if(event==='rtc.ice'&&data){
+    await entry.pc.addIceCandidate(new RTCIceCandidate(data));
+  }
+}
+function stopLocalMic(){
+  if(localVoiceStream){
+    for(const t of localVoiceStream.getAudioTracks())t.enabled=false;
+  }
+}
+
+$('gather-mic').addEventListener('click',async()=>{
+  if(micMuted){
+    try{
+      if(!localVoiceStream){
+        localVoiceStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+      }
+      for(const t of localVoiceStream.getAudioTracks())t.enabled=true;
+      micMuted=false;
+      ensureVoiceCtx();
+      await startVoiceConnections();
+    }catch{
+      toast('Microphone access unavailable — staying in listen-only mode.');
+      micMuted=true;
+    }
+  } else {
+    micMuted=true;
+    stopLocalMic();
+  }
+  renderGather();
+});
 $('gather-consent').addEventListener('click',()=>{
   const current=Boolean(snapshot?.gathering?.consents?.[viewerId]);
   postGather({consent:!current});
@@ -520,6 +691,7 @@ $('private-start').addEventListener('click',()=>{
 });
 $('private-end').addEventListener('click',()=>{
   micMuted=true; // Ending private call leaves mic muted until speaker rejoins.
+  stopLocalMic();
   postGather({endPrivateCall:true});
 });
 
@@ -694,23 +866,50 @@ function renderCapsules(){
   }));
 }
 
+// Dynamic capsule trigger fields + live birthday preview
+function updateCapFields(){
+  const t=$('cap-trigger').value;
+  $('cap-milestone-fields').hidden=t!=='milestone';
+  $('cap-date-fields').hidden=t!=='date';
+  $('cap-age-fields').hidden=t!=='age';
+  if(t==='age'){
+    const dob=$('cap-dob').value;
+    const age=Number($('cap-age').value||0);
+    if(dob&&age>=1&&age<=120){
+      const [y,m,d]=dob.split('-').map(Number);
+      const dt=new Date(Date.UTC(y+Math.floor(age),m-1,d));
+      $('cap-age-preview').textContent=`Opens on birthday: ${dt.toUTCString().slice(0,16)}`;
+    } else {
+      $('cap-age-preview').textContent='Enter recipient date of birth and target age to preview release date.';
+    }
+  }
+}
+$('cap-trigger').addEventListener('change',updateCapFields);
+$('cap-dob').addEventListener('input',updateCapFields);
+$('cap-age').addEventListener('input',updateCapFields);
+
 $('capsule-form').addEventListener('submit',async e=>{
   e.preventDefault();
   const title=$('cap-title').value.trim()||'Family time capsule';
   const contentText=$('cap-content').value.trim();
   if(!contentText){$('cap-status').textContent='Write a message to seal.';return;}
+  const triggerType=$('cap-trigger').value;
   const delaySec=Number($('cap-delay').value||0);
-  const releaseAt=delaySec>0?new Date(Date.now()+delaySec*1000).toISOString():null;
+  let releaseAt=delaySec>0?new Date(Date.now()+delaySec*1000).toISOString():null;
+  if(triggerType==='date'&&$('cap-date').value){
+    releaseAt=new Date($('cap-date').value).toISOString();
+  }
   const r=await fetch(`/api/capsules?as=${encodeURIComponent(viewerId)}`,{
     method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({
       title,recipientIds:[$('cap-recipient').value],visibility:$('cap-visibility').value,
-      triggerType:$('cap-trigger').value,milestone:'Graduation',guardianId:$('cap-guardian').value,
-      releaseAt,contentText,
+      triggerType,milestone:'Graduation',guardianId:$('cap-guardian').value,
+      releaseAt,timezone:$('cap-tz').value||'Asia/Kolkata',
+      recipientDob:$('cap-dob').value,targetAge:$('cap-age').value,contentText,
     }),
   });
   if(r.ok){
-    $('cap-status').textContent=releaseAt?`Sealed! Fallback opens in ${delaySec}s.`:'Sealed.';
+    $('cap-status').textContent=delaySec>0?`Sealed! Fallback opens in ${delaySec}s.`:'Sealed.';
     $('cap-title').value='';$('cap-content').value='';$('cap-delay').value='';
   } else $('cap-status').textContent=(await r.json()).error;
 });
@@ -796,7 +995,8 @@ function resetDraft(){
   cancelRequest();
   state.draft=[];state.selected=null;state.mode='explore';
   setSuggestion(null);showQuestion('');setDraftAudio(null);
-  undo.length=0;sourceAudio=null;recordedTranscript='';appliedTranscript='';draftOrigin='';language='';lastTimingMs=null;
+  if($('draft-photo'))$('draft-photo').value='';
+  undo.length=0;sourceAudio=null;recordedTranscript='';recordedSegments=[];appliedTranscript='';draftOrigin='';language='';lastTimingMs=null;
 }
 
 function preview(items,origin,transcript,question=''){
@@ -866,9 +1066,10 @@ $('record').addEventListener('click',async()=>{
   try{
     recording=await listen({
       partial(text){$('transcript').value=text;},
-      pause(text,heard){$('transcript').value=text;language=heard||language;if(text&&!finishing)interpret(text,{quiet:true});},
-      finish(text,audio,error){
+      pause(text,heard,segs){$('transcript').value=text;language=heard||language;if(Array.isArray(segs))recordedSegments=segs;if(text&&!finishing)interpret(text,{quiet:true});},
+      finish(text,audio,error,segs){
         recording=null;finishing=false;
+        if(Array.isArray(segs))recordedSegments=segs;
         sourceAudio=audio.size>44?audio:null;setDraftAudio(sourceAudio);
         recordedTranscript=text.trim();$('transcript').value=recordedTranscript;
         if(error)feedback(error,true);
@@ -918,11 +1119,17 @@ $('confirm').addEventListener('click',async()=>{
     audience:$('draft-audience').value,
     origin,language,transcript,recordedTranscript,
     corrected:Boolean(sourceAudio&&transcript!==recordedTranscript),
+    segments:recordedSegments,
     objects:state.draft,
   };
   if(sourceAudio){
     payload.audioBase64=await blobToBase64(sourceAudio);
     payload.audioMime='audio/wav';
+  }
+  const photoFile=$('draft-photo')?.files?.[0];
+  if(photoFile){
+    payload.photoBase64=await blobToBase64(photoFile);
+    payload.photoMime=photoFile.type||'image/jpeg';
   }
   const r=await fetch(`/api/memories?as=${encodeURIComponent(viewerId)}`,{
     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),

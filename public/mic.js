@@ -29,8 +29,12 @@ export async function listen(callbacks) {
   let stream,socket,node,source,stopped=false,finished=false,stopTimer,flushTimer,limit;
   const chunks=[];
   const finals=new Map();
+  const segments=new Map();
+  const startedAt=Date.now();
+  let lastFinalSec=0;
   let partial='',partialIndex=-1;
   function current(){return [...finals.entries()].sort((a,b)=>a[0]-b[0]).map(([,text])=>text).join(' ');}
+  function getSegments(){return [...segments.entries()].sort((a,b)=>a[0]-b[0]).map(([,seg])=>seg);}
   function cleanup(){
     clearTimeout(limit);clearTimeout(stopTimer);clearTimeout(flushTimer);
     source?.disconnect();node?.disconnect();stream?.getTracks().forEach(track=>track.stop());
@@ -41,7 +45,8 @@ export async function listen(callbacks) {
     if(finished)return;
     finished=true;
     cleanup();
-    callbacks.finish([current(),partial&&!finals.has(partialIndex)?partial:''].filter(Boolean).join(' ').trim(),makeWav(chunks),reason);
+    const text=[current(),partial&&!finals.has(partialIndex)?partial:''].filter(Boolean).join(' ').trim();
+    callbacks.finish(text,makeWav(chunks),reason,getSegments());
   }
   function stop(){
     if(stopped||finished)return;
@@ -84,9 +89,15 @@ export async function listen(callbacks) {
         }
         if(data.event==='transcript.final'){
           const index=data.utterance_idx??finals.size;
-          finals.set(index,data.text??'');
+          const txt=(data.text??'').trim();
+          const nowSec=Math.max(lastFinalSec+0.4,+(Math.max(0,(Date.now()-startedAt)/1000)).toFixed(2));
+          finals.set(index,txt);
+          if(txt){
+            segments.set(index,{text:txt,startSec:+lastFinalSec.toFixed(2),endSec:nowSec});
+            lastFinalSec=nowSec;
+          }
           if(partialIndex<=index)partial='';
-          callbacks.pause(current(),data.language);
+          callbacks.pause(current(),data.language,getSegments());
         }
         if(data.event==='session.end')finish();
         if(data.event==='bridge.error'||data.event==='error'&&data.is_fatal){

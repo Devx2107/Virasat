@@ -158,12 +158,23 @@ const server = createServer(async (request, response) => {
       response.writeHead(200, { 'Content-Type': audio.mime, 'Cache-Control': 'no-store' });
       return response.end(audio.buffer);
     }
+    if (request.method === 'GET' && url.pathname.startsWith('/api/photo/')) {
+      const photoId = url.pathname.slice('/api/photo/'.length).trim();
+      const viewerId = viewerFrom(url);
+      if (!store.canReadPhoto(photoId, viewerId)) {
+        return send(response, 403, { error: 'You do not have permission to view this photo.' });
+      }
+      const photo = await store.readPhoto(photoId);
+      if (!photo) return send(response, 404, { error: 'Photo not found.' });
+      response.writeHead(200, { 'Content-Type': photo.mime, 'Cache-Control': 'no-store' });
+      return response.end(photo.buffer);
+    }
 
     if (!sameOrigin(request) || request.method !== 'POST') {
       return send(response, 404, { error: 'Page not found.' });
     }
 
-    const largeRoute = ['/api/memories', '/api/stories/account', '/api/capsules'].includes(url.pathname) || url.pathname.endsWith('/reply');
+    const largeRoute = ['/api/memories', '/api/photos', '/api/stories/account', '/api/capsules'].includes(url.pathname) || url.pathname.endsWith('/reply');
     const body = await input(request, largeRoute ? 7_500_000 : 32_000);
     const viewerId = viewerFrom(url, body);
 
@@ -188,10 +199,27 @@ const server = createServer(async (request, response) => {
       return send(response, 200, { ok: true, model: 'sarvam-105b-conversations', elapsedMs: Date.now() - started });
     }
 
+    // Photo upload route (supports linking to a private or family memory with combined permission gating)
+    if (url.pathname === '/api/photos') {
+      if (!body.photoBase64) return send(response, 400, { error: 'Select an image file first.' });
+      const fileName = await store.savePhoto(body.photoBase64, body.photoMime || 'image/jpeg');
+      const photo = await store.addPhoto({
+        ownerId: viewerId,
+        caption: body.caption || '',
+        audience: body.audience || 'family',
+        linkedMemoryId: body.linkedMemoryId || null,
+        fileName,
+      });
+      broadcastWorld();
+      return send(response, 201, { photo, world: store.snapshotFor(viewerId) });
+    }
+
     // Persistent memory routes
     if (url.pathname === '/api/memories') {
       let audioId = null;
+      let photoFileName = null;
       if (body.audioBase64) audioId = await store.saveAudio(body.audioBase64, body.audioMime || 'audio/wav');
+      if (body.photoBase64) photoFileName = await store.savePhoto(body.photoBase64, body.photoMime || 'image/jpeg');
       const mem = await store.addMemory({
         ownerId: viewerId,
         scene: body.scene || 'courtyard',
@@ -202,8 +230,19 @@ const server = createServer(async (request, response) => {
         recordedTranscript: body.recordedTranscript || '',
         corrected: Boolean(body.corrected),
         audioId,
+        photoFileName,
+        segments: Array.isArray(body.segments) ? body.segments : [],
         objects: Array.isArray(body.objects) ? body.objects : [],
       });
+      if (photoFileName) {
+        await store.addPhoto({
+          ownerId: viewerId,
+          caption: body.photoCaption || mem.objects?.[0]?.label || 'Family memory photo',
+          audience: body.photoAudience || body.audience || 'family',
+          linkedMemoryId: mem.id,
+          fileName: photoFileName,
+        });
+      }
       broadcastWorld();
       return send(response, 201, { memory: mem, world: store.snapshotFor(viewerId) });
     }
@@ -236,20 +275,27 @@ const server = createServer(async (request, response) => {
     if (url.pathname === '/api/capsules') {
       let audioId = null;
       if (body.audioBase64) audioId = await store.saveAudio(body.audioBase64, body.audioMime || 'audio/wav');
-      const cap = await store.createCapsule({
-        ownerId: viewerId,
-        title: body.title,
-        recipientIds: body.recipientIds,
-        visibility: body.visibility,
-        triggerType: body.triggerType,
-        milestone: body.milestone,
-        guardianId: body.guardianId,
-        releaseAt: body.releaseAt,
-        contentText: body.contentText,
-        audioId,
-      });
-      broadcastWorld();
-      return send(response, 201, { capsuleId: cap.id, world: store.snapshotFor(viewerId) });
+      try {
+        const cap = await store.createCapsule({
+          ownerId: viewerId,
+          title: body.title,
+          recipientIds: body.recipientIds,
+          visibility: body.visibility,
+          triggerType: body.triggerType,
+          milestone: body.milestone,
+          guardianId: body.guardianId,
+          releaseAt: body.releaseAt,
+          timezone: body.timezone || 'Asia/Kolkata',
+          recipientDob: body.recipientDob || '',
+          targetAge: body.targetAge,
+          contentText: body.contentText,
+          audioId,
+        });
+        broadcastWorld();
+        return send(response, 201, { capsuleId: cap.id, world: store.snapshotFor(viewerId) });
+      } catch (error) {
+        return send(response, 400, { error: error.message });
+      }
     }
     if (url.pathname === '/api/capsules/confirm') {
       try {
@@ -426,6 +472,38 @@ const server = createServer(async (request, response) => {
       broadcastWorld();
       return send(response, 201, { reply });
     }
+    if (/^\/api\/invite\/[a-z0-9-]+\/interview$/i.test(url.pathname)) {
+      const token = url.pathname.split('/')[3];
+      const inv = store.getInvitationByToken(token);
+      if (!inv) return send(response, 404, { error: 'Invitation not found.' });
+      const answer = String(body.answer || '').trim().slice(0, 1000);
+      const step = Number(body.step || 1);
+      if (!answer) return send(response, 400, { error: 'Share a reply first.' });
+      let question = step === 1
+        ? 'Thank you for sharing that. Is there one small detail—like a colour, sound, or person nearby—that stands out?'
+        : 'Would you like to add who else might remember this moment, or review and finish?';
+      if (key) {
+        try {
+          const iPrompt = `You are a gentle family historian interviewing a relative after they answered: "${inv.question}". Respond ONLY with valid JSON: { "followUp": "one warm, short, non-leading follow-up question in the same language as their reply" }. Never mention or invent any other family members or events.`;
+          const aiRes = await fetch(base + '/v2/chat/completions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'api-subscription-key': key },
+            signal: AbortSignal.timeout(9000),
+            body: JSON.stringify({
+              model: 'sarvam-105b-conversations', max_tokens: 180, temperature: 0.2,
+              response_format: { type: 'json_object' },
+              messages: [{ role: 'system', content: iPrompt }, { role: 'user', content: answer }],
+            }),
+          });
+          if (aiRes.ok) {
+            const comp = await aiRes.json();
+            const parsed = parseJsonReply(comp.choices?.[0]?.message?.content);
+            if (parsed?.followUp) question = String(parsed.followUp).trim().slice(0, 240);
+          }
+        } catch { /* Graceful fallback question. */ }
+      }
+      return send(response, 200, { followUp: question, step: step + 1, done: step >= 2 });
+    }
 
     // Sarvam 105B object extraction
     if (url.pathname === '/api/interpret') {
@@ -559,6 +637,16 @@ worldSockets.on('connection', (client, viewerId, scene) => {
         meta.viewerId = msg.viewerId;
         client.send(JSON.stringify({ event: 'world', data: store.snapshotFor(meta.viewerId) }));
         broadcastPresence();
+      } else if (['rtc.offer', 'rtc.answer', 'rtc.ice'].includes(msg.event) && isMember(msg.to)) {
+        // Strict private-call isolation: block signaling from/to outsiders during an active private call.
+        const pc = store.data.gathering?.privateCall?.members;
+        if (pc && (pc.includes(meta.viewerId) !== pc.includes(msg.to))) return;
+        const payload = JSON.stringify({ event: msg.event, from: meta.viewerId, data: msg.data });
+        for (const [peerWs, peerMeta] of worldClients.entries()) {
+          if (peerWs !== client && peerMeta.viewerId === msg.to && peerWs.readyState === WebSocket.OPEN) {
+            peerWs.send(payload);
+          }
+        }
       }
     } catch { /* Ignore invalid frames. */ }
   });

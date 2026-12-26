@@ -83,6 +83,8 @@
                   <select id="color"></select>
                   <small id="prop-note">Drag the selected object on the map to move it.</small>
                 </div>
+                <label for="draft-photo" class="mt-6">Attach a family photo (optional)</label>
+                <input id="draft-photo" type="file" accept="image/png,image/jpeg,image/webp">
                 <label for="draft-audience" class="mt-6">Who can see this memory?</label>
                 <select id="draft-audience">
                   <option value="family">Family circle (excluding guests)</option>
@@ -100,7 +102,9 @@
               <div id="discoveries"><p>Confirmed memories will appear here.</p></div>
               <div id="evidence" class="evidence" hidden>
                 <div class="evidence-head"><strong id="evidence-title"></strong><span id="evidence-origin"></span></div>
+                <img id="evidence-photo" class="ev-photo" alt="Attached family memory photo" hidden>
                 <blockquote id="evidence-quote" hidden></blockquote>
+                <div id="evidence-lines" class="lines" hidden></div>
                 <div id="evidence-tags" class="tags"></div>
                 <p id="evidence-transcript" class="evidence-sub" hidden></p>
                 <div class="evidence-tools">
@@ -120,6 +124,10 @@
                 </div>
               </div>
               <audio id="audio" controls hidden aria-label="Saved memory playback"></audio>
+              <div id="photos-section" class="photos-sec" hidden>
+                <h4>Family photos</h4>
+                <div id="photos-grid" class="photos-grid"></div>
+              </div>
             </div>
           </div>
 
@@ -203,10 +211,31 @@
               <label for="cap-trigger">When it opens</label>
               <select id="cap-trigger">
                 <option value="milestone">Life milestone (Memory Guardian)</option>
-                <option value="date">Scheduled date / fallback</option>
+                <option value="date">Specific date &amp; time</option>
+                <option value="age">Recipient’s birthday at age</option>
               </select>
-              <label for="cap-guardian">Memory Guardian (no access to contents)</label>
-              <select id="cap-guardian"></select>
+              <div id="cap-milestone-fields">
+                <label for="cap-guardian">Memory Guardian (no access to contents)</label>
+                <select id="cap-guardian"></select>
+              </div>
+              <div id="cap-date-fields" hidden>
+                <label for="cap-date">Release date &amp; time</label>
+                <input id="cap-date" type="datetime-local">
+                <label for="cap-tz">Time zone</label>
+                <select id="cap-tz">
+                  <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
+                  <option value="UTC">UTC</option>
+                  <option value="Europe/London">Europe/London</option>
+                  <option value="America/New_York">America/New_York</option>
+                </select>
+              </div>
+              <div id="cap-age-fields" hidden>
+                <label for="cap-dob">Recipient date of birth</label>
+                <input id="cap-dob" type="date">
+                <label for="cap-age">Target age</label>
+                <input id="cap-age" type="number" min="1" max="120" placeholder="e.g. 21">
+                <small id="cap-age-preview" class="evidence-sub"></small>
+              </div>
               <label for="cap-delay">Optional demo fallback timer (seconds)</label>
               <input id="cap-delay" type="number" min="0" max="3600" placeholder="e.g. 20 (leave blank for none)">
               <label for="cap-content">Message</label>

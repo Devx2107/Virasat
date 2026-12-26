@@ -8,6 +8,7 @@ const rootDir = fileURLToPath(new URL('.', import.meta.url));
 const dataDir = process.env.VIRASAT_DATA_DIR || join(rootDir, 'data');
 const storeFile = join(dataDir, 'store.json');
 const audioDir = join(dataDir, 'audio');
+const photoDir = join(dataDir, 'photos');
 
 export const MEMBERS = [
   { id: 'ananya', name: 'Ananya', role: 'member', relation: 'Granddaughter', color: '#607e72' },
@@ -296,6 +297,7 @@ export function defaultSeed() {
         summary: 'Two courtyard recollections: dragging the charpai under the neem shade (Dadi) and the steel tumbler beside the hand pump (Chachu).',
       },
     ],
+    photos: [],
   };
 }
 
@@ -307,6 +309,7 @@ export class VirasatStore {
 
   async init() {
     await mkdir(audioDir, { recursive: true });
+    await mkdir(photoDir, { recursive: true });
     if (existsSync(storeFile)) {
       try {
         const raw = await readFile(storeFile, 'utf8');
@@ -314,8 +317,8 @@ export class VirasatStore {
         if (parsed && Array.isArray(parsed.memories)) {
           const seed = defaultSeed();
           let migrated = false;
-          for (const key of ['familyNodes', 'discoveries', 'gathering', 'curationDrafts']) {
-            if (!parsed[key] || (Array.isArray(parsed[key]) && !parsed[key].length && key !== 'discoveries')) {
+          for (const key of ['familyNodes', 'discoveries', 'gathering', 'curationDrafts', 'photos']) {
+            if (!parsed[key] || (Array.isArray(parsed[key]) && !parsed[key].length && !['discoveries', 'photos'].includes(key))) {
               parsed[key] = seed[key];
               migrated = true;
             }
@@ -332,6 +335,51 @@ export class VirasatStore {
     this.initialized = true;
     this.evaluateCapsules();
     this.evaluateCurationDrafts();
+  }
+
+  async savePhoto(base64OrBuffer, mimeType = 'image/jpeg') {
+    const buffer = Buffer.isBuffer(base64OrBuffer)
+      ? base64OrBuffer
+      : Buffer.from(String(base64OrBuffer).replace(/^data:[^;]+;base64,/, ''), 'base64');
+    if (!buffer.length || buffer.length > 5_000_000) throw new Error('Photo must be under 5 MB.');
+    const ext = mimeType.includes('png') ? 'png' : mimeType.includes('webp') ? 'webp' : 'jpg';
+    const id = `${randomUUID()}.${ext}`;
+    await mkdir(photoDir, { recursive: true });
+    await writeFile(join(photoDir, id), buffer);
+    return id;
+  }
+
+  async readPhoto(photoId) {
+    if (!/^[a-f0-9-]+\.(jpg|png|webp)$/i.test(photoId || '')) return null;
+    const p = join(photoDir, photoId);
+    if (!existsSync(p)) return null;
+    const buffer = await readFile(p);
+    const mime = photoId.endsWith('.png') ? 'image/png' : photoId.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
+    return { buffer, mime };
+  }
+
+  canReadPhoto(photoId, viewerId) {
+    if (!photoId || !isMember(viewerId)) return false;
+    const photo = (this.data.photos || []).find(p => p.fileName === photoId);
+    if (photo) return canAccessAudience(photo.ownerId, photo.audience, viewerId);
+    return false;
+  }
+
+  async addPhoto({ ownerId, caption = '', audience = 'family', linkedMemoryId = null, fileName }) {
+    if (!isMember(ownerId)) throw new Error('Unknown uploader.');
+    const photo = {
+      id: `photo-${randomUUID().slice(0, 8)}`,
+      ownerId,
+      caption: String(caption || '').trim().slice(0, 200),
+      audience: audience === 'private' ? 'private' : Array.isArray(audience) ? audience.filter(isMember) : 'family',
+      linkedMemoryId: linkedMemoryId || null,
+      fileName,
+      createdAt: new Date().toISOString(),
+    };
+    this.data.photos = this.data.photos || [];
+    this.data.photos.push(photo);
+    await this.save();
+    return photo;
   }
 
   async save() {
@@ -443,6 +491,8 @@ export class VirasatStore {
           recordedTranscript: m.recordedTranscript,
           corrected: m.corrected,
           audioUrl: m.audioUrl,
+          photoUrl: m.photoFileName ? `/api/photo/${m.photoFileName}?as=${viewerId}` : null,
+          segments: m.segments || [],
           canEditAudience: m.canEditAudience,
           canWithdraw: m.canWithdraw,
         });
@@ -565,6 +615,29 @@ export class VirasatStore {
       };
     });
 
+    // Combined photo + private-clip permission filtering:
+    // A photo's link to a memory is shown ONLY to viewers who can access BOTH.
+    const visiblePhotos = (this.data.photos || [])
+      .filter(p => canAccessAudience(p.ownerId, p.audience, viewerId))
+      .map(p => {
+        const linked = p.linkedMemoryId
+          ? this.data.memories.find(m => m.id === p.linkedMemoryId && !m.withdrawn)
+          : null;
+        const canSeeLink = Boolean(linked && canAccessAudience(linked.ownerId, linked.audience, viewerId));
+        return {
+          id: p.id,
+          ownerId: p.ownerId,
+          ownerName: MEMBER_MAP[p.ownerId]?.name || p.ownerId,
+          caption: p.caption,
+          audience: p.audience,
+          photoUrl: `/api/photo/${p.fileName}?as=${viewerId}`,
+          linkedMemoryId: canSeeLink ? p.linkedMemoryId : null,
+          linkedLabel: canSeeLink ? (linked.objects?.[0]?.label || linked.origin || 'Linked memory') : null,
+          linkedAudioUrl: canSeeLink && linked.audioId ? `/api/audio/${linked.audioId}?as=${viewerId}` : null,
+          createdAt: p.createdAt,
+        };
+      });
+
     return {
       viewer: MEMBER_MAP[viewerId],
       members: MEMBERS,
@@ -574,6 +647,7 @@ export class VirasatStore {
       capsules: visibleCapsules,
       invitations: visibleInvitations,
       destinations,
+      photos: visiblePhotos,
       familyNodes: isGuest ? [] : (this.data.familyNodes || []),
       discoveries: (this.data.discoveries || []).filter(d => canAccessAudience(d.ownerId, d.audience, viewerId)),
       gathering: this.data.gathering || { active: true, mode: 'off', aiGuide: true, pausedReason: '', consents: {}, privateCall: null },
@@ -785,13 +859,20 @@ export class VirasatStore {
     return { draft, memory: mem };
   }
 
-  async addMemory({ ownerId, scene = 'courtyard', audience = 'family', origin = 'Voice memory', language = '', transcript, recordedTranscript = '', corrected = false, audioId = null, objects = [] }) {
+  async addMemory({ ownerId, scene = 'courtyard', audience = 'family', origin = 'Voice memory', language = '', transcript, recordedTranscript = '', corrected = false, audioId = null, photoFileName = null, segments = [], objects = [] }) {
     if (!isMember(ownerId)) throw new Error('Unknown storyteller.');
     const safeScene = ['courtyard', 'station', 'lahore'].includes(scene) ? scene : 'courtyard';
     const safeAudience = audience === 'private' || audience === 'family' || Array.isArray(audience)
       ? (Array.isArray(audience) ? audience.filter(isMember) : audience)
       : 'family';
     const id = `mem-${randomUUID().slice(0, 8)}`;
+    const safeSegments = Array.isArray(segments)
+      ? segments.slice(0, 40).filter(s => s && typeof s.text === 'string' && s.text.trim()).map(s => ({
+        text: s.text.trim().slice(0, 300),
+        startSec: Math.max(0, Number(s.startSec) || 0),
+        endSec: Math.max(0, Number(s.endSec) || 0),
+      }))
+      : [];
     const memory = {
       id,
       scene: safeScene,
@@ -803,6 +884,9 @@ export class VirasatStore {
       recordedTranscript: String(recordedTranscript || '').trim().slice(0, 4000),
       corrected: Boolean(corrected),
       audioId,
+      photoUrl: photoFileName ? `/api/photo/${photoFileName}` : null,
+      photoFileName,
+      segments: safeSegments,
       withdrawn: false,
       createdAt: new Date().toISOString(),
       objects: objects.map((obj, idx) => ({
@@ -856,11 +940,23 @@ export class VirasatStore {
     return mem;
   }
 
-  async createCapsule({ ownerId, title, recipientIds, visibility = 'envelope', triggerType = 'milestone', milestone = 'Graduation', guardianId = null, releaseAt = null, contentText = '', audioId = null }) {
+  async createCapsule({ ownerId, title, recipientIds, visibility = 'envelope', triggerType = 'milestone', milestone = 'Graduation', guardianId = null, releaseAt = null, timezone = 'Asia/Kolkata', recipientDob = '', targetAge = null, contentText = '', audioId = null }) {
     if (!isMember(ownerId)) throw new Error('Unknown creator.');
     const recipients = (Array.isArray(recipientIds) ? recipientIds : [recipientIds]).filter(isMember);
     if (!recipients.length) throw new Error('Select at least one recipient.');
     if (!contentText.trim() && !audioId) throw new Error('Add a message or voice note to seal.');
+    let computedReleaseAt = releaseAt ? new Date(releaseAt).toISOString() : null;
+    if (triggerType === 'age') {
+      if (!recipientDob || !/^\d{4}-\d{2}-\d{2}$/.test(recipientDob)) {
+        throw new Error('Add the recipient’s date of birth before scheduling an age capsule.');
+      }
+      const ageNum = Number(targetAge);
+      if (!Number.isFinite(ageNum) || ageNum < 1 || ageNum > 120) {
+        throw new Error('Enter a valid target age (1–120).');
+      }
+      const [y, m, d] = recipientDob.split('-').map(Number);
+      computedReleaseAt = new Date(Date.UTC(y + Math.floor(ageNum), m - 1, d, 0, 0, 0)).toISOString();
+    }
     const cap = {
       id: `cap-${randomUUID().slice(0, 8)}`,
       title: String(title || 'Time capsule').trim().slice(0, 120),
@@ -872,8 +968,10 @@ export class VirasatStore {
       guardianId: triggerType === 'milestone' && isMember(guardianId) ? guardianId : null,
       guardianConfirmedAt: null,
       guardianToken: randomBytes(12).toString('hex'),
-      releaseAt: releaseAt ? new Date(releaseAt).toISOString() : null,
-      timezone: 'Asia/Kolkata',
+      releaseAt: computedReleaseAt,
+      timezone: String(timezone || 'Asia/Kolkata').slice(0, 48),
+      recipientDob: triggerType === 'age' ? recipientDob : '',
+      targetAge: triggerType === 'age' ? Math.floor(Number(targetAge)) : null,
       status: 'sealed',
       releasedAt: null,
       releaseReason: null,

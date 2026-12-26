@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <div class="ambient" aria-hidden="true"></div>
   <main class="invite-body">
     <p class="overline">PRIVATE FAMILY QUESTION</p>
     <h1 id="inv-title" style="font-size:28px;margin-bottom:8px">Loading invitation…</h1>
@@ -29,6 +30,19 @@
       <button type="submit" class="primary w-full">Send reply</button>
       <p id="reply-status" class="feedback" role="status"></p>
     </form>
+
+    <section id="interview-panel" class="card-form" hidden>
+      <p class="overline">OPTIONAL FOLLOW-UP</p>
+      <p id="interview-saved" class="cap-secret">Your first reply is saved with the audience you chose.</p>
+      <p id="interview-q" class="neutral-q"></p>
+      <textarea id="interview-answer" rows="3" maxlength="1000" placeholder="Add a short follow-up answer, or skip…"></textarea>
+      <div class="vote-row">
+        <button type="button" id="interview-send" class="primary">Review &amp; add answer</button>
+        <button type="button" id="interview-skip" class="mini">Skip question</button>
+        <button type="button" id="interview-stop" class="mini">Stop &amp; finish</button>
+      </div>
+      <p id="interview-status" class="feedback" role="status"></p>
+    </section>
   </main>
   <script type="module" src="/invite.js"></script>
 </body>
