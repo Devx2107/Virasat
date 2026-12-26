@@ -37,9 +37,16 @@ main{padding:22px 0 0}
 .peers-badge{font-size:11px;color:#b8d1a0;padding:4px 8px;border:1px solid #4d6146;border-radius:999px;background:#222c22}
 .portal-pill{position:absolute;right:14px;top:14px;background:#e3bc7a;color:#242117;border:1px solid #f7dda6;padding:6px 12px;border-radius:4px;font-size:12px;font-weight:600;box-shadow:0 4px 16px #00000066}
 .scene-note{margin-left:auto;font-style:italic;color:#c9bf9f}
-.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:11px;border-bottom:1px solid var(--edge);padding-bottom:8px}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-bottom:11px;border-bottom:1px solid var(--edge);padding-bottom:8px}
 .tab{background:transparent;border:1px solid transparent;color:var(--sub);padding:5px 4px;border-radius:4px;font-size:11px;font-weight:600}
 .tab[aria-selected=true]{background:#394235;border-color:#746e52;color:#f5e1b6}
+.status-bar{padding:6px 8px;border-radius:4px;font-size:11px;margin:6px 0;background:#263026;border:1px solid #4c5a46;color:#e5dac0}
+.status-bar[data-alert=true]{background:#3d2a25;border-color:#9b5b4a;color:#ffd0be}
+.seg{padding:6px 8px;margin:5px 0;background:#242c24;border-left:2px solid #7d7955;font-size:11px}
+.seg[data-state=approved]{border-left-color:#9ec27a}
+.seg p{margin:3px 0;color:#e8ddc4}
+.chip-row{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0}
+.chip{font-size:10px;padding:2px 6px;border-radius:999px;background:#313b30;border:1px solid #52614d;color:#dcd3ba}
 .mt-6{margin-top:6px}
 .w-full{width:100%;margin-top:8px}
 .mini{border:1px solid #596452;background:#273026;color:#e5d9bc;padding:3px 7px;border-radius:3px;font-size:10px;font-weight:600}

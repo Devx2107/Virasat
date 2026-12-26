@@ -47,6 +47,8 @@
         <aside class="journal">
           <div class="tabs" role="tablist" aria-label="Museum panels">
             <button type="button" role="tab" class="tab" data-tab="journal" aria-selected="true">Journal</button>
+            <button type="button" role="tab" class="tab" data-tab="guide" aria-selected="false">Guide</button>
+            <button type="button" role="tab" class="tab" data-tab="gather" aria-selected="false">Gather</button>
             <button type="button" role="tab" class="tab" data-tab="stories" aria-selected="false">Stories</button>
             <button type="button" role="tab" class="tab" data-tab="capsules" aria-selected="false">Capsules</button>
             <button type="button" role="tab" class="tab" data-tab="invite" aria-selected="false">Invite</button>
@@ -115,6 +117,66 @@
               </div>
               <audio id="audio" controls hidden aria-label="Saved memory playback"></audio>
             </div>
+          </div>
+
+          <div class="tab-panel" id="panel-guide" role="tabpanel" hidden>
+            <p class="intro">Start with a memory, photo description, or question — no dates needed. Say “I don’t know” any time.</p>
+            <button type="button" id="guide-example" class="text-button">Try “Mum said Nana might have had a shop in Lahore.” ↗</button>
+            <form id="guide-form" class="card-form">
+              <label for="guide-input">Tell the guide one thing you remember</label>
+              <textarea id="guide-input" rows="2" maxlength="1000" placeholder="A person, a place, or a question…"></textarea>
+              <div class="owner-row mt-6">
+                <button type="submit" class="primary">Find first discovery</button>
+                <button type="button" id="guide-idk" class="outline">I don’t know</button>
+              </div>
+            </form>
+            <div id="guide-preview" class="card-box mt-6" hidden>
+              <h4>Inferred discovery</h4>
+              <div id="guide-people" class="chip-row"></div>
+              <p id="guide-claim" class="evidence-sub"></p>
+              <div id="guide-followup" class="neutral-q"></div>
+              <label for="guide-rel-q">Question to ask a relative</label>
+              <input id="guide-rel-q" maxlength="220">
+              <div class="owner-row mt-6">
+                <button type="button" id="guide-save" class="primary">Save discovery</button>
+                <button type="button" id="guide-ask" class="outline">Ask via link</button>
+              </div>
+            </div>
+            <div id="guide-saved" class="mt-6"></div>
+            <div id="family-tree" class="card-box mt-6">
+              <h4>Family tree so far</h4>
+              <div id="family-nodes" class="chip-row"></div>
+            </div>
+          </div>
+
+          <div class="tab-panel" id="panel-gather" role="tabpanel" hidden>
+            <p class="intro">Gather around the courtyard bonfire. Calls and recording start muted with consent off.</p>
+            <div id="gather-status" class="status-bar">Mic muted · Recording off</div>
+            <div id="gather-earshot" class="evidence-sub"></div>
+            <div class="vote-row">
+              <button type="button" id="gather-mic" class="mini">Unmute (listen-only)</button>
+              <button type="button" id="gather-consent" class="mini">Grant recording consent</button>
+              <button type="button" id="gather-ai" class="mini">AI guide: ON</button>
+            </div>
+            <div class="card-box mt-6">
+              <h4>Recording mode</h4>
+              <div class="vote-row">
+                <button type="button" class="mini" data-recmode="off">Off</button>
+                <button type="button" class="mini" data-recmode="solo">Solo story</button>
+                <button type="button" class="mini" data-recmode="rewind">Memory rewind</button>
+                <button type="button" class="mini" data-recmode="group">Group + AI</button>
+              </div>
+              <small id="rewind-note" class="evidence-sub"></small>
+            </div>
+            <div class="card-box">
+              <h4>Private call beside bonfire</h4>
+              <div class="owner-row">
+                <select id="private-peer"></select>
+                <button type="button" id="private-start" class="mini">Start private</button>
+              </div>
+              <button type="button" id="private-end" class="mini danger mt-6" hidden>End private call (stays muted)</button>
+            </div>
+            <div id="curation-list"></div>
           </div>
 
           <div class="tab-panel" id="panel-stories" role="tabpanel" hidden>

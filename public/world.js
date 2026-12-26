@@ -116,6 +116,33 @@ function drawHouse(ctx) {
   planter(ctx,157,104,1.12); planter(ctx,243,104,.95);
 }
 
+function drawBonfire(ctx,x,y,t) {
+  ctx.save();
+  ctx.translate(Math.round(x),Math.round(y));
+  // Soft warm glow ring
+  const flicker=t?Math.sin(t/190)*2:0;
+  ctx.globalAlpha=0.20+(t?Math.sin(t/260)*0.04:0);
+  ctx.fillStyle='#ffbe63';
+  ctx.beginPath();
+  ctx.ellipse(0,-1,20+flicker*.6,9+flicker*.3,0,0,Math.PI*2);
+  ctx.fill();
+  ctx.globalAlpha=1;
+  // Stone ring
+  for(const [sx,sy] of [[-7,2],[-3,4],[3,4],[7,2],[-6,-2],[6,-2]]){
+    block(ctx,sx-2,sy-1,4,3,'#776b59');
+    block(ctx,sx-1,sy-1,2,1,'#a3947a');
+  }
+  // Crossed logs
+  block(ctx,-6,-1,12,2,'#5e3e28');
+  block(ctx,-4,1,8,2,'#4a301f');
+  // Animated flame
+  const h=t?Math.round(Math.sin(t/140)*2):0;
+  shape(ctx,[[-5,-1],[-2,-8-h],[0,-11-h],[2,-8-h],[5,-1]],'#d96b3b');
+  shape(ctx,[[-3,-1],[0,-7-h],[3,-1]],'#f0a94c');
+  block(ctx,-1,-3,2,2,'#ffe496');
+  ctx.restore();
+}
+
 function handPump(ctx,x,y) {
   ctx.save();
   ctx.translate(Math.round(x),Math.round(y));
@@ -482,7 +509,20 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
     }
     ctx.drawImage(bgs[scene]||bgs.courtyard,0,0);
     const now=reduced?0:time;
-    if(scene==='courtyard') drawClothesline(ctx,now);
+    if(scene==='courtyard') {
+      drawClothesline(ctx,now);
+      drawBonfire(ctx,242,208,now);
+      // Subtle proximity earshot ring around player when other relatives are in the courtyard
+      if((state.peers||[]).some(p=>p.scene==='courtyard')){
+        ctx.save();
+        ctx.strokeStyle='#a4bf7555';
+        ctx.setLineDash([3,3]);
+        ctx.beginPath();
+        ctx.ellipse(Math.round(player.x),Math.round(player.y-2),64,28,0,0,Math.PI*2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     const clouds=sceneClouds[scene]||[];
     for(const [index,[x,y,r]] of clouds.entries()) {
       const key=`${scene}-${index}`;

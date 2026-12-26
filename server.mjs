@@ -276,6 +276,89 @@ const server = createServer(async (request, response) => {
       return send(response, 200, { world: store.snapshotFor(viewerId) });
     }
 
+    // Onboarding / First Discovery routes
+    if (url.pathname === '/api/onboarding/parse') {
+      const text = typeof body.text === 'string' ? body.text.trim() : '';
+      if (!text || text.length > 1000) return send(response, 400, { error: 'Share a short memory, photo description, or question.' });
+      // Always start with the reliable deterministic parser (preserves source vs subject vs uncertainty)
+      let parsed = store.parseDiscoveryDraft(text);
+      if (key && parsed.certainty !== 'open-question') {
+        try {
+          const guidePrompt = `Extract one family discovery as JSON { "source": "", "person": "", "place": "", "claim": "", "certainty": "unconfirmed"|"recalled", "followUp": "", "questionForRelative": "" }. Keep the speaker who relayed the story as "source" (e.g. Mum in "Mum said Nana might have had a shop in Lahore") and the subject as "person" (Nana). Never upgrade a hedged memory ("might", "maybe", "shayad") into confirmed fact. Ask one gentle follow-up question.`;
+          const aiRes = await fetch(base + '/v2/chat/completions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'api-subscription-key': key },
+            signal: AbortSignal.timeout(9000),
+            body: JSON.stringify({
+              model: 'sarvam-105b', max_tokens: 350, temperature: 0,
+              response_format: { type: 'json_object' },
+              messages: [{ role: 'system', content: guidePrompt }, { role: 'user', content: text }],
+            }),
+          });
+          if (aiRes.ok) {
+            const comp = await aiRes.json();
+            const ai = parseJsonReply(comp.choices?.[0]?.message?.content);
+            if (ai && typeof ai === 'object') {
+              parsed = {
+                ...parsed,
+                source: String(ai.source ?? parsed.source).trim(),
+                person: String(ai.person ?? parsed.person).trim(),
+                place: String(ai.place ?? parsed.place).trim(),
+                claim: String(ai.claim ?? parsed.claim).trim(),
+                certainty: ai.certainty === 'unconfirmed' || parsed.certainty === 'unconfirmed' ? 'unconfirmed' : 'recalled',
+                followUp: String(ai.followUp || parsed.followUp).trim(),
+                questionForRelative: String(ai.questionForRelative || parsed.questionForRelative).trim(),
+              };
+            }
+          }
+        } catch { /* Fall back seamlessly to deterministic parse. */ }
+      }
+      return send(response, 200, parsed);
+    }
+    if (url.pathname === '/api/onboarding/save') {
+      const disc = await store.saveDiscovery({ ...body, ownerId: viewerId });
+      broadcastWorld();
+      return send(response, 201, { discovery: disc, world: store.snapshotFor(viewerId) });
+    }
+
+    // Gathering & consent routes
+    if (url.pathname === '/api/gathering') {
+      try {
+        await store.updateGathering({
+          actorId: viewerId,
+          mode: body.mode,
+          aiGuide: body.aiGuide,
+          consent: body.consent,
+          privateCallWith: body.privateCallWith,
+          endPrivateCall: body.endPrivateCall,
+        });
+        broadcastWorld();
+        return send(response, 200, { world: store.snapshotFor(viewerId) });
+      } catch (error) {
+        return send(response, 400, { error: error.message });
+      }
+    }
+
+    // 7-day AI curation draft routes
+    if (url.pathname === '/api/curation/review') {
+      try {
+        await store.reviewCurationSegment(body.draftId, body.segmentId, viewerId, body.decision, { text: body.text });
+        broadcastWorld();
+        return send(response, 200, { world: store.snapshotFor(viewerId) });
+      } catch (error) {
+        return send(response, 400, { error: error.message });
+      }
+    }
+    if (url.pathname === '/api/curation/publish') {
+      try {
+        await store.publishCurationDraft(body.draftId, viewerId);
+        broadcastWorld();
+        return send(response, 200, { world: store.snapshotFor(viewerId) });
+      } catch (error) {
+        return send(response, 400, { error: error.message });
+      }
+    }
+
     // Voice invitations
     if (url.pathname === '/api/invitations') {
       const inv = await store.createInvitation({ ownerId: viewerId, question: body.question, context: body.context });
@@ -404,6 +487,14 @@ server.on('upgrade', (request, socket, head) => {
 worldSockets.on('connection', (client, viewerId, scene) => {
   const meta = { viewerId, scene, x: 204, y: 188, facing: 'down' };
   worldClients.set(client, meta);
+  // Safety invariant: pause group recording if an unapproved participant joins live.
+  const g = store.data.gathering;
+  if (g && g.mode === 'group' && g.consents?.[viewerId] !== true) {
+    g.mode = 'off';
+    g.pausedReason = `${MEMBER_MAP[viewerId]?.name || viewerId} joined without recording consent — group capture paused.`;
+    store.save().catch(() => {});
+    broadcastWorld();
+  }
   client.send(JSON.stringify({ event: 'world', data: store.snapshotFor(viewerId) }));
   broadcastPresence();
 

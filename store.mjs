@@ -248,6 +248,54 @@ export function defaultSeed() {
         createdAt: now,
       },
     ],
+    familyNodes: [
+      { id: 'node-dadi', name: 'Dadi', nickname: 'Dadi', relation: 'Grandmother', unidentified: false },
+      { id: 'node-dada', name: 'Dada', nickname: 'Dada', relation: 'Grandfather', unidentified: false },
+      { id: 'node-papa', name: 'Papa', nickname: 'Papa', relation: 'Father', unidentified: false },
+      { id: 'node-ananya', name: 'Ananya', nickname: 'Ananya', relation: 'Self', unidentified: false },
+    ],
+    discoveries: [],
+    gathering: {
+      active: true,
+      mode: 'off', // 'off' | 'solo' | 'rewind' | 'group'
+      aiGuide: true,
+      pausedReason: '',
+      consents: {}, // memberId -> boolean
+      privateCall: null, // { members: [id1, id2] } | null
+    },
+    curationDrafts: [
+      {
+        id: 'draft-courtyard-chat',
+        title: 'Evening bonfire chat · Courtyard stories',
+        ownerId: 'ananya',
+        audience: 'family',
+        createdAt: now,
+        expiresAt: new Date(Date.now() + 7 * 86400 * 1000).toISOString(), // strictly counted from first draft
+        version: 1,
+        status: 'pending', // 'pending' | 'approved' | 'published' | 'expired'
+        segments: [
+          {
+            id: 'seg-1',
+            speakerId: 'dadi',
+            speakerName: 'Dadi',
+            text: 'In summer we dragged the charpai right under the neem shade after four o’clock.',
+            overlapWarning: false,
+            state: 'pending', // 'pending' | 'approved' | 'declined'
+            approvedVersion: null,
+          },
+          {
+            id: 'seg-2',
+            speakerId: 'chachu',
+            speakerName: 'Chachu',
+            text: 'I still remember the steel tumbler clinking beside the hand pump.',
+            overlapWarning: false,
+            state: 'pending',
+            approvedVersion: null,
+          },
+        ],
+        summary: 'Two courtyard recollections: dragging the charpai under the neem shade (Dadi) and the steel tumbler beside the hand pump (Chachu).',
+      },
+    ],
   };
 }
 
@@ -264,7 +312,16 @@ export class VirasatStore {
         const raw = await readFile(storeFile, 'utf8');
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.memories)) {
+          const seed = defaultSeed();
+          let migrated = false;
+          for (const key of ['familyNodes', 'discoveries', 'gathering', 'curationDrafts']) {
+            if (!parsed[key] || (Array.isArray(parsed[key]) && !parsed[key].length && key !== 'discoveries')) {
+              parsed[key] = seed[key];
+              migrated = true;
+            }
+          }
           this.data = parsed;
+          if (migrated) await this.save();
         }
       } catch {
         // Keep fresh seed if corrupted.
@@ -274,6 +331,7 @@ export class VirasatStore {
     }
     this.initialized = true;
     this.evaluateCapsules();
+    this.evaluateCurationDrafts();
   }
 
   async save() {
@@ -492,6 +550,21 @@ export class VirasatStore {
       });
     }
 
+    this.evaluateCurationDrafts();
+    const isGuest = MEMBER_MAP[viewerId].role === 'guest';
+    const visibleDrafts = isGuest ? [] : (this.data.curationDrafts || []).map(d => {
+      const remainingSpeakers = [...new Set(d.segments.filter(s => s.state !== 'declined').map(s => s.speakerId))];
+      const allApproved = remainingSpeakers.length > 0 && remainingSpeakers.every(sid =>
+        d.segments.filter(s => s.speakerId === sid && s.state !== 'declined').every(s => s.state === 'approved' && s.approvedVersion === d.version)
+      );
+      return {
+        ...d,
+        segments: d.segments.filter(s => s.state !== 'declined'),
+        remainingSpeakers,
+        allApproved,
+      };
+    });
+
     return {
       viewer: MEMBER_MAP[viewerId],
       members: MEMBERS,
@@ -501,7 +574,215 @@ export class VirasatStore {
       capsules: visibleCapsules,
       invitations: visibleInvitations,
       destinations,
+      familyNodes: isGuest ? [] : (this.data.familyNodes || []),
+      discoveries: (this.data.discoveries || []).filter(d => canAccessAudience(d.ownerId, d.audience, viewerId)),
+      gathering: this.data.gathering || { active: true, mode: 'off', aiGuide: true, pausedReason: '', consents: {}, privateCall: null },
+      curationDrafts: visibleDrafts,
     };
+  }
+
+  evaluateCurationDrafts(nowMs = Date.now()) {
+    for (const d of this.data.curationDrafts || []) {
+      if (d.status === 'pending' && Date.parse(d.expiresAt) <= nowMs) {
+        d.status = 'expired';
+      }
+    }
+  }
+
+  /**
+   * Deterministic parser for the onboarding First Discovery guide.
+   * Ensures e.g. "Mum said Nana might have had a shop in Lahore." keeps Mum as source,
+   * Nana as subject, and the shop as an unconfirmed memory.
+   */
+  parseDiscoveryDraft(text) {
+    const raw = String(text || '').trim();
+    const unknownReply = /^(i\s*(don'?t|do not)\s*know|not sure|no idea|पता नहीं|maloom nahi)$/i.test(raw);
+    if (unknownReply) {
+      return {
+        source: '',
+        person: '',
+        place: '',
+        claim: '',
+        certainty: 'open-question',
+        people: [],
+        followUp: 'No problem at all — we’ll keep this as an open question for someone else in the family.',
+        questionForRelative: 'Does anyone in the family remember the missing detail about this story?',
+      };
+    }
+    const sourceMatch = raw.match(/\b(mum|mom|mother|papa|dad|father|dadi|dada|nani|nana|chachu|chachi|mausi|mama|bua|aunt|uncle)\s+(?:said|told|remembered|mentioned)\b/i);
+    const source = sourceMatch ? sourceMatch[1] : '';
+    const afterSource = sourceMatch ? raw.slice(sourceMatch.index + sourceMatch[0].length) : raw;
+    const personMatch = afterSource.match(/\b(nana|nani|dada|dadi|mum|mom|papa|dad|chachu|chachi|mausi|mama|bua|grandfather|grandmother|great-grandfather)\b/i);
+    const person = personMatch ? personMatch[1] : '';
+    const placeMatch = raw.match(/\bin\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/);
+    const place = placeMatch ? placeMatch[1] : '';
+    const hedged = /\b(might|maybe|perhaps|think|possibly|heard|shayad|शायद)\b/i.test(raw);
+    const people = [];
+    if (source) people.push({ id: `p-${source.toLowerCase()}`, name: source, nickname: source, roleInStory: 'source', relation: 'Source of this memory', unidentified: false });
+    if (person && person.toLowerCase() !== source.toLowerCase()) people.push({ id: `p-${person.toLowerCase()}`, name: person, nickname: person, roleInStory: 'subject', relation: 'Person in the story', unidentified: false });
+    if (!people.length) people.push({ id: 'p-unknown', name: 'Unidentified relative', nickname: '', roleInStory: 'subject', relation: 'Not yet identified', unidentified: true });
+    const claimMatch = raw.match(/\b(?:had|owned|ran|lived|worked|visited|made)\s+(?:a\s+)?([^.?!,]+)/i);
+    const claim = claimMatch ? claimMatch[1].trim() : raw.slice(0, 80);
+    const followUp = place
+      ? `Do you know roughly what year or street in ${place} — or is it okay to keep that open?`
+      : 'Who else in the family might remember a detail about this? (You can say “I don’t know”.)';
+    const questionForRelative = claim
+      ? `What do you remember about ${person ? `${person}’s ` : ''}${claim}?`
+      : 'What do you remember about this family story?';
+    return {
+      source,
+      person,
+      place,
+      claim,
+      certainty: hedged ? 'unconfirmed' : 'recalled',
+      people,
+      followUp,
+      questionForRelative,
+    };
+  }
+
+  async saveDiscovery({ ownerId, rawText, source, person, place, claim, certainty, questionForRelative, people = [], openDetail = '', audience = 'family' }) {
+    if (!isMember(ownerId)) throw new Error('Unknown storyteller.');
+    const disc = {
+      id: `disc-${randomUUID().slice(0, 8)}`,
+      ownerId,
+      audience: audience === 'private' ? 'private' : 'family',
+      rawText: String(rawText || '').trim().slice(0, 600),
+      source: String(source || '').trim().slice(0, 48),
+      person: String(person || '').trim().slice(0, 48),
+      place: String(place || '').trim().slice(0, 60),
+      claim: String(claim || '').trim().slice(0, 140),
+      certainty: certainty === 'unconfirmed' || certainty === 'open-question' ? certainty : 'recalled',
+      openDetail: String(openDetail || '').trim().slice(0, 160),
+      questionForRelative: String(questionForRelative || '').trim().slice(0, 220),
+      people,
+      createdAt: new Date().toISOString(),
+    };
+    this.data.discoveries = this.data.discoveries || [];
+    this.data.discoveries.push(disc);
+    this.data.familyNodes = this.data.familyNodes || [];
+    for (const p of people) {
+      if (!p.name) continue;
+      const existing = this.data.familyNodes.find(n => n.name.toLowerCase() === p.name.toLowerCase());
+      if (!existing) {
+        this.data.familyNodes.push({
+          id: `node-${randomUUID().slice(0, 6)}`,
+          name: p.name,
+          nickname: p.nickname || p.name,
+          relation: p.relation || 'Relative',
+          unidentified: Boolean(p.unidentified),
+        });
+      } else if (p.nickname) {
+        existing.nickname = p.nickname;
+        existing.unidentified = Boolean(p.unidentified);
+      }
+    }
+    await this.save();
+    return disc;
+  }
+
+  async updateGathering({ actorId, mode, aiGuide, consent, privateCallWith, endPrivateCall }) {
+    if (!isMember(actorId)) throw new Error('Unknown member.');
+    const g = this.data.gathering || (this.data.gathering = { active: true, mode: 'off', aiGuide: true, pausedReason: '', consents: {}, privateCall: null });
+    if (typeof aiGuide === 'boolean') g.aiGuide = aiGuide;
+    if (typeof consent === 'boolean') {
+      g.consents[actorId] = consent;
+      if (!consent && g.mode === 'group') {
+        g.pausedReason = `${MEMBER_MAP[actorId]?.name || actorId} withdrew consent — group recording paused.`;
+        g.mode = 'off';
+      } else if (consent && g.pausedReason) {
+        g.pausedReason = '';
+      }
+    }
+    if (['off', 'solo', 'rewind', 'group'].includes(mode)) {
+      if (mode === 'group' && g.consents[actorId] === false) {
+        throw new Error('Grant consent before starting group recording.');
+      }
+      g.mode = mode;
+      if (mode === 'off') g.pausedReason = '';
+    }
+    if (privateCallWith && isMember(privateCallWith) && privateCallWith !== actorId) {
+      g.privateCall = { members: [actorId, privateCallWith] };
+      g.mode = 'off';
+    }
+    if (endPrivateCall) {
+      g.privateCall = null;
+    }
+    await this.save();
+    return g;
+  }
+
+  async reviewCurationSegment(draftId, segmentId, actorId, decision, { text = null, nowMs = Date.now() } = {}) {
+    this.evaluateCurationDrafts(nowMs);
+    const draft = (this.data.curationDrafts || []).find(d => d.id === draftId);
+    if (!draft) throw new Error('Draft not found.');
+    if (draft.status === 'expired') throw new Error('This draft has expired after 7 days.');
+    if (draft.status === 'published') throw new Error('This draft is already published.');
+    const seg = draft.segments.find(s => s.id === segmentId);
+    if (!seg) throw new Error('Segment not found.');
+    if (seg.speakerId !== actorId && draft.ownerId !== actorId) {
+      throw new Error('Only the speaker or draft owner can review this clip.');
+    }
+    if (decision === 'decline') {
+      if (seg.speakerId !== actorId && draft.ownerId !== actorId) throw new Error('Not authorized.');
+      seg.state = 'declined';
+      seg.approvedVersion = null;
+      // Rebuild draft version & summary from remaining material ONLY, invalidating old approvals!
+      draft.version += 1;
+      // IMPORTANT: expiresAt is NEVER extended on revision (counted strictly from first draft).
+      for (const other of draft.segments) {
+        if (other.state !== 'declined') {
+          other.state = 'pending';
+          other.approvedVersion = null;
+        }
+      }
+      const remaining = draft.segments.filter(s => s.state !== 'declined');
+      draft.summary = remaining.length
+        ? remaining.map(s => `${s.speakerName}: “${s.text}”`).join(' · ')
+        : 'No approved segments remain.';
+    } else if (decision === 'approve') {
+      if (typeof text === 'string' && text.trim()) {
+        seg.text = text.trim().slice(0, 500);
+      }
+      seg.state = 'approved';
+      seg.approvedVersion = draft.version;
+    } else {
+      throw new Error('Invalid decision.');
+    }
+    await this.save();
+    return draft;
+  }
+
+  async publishCurationDraft(draftId, actorId, { nowMs = Date.now() } = {}) {
+    this.evaluateCurationDrafts(nowMs);
+    const draft = (this.data.curationDrafts || []).find(d => d.id === draftId);
+    if (!draft) throw new Error('Draft not found.');
+    if (draft.status === 'expired') throw new Error('This draft has expired after 7 days.');
+    if (draft.ownerId !== actorId) throw new Error('Only the draft owner can publish it.');
+    const remaining = draft.segments.filter(s => s.state !== 'declined');
+    if (!remaining.length) throw new Error('No approved material left to publish.');
+    const unapproved = remaining.find(s => s.state !== 'approved' || s.approvedVersion !== draft.version);
+    if (unapproved) throw new Error(`Waiting for ${unapproved.speakerName} to approve version ${draft.version}.`);
+    draft.status = 'published';
+    const mem = await this.addMemory({
+      ownerId: actorId,
+      scene: 'courtyard',
+      audience: draft.audience,
+      origin: 'Curated gathering',
+      transcript: draft.summary,
+      objects: [{
+        id: 'gather-marker',
+        kind: 'unknown',
+        label: draft.title.slice(0, 32),
+        quote: remaining[0].text.slice(0, 120),
+        x: 245,
+        y: 204,
+        fixed: true,
+        approximate: true,
+      }],
+    });
+    await this.save();
+    return { draft, memory: mem };
   }
 
   async addMemory({ ownerId, scene = 'courtyard', audience = 'family', origin = 'Voice memory', language = '', transcript, recordedTranscript = '', corrected = false, audioId = null, objects = [] }) {

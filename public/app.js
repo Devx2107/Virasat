@@ -137,6 +137,8 @@ function applySnapshot(data){
   }
   renderDestinations();
   paintJournal();
+  renderGuide();
+  renderGather();
   renderStories();
   renderCapsules();
   renderInvites();
@@ -341,6 +343,185 @@ async function reveal(id,timestamp){
     body:JSON.stringify({memoryId:item.memoryId,objectId:item.id}),
   }).catch(()=>{});
 }
+
+let guideDraft=null;
+let micMuted=true;
+
+async function analyzeGuideText(text){
+  const r=await fetch(`/api/onboarding/parse?as=${encodeURIComponent(viewerId)}`,{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text}),
+  });
+  if(!r.ok){toast((await r.json()).error||'Could not analyse.');return;}
+  const data=await r.json();
+  guideDraft={...data,rawText:text};
+  $('guide-preview').hidden=false;
+  $('guide-people').replaceChildren(...(data.people||[]).map(p=>{
+    const s=document.createElement('span');s.className='chip';
+    s.textContent=`${p.name} · ${p.roleInStory==='source'?'source':'in story'}`;
+    return s;
+  }));
+  const certaintyLabel=data.certainty==='unconfirmed'?'Unconfirmed memory':data.certainty==='open-question'?'Open question for family':'Recalled detail';
+  $('guide-claim').textContent=`${certaintyLabel}${data.claim?`: “${data.claim}”`:''}${data.place?` · Place: ${data.place}`:''}`;
+  $('guide-followup').textContent=data.followUp;
+  $('guide-rel-q').value=data.questionForRelative||'';
+}
+
+$('guide-example').addEventListener('click',()=>{
+  const sample='Mum said Nana might have had a shop in Lahore.';
+  $('guide-input').value=sample;
+  analyzeGuideText(sample);
+});
+$('guide-idk').addEventListener('click',()=>{
+  $('guide-input').value='I don’t know';
+  analyzeGuideText('I don’t know');
+});
+$('guide-form').addEventListener('submit',e=>{
+  e.preventDefault();
+  const text=$('guide-input').value.trim();
+  if(!text)return;
+  analyzeGuideText(text);
+});
+$('guide-save').addEventListener('click',async()=>{
+  if(!guideDraft)return;
+  const r=await fetch(`/api/onboarding/save?as=${encodeURIComponent(viewerId)}`,{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({...guideDraft,questionForRelative:$('guide-rel-q').value.trim()}),
+  });
+  if(r.ok){
+    $('guide-preview').hidden=true;guideDraft=null;$('guide-input').value='';
+    toast('First discovery saved with its source and question.');
+  }
+});
+$('guide-ask').addEventListener('click',async()=>{
+  const q=$('guide-rel-q').value.trim();if(!q)return;
+  const r=await fetch(`/api/invitations?as=${encodeURIComponent(viewerId)}`,{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({question:q,context:'Reply without installing an app. You choose who hears your reply.'}),
+  });
+  if(r.ok){
+    const d=await r.json();
+    toast(`Invite link ready in Invite tab: ${d.link}`);
+    document.querySelector('[data-tab="invite"]').click();
+  }
+});
+
+function renderGuide(){
+  const nodes=snapshot?.familyNodes||[];
+  $('family-nodes').replaceChildren(...(nodes.length?nodes.map(n=>{
+    const s=document.createElement('span');s.className='chip';
+    s.textContent=`${n.nickname||n.name} (${n.unidentified?'unidentified':n.relation})`;
+    return s;
+  }):[Object.assign(document.createElement('small'),{textContent:'Private to family circle.'})]));
+  const discs=snapshot?.discoveries||[];
+  $('guide-saved').replaceChildren(...discs.map(d=>{
+    const el=document.createElement('div');el.className='acct';
+    el.innerHTML=`<strong>${escapeHtml(d.certainty.toUpperCase())}${d.source?' · Source: '+escapeHtml(d.source):''}</strong>
+      <p>${escapeHtml(d.claim||d.rawText)}</p>
+      <small>Ask: ${escapeHtml(d.questionForRelative)}</small>`;
+    return el;
+  }));
+}
+
+function renderGather(){
+  const g=snapshot?.gathering;if(!g)return;
+  if(!$('private-peer').options.length && snapshot?.members){
+    $('private-peer').replaceChildren(...snapshot.members.filter(m=>m.id!==viewerId).map(m=>new Option(m.name,m.id)));
+  }
+  const inPrivate=g.privateCall?.members?.includes(viewerId);
+  const myConsent=Boolean(g.consents?.[viewerId]);
+  const modeLabel={off:'Recording off',solo:'Solo mic',rewind:'Memory rewind buffer',group:'Group + AI curation'}[g.mode]||'Recording off';
+  const bar=$('gather-status');
+  bar.textContent=`${micMuted?'Mic muted':'Mic live'} · ${modeLabel}${inPrivate?' · In private call':''}${g.pausedReason?' — '+g.pausedReason:''}`;
+  bar.dataset.alert=String(Boolean(g.pausedReason));
+  $('gather-mic').textContent=micMuted?'Unmute mic':'Mute mic';
+  $('gather-consent').textContent=myConsent?'Withdraw consent':'Grant recording consent';
+  $('gather-ai').textContent=`AI guide: ${g.aiGuide?'ON':'OFF'}`;
+  $('private-end').hidden=!inPrivate;
+  $('rewind-note').textContent=g.mode==='rewind'
+    ?'Rolling buffer active only after consent. Clearing rewind discards unsaved audio.'
+    :'Ordinary calls and bonfire chats start with recording OFF.';
+
+  // Earshot awareness based on live avatar proximity
+  const nearby=state.peers.filter(p=>p.scene===state.scene&&Math.hypot(p.x-world.x,p.y-world.y)<68).map(p=>p.name);
+  $('gather-earshot').textContent=inPrivate
+    ?'Private call active: nearby listeners cannot hear either side.'
+    :nearby.length?`Who can hear you nearby: ${nearby.join(', ')}`:'No other relatives within earshot right now.';
+
+  document.querySelectorAll('[data-recmode]').forEach(btn=>{
+    btn.style.borderColor=btn.dataset.recmode===g.mode?'var(--gold)':'';
+  });
+
+  // 7-day AI Curation Drafts
+  const drafts=snapshot?.curationDrafts||[];
+  $('curation-list').replaceChildren(...drafts.map(d=>{
+    const box=document.createElement('div');box.className='card-box mt-6';
+    const daysLeft=Math.max(0,Math.ceil((Date.parse(d.expiresAt)-Date.now())/86400000));
+    box.innerHTML=`<h4>${escapeHtml(d.title)}</h4>
+      <small>v${d.version} · ${escapeHtml(d.status.toUpperCase())} · Expires in ${daysLeft}d (from first draft)</small>
+      <p class="evidence-sub">${escapeHtml(d.summary)}</p>`;
+    for(const seg of d.segments){
+      const s=document.createElement('div');s.className='seg';s.dataset.state=seg.state;
+      s.innerHTML=`<strong>${escapeHtml(seg.speakerName)}</strong> · <span>${escapeHtml(seg.state)}</span><p>“${escapeHtml(seg.text)}”</p>`;
+      if(d.status==='pending' && (seg.speakerId===viewerId || d.ownerId===viewerId)){
+        const row=document.createElement('div');row.className='vote-row';
+        const appBtn=document.createElement('button');appBtn.type='button';appBtn.className='mini';appBtn.textContent='Approve';
+        appBtn.addEventListener('click',()=>reviewSeg(d.id,seg.id,'approve'));
+        const decBtn=document.createElement('button');decBtn.type='button';decBtn.className='mini danger';decBtn.textContent='Decline & rebuild';
+        decBtn.addEventListener('click',()=>reviewSeg(d.id,seg.id,'decline'));
+        row.append(appBtn,decBtn);s.appendChild(row);
+      }
+      box.appendChild(s);
+    }
+    if(d.status==='pending' && d.ownerId===viewerId){
+      const pub=document.createElement('button');pub.type='button';pub.className='primary w-full';
+      pub.disabled=!d.allApproved;
+      pub.textContent=d.allApproved?'Publish approved story to courtyard':'Waiting for all speakers to approve v'+d.version;
+      pub.addEventListener('click',async()=>{
+        const r=await fetch(`/api/curation/publish?as=${encodeURIComponent(viewerId)}`,{
+          method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({draftId:d.id}),
+        });
+        toast(r.ok?'Approved story added to the courtyard.':(await r.json()).error);
+      });
+      box.appendChild(pub);
+    }
+    return box;
+  }));
+}
+
+async function reviewSeg(draftId,segmentId,decision){
+  const r=await fetch(`/api/curation/review?as=${encodeURIComponent(viewerId)}`,{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({draftId,segmentId,decision}),
+  });
+  if(!r.ok)toast((await r.json()).error);
+  else toast(decision==='decline'?'Removed declined clip and rebuilt draft. Remaining speakers must approve the new version.':'Clip approved.');
+}
+
+async function postGather(body){
+  const r=await fetch(`/api/gathering?as=${encodeURIComponent(viewerId)}`,{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
+  });
+  if(!r.ok)toast((await r.json()).error);
+}
+
+$('gather-mic').addEventListener('click',()=>{micMuted=!micMuted;renderGather();});
+$('gather-consent').addEventListener('click',()=>{
+  const current=Boolean(snapshot?.gathering?.consents?.[viewerId]);
+  postGather({consent:!current});
+});
+$('gather-ai').addEventListener('click',()=>{
+  postGather({aiGuide:!(snapshot?.gathering?.aiGuide??true)});
+});
+document.querySelectorAll('[data-recmode]').forEach(btn=>{
+  btn.addEventListener('click',()=>postGather({mode:btn.dataset.recmode}));
+});
+$('private-start').addEventListener('click',()=>{
+  const peer=$('private-peer').value;if(peer)postGather({privateCallWith:peer});
+});
+$('private-end').addEventListener('click',()=>{
+  micMuted=true; // Ending private call leaves mic muted until speaker rejoins.
+  postGather({endPrivateCall:true});
+});
 
 function renderStories(){
   const list=snapshot?.stories||[];
