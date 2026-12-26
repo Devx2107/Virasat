@@ -116,6 +116,94 @@ function drawHouse(ctx) {
   planter(ctx,157,104,1.12); planter(ctx,243,104,.95);
 }
 
+function drawTwinkleLights(ctx,t) {
+  // Warm marigold fairy-light garland draped along the veranda eaves
+  const points=[[74,58],[94,63],[116,60],[138,64],[160,60],[182,63],[204,60],[226,63],[248,60],[270,64],[292,60],[314,63],[332,58]];
+  ctx.save();
+  ctx.strokeStyle='#3f3554';
+  ctx.lineWidth=1;
+  ctx.beginPath();
+  points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+  ctx.stroke();
+  for(const [i,[x,y]] of points.entries()){
+    const pulse=t?0.65+0.35*Math.sin(t/520+i*1.1):0.9;
+    ctx.globalAlpha=0.28*pulse;
+    ctx.fillStyle='#ffbd4a';
+    ctx.beginPath();ctx.arc(x,y+1,5,0,Math.PI*2);ctx.fill();
+    ctx.globalAlpha=1;
+    block(ctx,x-1,y,2,2,i%2===0?'#ffd87a':'#ffaa3b');
+  }
+  ctx.restore();
+}
+
+function drawFireflies(ctx,t,scene) {
+  if(!t)return;
+  const seeds=scene==='courtyard'?14:scene==='lahore'?10:8;
+  ctx.save();
+  for(let i=0;i<seeds;i++){
+    const bx=42+((i*97)%316);
+    const by=96+((i*53)%132);
+    const fx=bx+Math.sin(t/(1400+i*130)+i*2.1)*12;
+    const fy=by+Math.cos(t/(1100+i*95)+i*1.4)*7;
+    const glow=0.2+0.7*Math.max(0,Math.sin(t/(620+i*85)+i*3.7));
+    ctx.globalAlpha=glow*0.32;
+    ctx.fillStyle='#ffd269';
+    ctx.beginPath();ctx.arc(fx,fy,4.5,0,Math.PI*2);ctx.fill();
+    ctx.globalAlpha=glow;
+    ctx.fillStyle='#fff3c4';
+    ctx.fillRect(Math.round(fx),Math.round(fy),2,2);
+  }
+  ctx.restore();
+}
+
+function drawTwilightWash(ctx,kind='courtyard') {
+  // Deep indigo twilight atmosphere that unifies the diorama with the Midnight Indigo & Marigold UI
+  const sky=ctx.createLinearGradient(0,0,0,HEIGHT);
+  if(kind==='courtyard'){
+    sky.addColorStop(0,'rgba(24,32,74,0.48)');
+    sky.addColorStop(0.45,'rgba(36,42,88,0.22)');
+    sky.addColorStop(1,'rgba(16,22,52,0.42)');
+  } else if(kind==='station'){
+    sky.addColorStop(0,'rgba(20,28,72,0.56)');
+    sky.addColorStop(0.5,'rgba(44,40,86,0.28)');
+    sky.addColorStop(1,'rgba(14,18,44,0.46)');
+  } else {
+    sky.addColorStop(0,'rgba(32,26,68,0.42)');
+    sky.addColorStop(0.55,'rgba(52,36,74,0.20)');
+    sky.addColorStop(1,'rgba(16,18,46,0.44)');
+  }
+  ctx.fillStyle=sky;
+  ctx.fillRect(0,0,WIDTH,HEIGHT);
+
+  // Warm lantern-lit window glow pools on the courtyard house
+  if(kind==='courtyard'){
+    for(const [wx,wy,wr] of [[119,77,26],[283,77,26],[201,82,32]]){
+      const g=ctx.createRadialGradient(wx,wy,3,wx,wy,wr);
+      g.addColorStop(0,'rgba(255,196,86,0.34)');
+      g.addColorStop(1,'rgba(255,152,54,0)');
+      ctx.fillStyle=g;
+      ctx.fillRect(wx-wr,wy-wr,wr*2,wr*2);
+    }
+    // Warm amber glow around well lantern reflection
+    const wg=ctx.createRadialGradient(324,151,2,324,151,26);
+    wg.addColorStop(0,'rgba(105,220,210,0.20)');
+    wg.addColorStop(1,'rgba(105,220,210,0)');
+    ctx.fillStyle=wg;ctx.fillRect(298,125,52,52);
+  } else if(kind==='station'){
+    for(const lx of [46,246]){
+      const g=ctx.createRadialGradient(lx,87,2,lx,87,42);
+      g.addColorStop(0,'rgba(255,198,92,0.46)');
+      g.addColorStop(1,'rgba(255,152,54,0)');
+      ctx.fillStyle=g;ctx.fillRect(lx-42,45,84,84);
+    }
+  } else {
+    const g=ctx.createRadialGradient(200,82,4,200,82,78);
+    g.addColorStop(0,'rgba(255,192,84,0.34)');
+    g.addColorStop(1,'rgba(255,140,48,0)');
+    ctx.fillStyle=g;ctx.fillRect(122,4,156,156);
+  }
+}
+
 function drawBonfire(ctx,x,y,t) {
   ctx.save();
   ctx.translate(Math.round(x),Math.round(y));
@@ -264,11 +352,12 @@ function drawGround(ctx) {
   block(ctx,56,166,18,5,'#b08159');block(ctx,60,162,10,4,'#c89f69');planter(ctx,65,163,.84);
   // Warm afternoon light gradient drifting diagonally across the courtyard.
   const sun=ctx.createLinearGradient(0,0,WIDTH,HEIGHT);
-  sun.addColorStop(0,'rgba(255,219,145,0.14)');
-  sun.addColorStop(0.55,'rgba(255,204,120,0.03)');
-  sun.addColorStop(1,'rgba(36,52,44,0.14)');
+  sun.addColorStop(0,'rgba(255,219,145,0.08)');
+  sun.addColorStop(0.55,'rgba(255,204,120,0.02)');
+  sun.addColorStop(1,'rgba(20,28,64,0.22)');
   ctx.fillStyle=sun;
   ctx.fillRect(0,0,WIDTH,HEIGHT);
+  drawTwilightWash(ctx,'courtyard');
 }
 
 function object(ctx,item,t,revealAge=Infinity) {
@@ -391,12 +480,8 @@ function drawStation(ctx) {
   }
   // Warm path back to home at left
   shape(ctx,[[10,122],[44,122],[44,174],[10,174]],'#d8be92');
-  // Dusk golden sunlight wash
-  const sun=ctx.createLinearGradient(0,0,WIDTH,HEIGHT);
-  sun.addColorStop(0,'rgba(255,198,120,0.16)');
-  sun.addColorStop(1,'rgba(34,46,56,0.20)');
-  ctx.fillStyle=sun;
-  ctx.fillRect(0,0,WIDTH,HEIGHT);
+  // Dusk twilight wash with warm lamp halos
+  drawTwilightWash(ctx,'station');
 }
 
 function drawLahore(ctx) {
@@ -449,12 +534,8 @@ function drawLahore(ctx) {
   // Warm side awnings
   block(ctx,40,68,62,60,'#a67c56');block(ctx,48,78,46,50,'#544032');
   block(ctx,298,68,62,60,'#a67c56');block(ctx,306,78,46,50,'#544032');
-  // Golden afternoon glow
-  const sun=ctx.createLinearGradient(0,0,WIDTH,HEIGHT);
-  sun.addColorStop(0,'rgba(255,204,132,0.18)');
-  sun.addColorStop(1,'rgba(44,34,26,0.18)');
-  ctx.fillStyle=sun;
-  ctx.fillRect(0,0,WIDTH,HEIGHT);
+  // Warm bazaar twilight glow
+  drawTwilightWash(ctx,'lahore');
 }
 
 export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>{},onPortal=()=>{}) {
@@ -510,12 +591,13 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
     ctx.drawImage(bgs[scene]||bgs.courtyard,0,0);
     const now=reduced?0:time;
     if(scene==='courtyard') {
+      drawTwinkleLights(ctx,now);
       drawClothesline(ctx,now);
       drawBonfire(ctx,242,208,now);
       // Subtle proximity earshot ring around player when other relatives are in the courtyard
       if((state.peers||[]).some(p=>p.scene==='courtyard')){
         ctx.save();
-        ctx.strokeStyle='#a4bf7555';
+        ctx.strokeStyle='#5de0c466';
         ctx.setLineDash([3,3]);
         ctx.beginPath();
         ctx.ellipse(Math.round(player.x),Math.round(player.y-2),64,28,0,0,Math.PI*2);
@@ -540,9 +622,9 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
         partOffset=dir*progress*26;
       }
       const drift=Math.sin(now/1450+index)*4+partOffset;
-      for(const [layer,[off,wide,shade]] of [[0,[4,1.05,'#d6c5a6']],[1,[0,1,'#e4d4b9']],[2,[-4,.73,'#efdfbf']]]) {
+      for(const [layer,[off,wide,shade]] of [[0,[4,1.05,'#9ea4cf']],[1,[0,1,'#c7cbe8']],[2,[-4,.73,'#ece9f8']]]) {
         const a=x+drift,b=y+off,w=r*wide;
-        ctx.globalAlpha=(.53-layer*.04)*alphaScale;
+        ctx.globalAlpha=(.48-layer*.05)*alphaScale;
         shape(ctx,[[a-w,b],[a-w+4,b-5],[a-w*.55,b-5],[a-w*.55,b-10],[a+w*.25,b-10],[a+w*.25,b-7],[a+w*.77,b-7],[a+w*.77,b-4],[a+w,b-4],[a+w,b+4],[a+w*.45,b+4],[a+w*.45,b+8],[a-w*.45,b+8],[a-w*.45,b+4],[a-w,b+4]],shade);
       }
       ctx.globalAlpha=1;
@@ -602,6 +684,7 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
     }
     actors.push({y:player.y,draw:()=>avatar(ctx,Math.round(player.x),Math.round(player.y),now,Boolean(dx||dy),player.facing,state.viewerColor||'#607e72')});
     actors.sort((a,b)=>a.y-b.y).forEach(actor=>actor.draw());
+    drawFireflies(ctx,now,scene);
 
     // Portal prompt detection
     let portal=null;
