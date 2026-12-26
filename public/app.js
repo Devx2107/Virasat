@@ -935,6 +935,15 @@ $('key-form').addEventListener('submit',event=>{
   updateKey(key);
 });
 $('remove-key').addEventListener('click',()=>updateKey(''));
+$('test-key').addEventListener('click',async()=>{
+  $('key-status').textContent='Checking live Sarvam 105B access…';
+  try{
+    const r=await fetch('/api/check-sarvam',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.error);
+    $('key-status').textContent=`Connected! ${d.model} responded in ${d.elapsedMs}ms.`;
+  }catch(err){$('key-status').textContent=err.message;}
+});
 fetch('/api/status').then(r=>r.json()).then(d=>{connection(d.configured);if(keyReady)feedback('Record a memory to start.');}).catch(()=>connection(false));
 connectWorld();
 controls();

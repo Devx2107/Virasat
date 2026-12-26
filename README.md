@@ -1,2 +1,71 @@
-# Virasat
+# Virasat · विरासत
 
+Virasat helps families discover stories in each other’s voices and find a reason to call again. Built for the **Call Family More** track at the Sarvam Year-End Hackathon.
+
+It turns spoken family memories into a persistent, permission-scoped, multiplayer pixel-art museum: an ancestral courtyard, a neighbourhood station, and destinations from the family’s history (starting with a fabric shop in Lahore).
+
+## Sarvam AI features
+
+- **Saaras v4 (`wss://api.sarvam.ai/speech-to-text-realtime/ws`)** — streaming multilingual & code-mixed speech recognition (`language_code=auto`, `mode=codemix`) for Hindi, Hinglish, English, Punjabi, and more.
+- **Sarvam 105B (`sarvam-105b-conversations`, `POST /v2/chat/completions`)** — extracts courtyard objects, relationships, attributes, negations, self-corrections, uncertainty flags, and follow-up clarifying questions in ~150–300ms, plus powers conversational first-discovery onboarding.
+- **Mayura v1 (`POST /translate`)** — translates excerpts alongside the speaker’s original words.
+- **Bulbul v3 (`POST /text-to-speech`)** — reads excerpts and questions aloud.
+
+## Quick start
+
+Requires Node.js 18+ (uses only `ws` as a runtime dependency).
+
+```bash
+npm install
+npm start
+```
+
+Open `http://127.0.0.1:8784/` in a desktop browser.
+
+### Connect your Sarvam API key
+
+Either:
+- Click **⚙ Connection** in the top bar, paste your key, and click **Connect** (kept in memory on the local server only), then **Test key** to verify live access to `sarvam-105b`; or
+- Copy `.env.example` to `.env`, set `SARVAM_API_KEY=...`, and restart `npm start`.
+
+## Tests
+
+```bash
+npm test
+```
+
+Runs 17 unit tests covering:
+- **Courtyard placement model** (`test/model.test.js`): relations, anchor changes, drag retention across AI id/label churn, doorway/gate/hand-pump blocking & nearby clear-spot suggestions, uncertainty flags, unknown markers, cyclic relations.
+- **Store & permissions** (`test/store.test.js`): private isolation (no leaked objects/destinations/audio), organizer cannot widen another person’s audience, withdrawal with independent sources, Memory Guardian zero-content-access & idempotent dual-trigger release, cancelled token invalidation, private invite isolation.
+- **Onboarding & curation** (`test/gather.test.js`): `"Mum said Nana might have had a shop in Lahore."` source vs subject & unconfirmed memory, `"I don’t know"` open question, consent withdrawal pausing group capture, decline-and-rebuild resetting old approvals without extending the strict 7-day expiry.
+
+## Demo walkthroughs
+
+### 1. Voice-to-world (Checkpoint 2)
+1. Click **Record a memory** (or **Try the sample memory ↗** without a key).
+2. Say `"आँगन में नीम का पेड़ था। उसके नीचे एक पुरानी लाल चारपाई थी।"` — watch the transcript and translucent labeled preview appear over the clouds.
+3. Try dragging an object (including toward the doorway/gate to see the clear-spot suggestion), recolouring it, using **Undo**, replaying draft audio, and clicking **Confirm**.
+4. Walk with `WASD` / arrow keys to the gold clue markers. Local clouds part with a warm settle glow. Press **`E`** near a revealed object to open its **Evidence card** (exact quote, speech vs storyteller edit tags, Mayura translate, Bulbul listen, owner-only audience & withdraw).
+
+### 2. Persistent multiplayer & permissions
+- Open a second tab at `http://127.0.0.1:8784/?as=dadi` (or switch **As** in the header) to see both relatives walking in the courtyard with live proximity awareness.
+- Switch to **Mausi (guest)** to verify private memories (`Nana’s brass lantern`) and family-only destinations (`Lahore`) disappear completely with no leaked clues or cloud gaps.
+- Confirm or withdraw a memory as its owner to watch connected browsers rebuild live and restore clouds where the last evidence disappears.
+
+### 3. The Ancestral Home journey
+- **Station & Lahore**: Walk out the open gate (or click **Station** → **Lahore**) to explore the imagined fabric shop lane (`Blue cloth bolt`, `Shop lantern`).
+- **Guide (First Discovery)**: Click **Try “Mum said Nana might have had a shop in Lahore.” ↗** to see `Mum` preserved as source, `Nana` as subject, `shop in Lahore` as unconfirmed memory, and turn the follow-up into an invite link.
+- **Gather (Bonfire & 7-day curation)**: Toggle consent, recording modes (`Off / Solo story / Memory rewind / Group + AI`), private calls beside the bonfire, and review/decline clips in `Evening bonfire chat · Courtyard stories` (revisions reset approvals and keep the original 7-day expiry).
+- **Stories (Two homes, 1965–1966)**: View the neutral question first, separate speaker-credited accounts (`Dadi · 1965 · Delhi`, `Papa · 1966 · Amritsar`), endorse/dispute/leave open, and add perspectives without overwriting.
+- **Capsules & Memory Guardian**: As **Ananya**, Dada’s Graduation capsule is sealed. As **Papa**, only `Confirm Graduation` appears with zero access to the secret contents. As **Dada**, you can cancel or modify pending releases (invalidating old confirmation links).
+- **Voice Invitations**: Open `/invite/lahore-cloth-demo` in a second browser to reply without installing an app or seeing the rest of the museum.
+
+## Project structure
+
+- `server.mjs` — HTTP server, Sarvam proxies (`saaras:v4`, `sarvam-105b`, `mayura:v1`, `bulbul:v2`), permission-gated audio route, and `/api/world-ws` multiplayer WebSocket.
+- `store.mjs` — persistent local JSON store (`data/`, gitignored) with permission filtering, migrations, capsules, stories, onboarding, gathering, and 7-day curation drafts.
+- `public/model.js` — object catalog, placement, doorway/gate protection, clear-spot search, relation resolution.
+- `public/world.js` — pixel-art renderer for **Courtyard**, **Station**, and **Lahore**, animated clouds/reveal/bonfire/clothesline, and remote multiplayer avatars.
+- `public/app.js` — UI state, voice capture integration, live WebSocket sync, and all 6 museum tabs.
+- `public/mic.js` & `public/pcm.js` — AudioWorklet 16 kHz PCM streaming capture with WAV replay buffer and mic recovery.
+- `public/invite.html` & `public/invite.js` — standalone private voice-invitation reply page.

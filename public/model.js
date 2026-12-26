@@ -11,27 +11,36 @@ export const catalog = {
 
 export const colors = {red:'#c66855',blue:'#699292',green:'#839757',brown:'#9a7151',gold:'#d9ad65',purple:'#a2778d'};
 const relations = ['near','under','left','right','behind','hanging'];
+const relationAlias = { beside:'near', by:'near', next_to:'near', 'next to':'near', paas:'near', beneath:'under', below:'under', hanging_from:'hanging' };
 const anchor = {gate:[313,190],well:[324,152],veranda:[203,111]};
 const slots = [[116,162],[168,166],[252,162],[284,186],[146,204],[228,205]];
 // Well, tulsi platform, hand pump, and veranda planters.
 const occupied = [[324,152,16],[64,162,12],[72,132,10],[136,94,10],[191,91,15],[259,94,9]];
 const playerStart = [205,192];
 
+const anchorLabels = new Set(['gate','well','veranda','courtyard','ground','आँगन','गेट','कुआँ','बरामदा','aangan','ਕੁਆਂ','ਗੇਟ']);
+
 export function normalizeObjects(items) {
   if (!Array.isArray(items)) return [];
   const ids = new Set();
-  return items.slice(0,6).filter(item => item && typeof item === 'object').map((item,index) => {
+  return items.slice(0,6).filter(item => {
+    if (!item || typeof item !== 'object') return false;
+    if (item.kind === 'unknown' && anchorLabels.has(String(item.label ?? '').trim().toLowerCase())) return false;
+    return true;
+  }).map((item,index) => {
     let id = /^[a-z0-9_-]{1,24}$/i.test(item.id ?? '') ? item.id : `item-${index}`;
     if (ids.has(id)) id = `object-${index}`;
     while (ids.has(id)) id += '-';
     ids.add(id);
     const kind = Object.hasOwn(catalog,item.kind) ? item.kind : 'unknown';
     const string = (value,max) => typeof value === 'string' ? value.trim().slice(0,max) : '';
+    const rawRel = string(item.relation,24).toLowerCase();
+    const relation = relations.includes(rawRel) ? rawRel : (relationAlias[rawRel] || '');
     return {
       id, kind, label:string(item.label,48) || catalog[kind].label,
       color:Object.hasOwn(colors,item.color) ? item.color : '',
       age:['old','new'].includes(item.age) ? item.age : '',
-      relation:relations.includes(item.relation) ? item.relation : '',
+      relation,
       target:string(item.target,32),
       uncertain:Boolean(item.uncertain),
       quote:string(item.quote,160),
@@ -89,7 +98,7 @@ export function arrange(items,previous=[],saved=[]) {
     if (visiting.has(item.id)) return null;
     visiting.add(item.id);
     const old = matchPrevious(item,items,previous);
-    const parent = items.find(other => other.id === item.target && other !== item);
+    const parent = items.find(other => other !== item && (other.id === item.target || other.kind === item.target));
     const target = parent ? visit(parent) : Object.hasOwn(anchor,item.target) ? {x:anchor[item.target][0],y:anchor[item.target][1]} : null;
     const fixed = old?.fixed;
     const radius = catalog[item.kind].radius;
