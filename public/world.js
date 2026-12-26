@@ -294,56 +294,202 @@ function object(ctx,item,t,revealAge=Infinity) {
   ctx.restore();
 }
 
-function avatar(ctx,x,y,t,moving,facing) {
+function avatar(ctx,x,y,t,moving,facing,shirt='#607e72',label='') {
   const step=moving&&Math.sin(t/78)>.1?2:0;
   shadow(ctx,x+1,y,8);
   block(ctx,x-4,y-8,4,7-step,'#414a4c');
   block(ctx,x+1,y-8,4,5+step,'#424e52');
   block(ctx,x-5,y-2-step,5,2,'#34332e');block(ctx,x+1,y-2+step,5,2,'#34332e');
-  block(ctx,x-6,y-17,12,10,'#344c4a');block(ctx,x-5,y-16,10,9,'#607e72');
+  block(ctx,x-6,y-17,12,10,'#344c4a');block(ctx,x-5,y-16,10,9,shirt);
   block(ctx,x-7,y-15+step,3,6,'#a8664a');block(ctx,x+5,y-15-step,3,6,'#b67854');
   block(ctx,x-4,y-26,8,10,'#564034');block(ctx,x-3,y-24,7,7,'#be8863');
   block(ctx,x-4,y-26,8,3,'#403632');block(ctx,x-5,y-25,2,5,'#493932');
   if(facing!=='up')block(ctx,x+(facing==='left'?-3:2),y-21,1,1,'#42372f');
   else block(ctx,x-4,y-25,8,7,'#493932');
   block(ctx,x-4,y-16,3,3,'#b7a078');
+  if(label) drawTag(ctx,label,x,y-29,'#f3e6c7','#8b8064');
 }
 
-export function createWorld(canvas,readState,onReach,onNearby=()=>{}) {
+function drawStation(ctx) {
+  // Ground & grassy embankments
+  block(ctx,0,0,WIDTH,HEIGHT,'#535d40');
+  shape(ctx,[[0,58],[400,58],[400,192],[0,192]],'#bda178');
+  // Cobblestone platform
+  for(let y=102;y<188;y+=12){
+    for(let x=0;x<WIDTH;x+=18){
+      block(ctx,x,y,16,10,(x+y)%36===0?'#c6aa80':'#c1a479');
+      block(ctx,x,y+10,16,1,'#a68b65');
+    }
+  }
+  // Platform safety edge
+  block(ctx,0,186,WIDTH,6,'#d9be92');
+  block(ctx,0,190,WIDTH,3,'#8e7657');
+  // Gravel rail bed & steel tracks
+  block(ctx,0,193,WIDTH,48,'#6c6252');
+  for(let x=6;x<WIDTH;x+=12) block(ctx,x,198,6,26,'#4b3d30');
+  block(ctx,0,202,WIDTH,3,'#9ea4a0');
+  block(ctx,0,217,WIDTH,3,'#9ea4a0');
+  // Brick station shelter
+  block(ctx,92,38,216,66,'#9e5c4a');
+  block(ctx,82,28,236,14,'#5e3b35');
+  block(ctx,90,40,220,4,'#c47c62');
+  // Arched doors & ticket window
+  for(const x of [118,184,250]){
+    block(ctx,x,58,34,46,'#3d4f49');
+    block(ctx,x+4,62,26,42,'#506b61');
+    block(ctx,x-2,55,38,4,'#d9bc8e');
+  }
+  // Hanging railway signboard (golden mustard like classic Indian stations)
+  block(ctx,148,14,104,22,'#d9ae55');
+  block(ctx,150,16,100,18,'#e5be6a');
+  ctx.fillStyle='#2b261b';
+  ctx.font='bold 9px "Segoe UI",system-ui,sans-serif';
+  ctx.textAlign='center';
+  ctx.fillText('STATION · PLATFORM 1',200,28);
+  ctx.textAlign='left';
+  // Vintage train carriage resting at right side of platform
+  block(ctx,268,162,130,36,'#3d5a4f');
+  block(ctx,268,158,130,5,'#2f443c');
+  block(ctx,268,182,130,4,'#d9b468');
+  for(const wx of [282,306,330,354]){
+    block(ctx,wx,168,16,11,'#ebd298');
+    block(ctx,wx+1,169,14,9,'#5f7d74');
+  }
+  // Iron bench & lamp posts
+  block(ctx,64,132,36,4,'#5a4a3a');
+  block(ctx,64,136,4,8,'#3a3c39');block(ctx,96,136,4,8,'#3a3c39');
+  for(const lx of [46,246]){
+    block(ctx,lx,88,3,68,'#3c443f');
+    block(ctx,lx-4,84,11,6,'#f0c46b');
+  }
+  // Warm path back to home at left
+  shape(ctx,[[10,122],[44,122],[44,174],[10,174]],'#d8be92');
+  // Dusk golden sunlight wash
+  const sun=ctx.createLinearGradient(0,0,WIDTH,HEIGHT);
+  sun.addColorStop(0,'rgba(255,198,120,0.16)');
+  sun.addColorStop(1,'rgba(34,46,56,0.20)');
+  ctx.fillStyle=sun;
+  ctx.fillRect(0,0,WIDTH,HEIGHT);
+}
+
+function drawLahore(ctx) {
+  // Old market lane & imagined fabric shop facade
+  block(ctx,0,0,WIDTH,HEIGHT,'#6c5b46');
+  // Warm sandstone bazaar courtyard / lane
+  for(let y=126;y<240;y+=12){
+    for(let x=0;x<WIDTH;x+=18){
+      block(ctx,x,y,16,10,(x+y)%36===0?'#c9a67a':'#be9a6e');
+      block(ctx,x,y+10,16,1,'#a1805b');
+    }
+  }
+  // Surrounding old brick & limewash facades
+  block(ctx,0,18,400,110,'#9e7b56');
+  block(ctx,22,26,356,98,'#c8a173');
+  // Ornamental roof parapet & scalloped arches
+  for(let x=22;x<378;x+=20){
+    block(ctx,x,18,14,8,'#d9b88c');
+    block(ctx,x+4,26,6,4,'#875b44');
+  }
+  // Main fabric shop storefront (center)
+  block(ctx,124,42,152,86,'#7c533c');
+  block(ctx,134,54,132,74,'#3e322a');
+  // Rolled fabric bolts on wooden shelves (indigo, crimson, saffron, cream)
+  const bolts=[
+    ['#4f7680',142,64],['#a6594c',164,64],['#c99c52',186,64],['#62858a',208,64],['#d7c199',230,64],
+    ['#547f8c',142,84],['#7e8f66',164,84],['#b5715c',186,84],['#4c6e85',208,84],['#d4aa62',230,84],
+  ];
+  for(const [col,bx,by] of bolts){
+    block(ctx,bx,by,18,10,col);
+    block(ctx,bx+1,by+1,16,2,'#ffffff33');
+    block(ctx,bx,by+10,18,2,'#5e4635');
+  }
+  // Low shop counter & woven carpet outside
+  block(ctx,136,108,128,16,'#8d6042');
+  block(ctx,138,106,124,3,'#c49464');
+  block(ctx,160,126,80,18,'#9d5044');
+  block(ctx,166,130,68,10,'#d4a664');
+  // Painted awning
+  for(let x=122;x<278;x+=16){
+    shape(ctx,[[x,42],[x+16,42],[x+14,56],[x-2,56]],((x/16)%2===0)?'#496f75':'#d7b887');
+  }
+  // Signboard above shop (note: street address unknown)
+  block(ctx,138,26,124,15,'#2e4747');
+  ctx.fillStyle='#f3dfb0';
+  ctx.font='bold 8px "Segoe UI",system-ui,sans-serif';
+  ctx.textAlign='center';
+  ctx.fillText('FABRIC SHOP · LAHORE',200,36);
+  ctx.textAlign='left';
+  // Warm side awnings
+  block(ctx,40,68,62,60,'#a67c56');block(ctx,48,78,46,50,'#544032');
+  block(ctx,298,68,62,60,'#a67c56');block(ctx,306,78,46,50,'#544032');
+  // Golden afternoon glow
+  const sun=ctx.createLinearGradient(0,0,WIDTH,HEIGHT);
+  sun.addColorStop(0,'rgba(255,204,132,0.18)');
+  sun.addColorStop(1,'rgba(44,34,26,0.18)');
+  ctx.fillStyle=sun;
+  ctx.fillRect(0,0,WIDTH,HEIGHT);
+}
+
+export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>{},onPortal=()=>{}) {
   const ctx=canvas.getContext('2d');
-  const bg=document.createElement('canvas');
-  bg.width=WIDTH;bg.height=HEIGHT;
-  drawGround(bg.getContext('2d'));
+  const bgs={};
+  for(const [name,draw] of [['courtyard',drawGround],['station',drawStation],['lahore',drawLahore]]){
+    const c=document.createElement('canvas');c.width=WIDTH;c.height=HEIGHT;draw(c.getContext('2d'));bgs[name]=c;
+  }
   const keys=new Set();
   const player={x:204,y:188,facing:'down'};
-  let last=0;
+  let last=0,lastScene='courtyard',lastSend=0;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // Clouds sit over the discovery zones (left neem/charpai spot and right/gate spot) while keeping the veranda path open.
-  const clouds=[[98,163,24],[127,172,26],[106,192,22],[258,175,24],[283,189,26],[268,202,22],[349,189,14]];
+  // Clouds sit over discovery zones per scene, keeping central paths clear.
+  const sceneClouds={
+    courtyard:[[98,163,24],[127,172,26],[106,192,22],[258,175,24],[283,189,26],[268,202,22],[349,189,14]],
+    station:[[76,162,22],[334,118,22],[360,124,18]],
+    lahore:[[82,168,26],[186,168,24],[232,174,25],[318,170,26]],
+  };
   const cloudClearTime=new Map();
   function render(time) {
     const state=readState();
+    const scene=state.scene||'courtyard';
+    if(scene!==lastScene){
+      lastScene=scene;
+      cloudClearTime.clear();
+      player.x=scene==='station'?60:scene==='lahore'?200:204;
+      player.y=scene==='station'?154:scene==='lahore'?196:188;
+      player.facing=scene==='station'?'right':'up';
+    }
     const delta=Math.min(32,time-last||16);last=time;
     let dx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
     let dy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));
     if(state.mode==='refine')dx=dy=0;
+    const savedInScene=state.saved.filter(i=>(i.scene||'courtyard')===scene);
     if(dx||dy){
       player.facing=dx?(dx<0?'left':'right'):(dy<0?'up':'down');
       const norm=Math.hypot(dx,dy),speed=.082*delta;
-      const blocked=(x,y)=>[[324,152,19],[64,162,12],[72,132,10],...state.saved.filter(i=>i.revealed&&!i.offMap).map(i=>[i.x,i.y,Math.max(4,Math.round(catalog[i.kind].radius*.72))])].some(([cx,cy,r])=>Math.hypot(x-cx,y-cy)<r);
-      const nx=Math.max(47,Math.min(355,player.x+dx*speed/norm));
-      const ny=Math.max(116,Math.min(218,player.y+dy*speed/norm));
+      const staticBlockers=scene==='courtyard'?[[324,152,19],[64,162,12],[72,132,10]]:[];
+      const blocked=(x,y)=>[...staticBlockers,...savedInScene.filter(i=>i.revealed&&!i.offMap).map(i=>[i.x,i.y,Math.max(4,Math.round(catalog[i.kind].radius*.72))])].some(([cx,cy,r])=>Math.hypot(x-cx,y-cy)<r);
+      const minX=scene==='courtyard'?47:20;
+      const maxX=scene==='courtyard'?355:380;
+      const minY=scene==='courtyard'?116:scene==='station'?116:132;
+      const maxY=scene==='courtyard'?218:scene==='station'?182:222;
+      const nx=Math.max(minX,Math.min(maxX,player.x+dx*speed/norm));
+      const ny=Math.max(minY,Math.min(maxY,player.y+dy*speed/norm));
       if(!blocked(nx,player.y))player.x=nx;
       if(!blocked(player.x,ny))player.y=ny;
+      if(time-lastSend>90){
+        lastSend=time;
+        onMove({scene,x:Math.round(player.x),y:Math.round(player.y),facing:player.facing});
+      }
     }
-    ctx.drawImage(bg,0,0);
+    ctx.drawImage(bgs[scene]||bgs.courtyard,0,0);
     const now=reduced?0:time;
-    drawClothesline(ctx,now);
+    if(scene==='courtyard') drawClothesline(ctx,now);
+    const clouds=sceneClouds[scene]||[];
     for(const [index,[x,y,r]] of clouds.entries()) {
-      const clearer=state.saved.find(item=>item.revealed&&!item.offMap&&Math.hypot(item.x-x,item.y-y)<42);
-      if(clearer && !cloudClearTime.has(index)) cloudClearTime.set(index,time);
-      else if(!clearer && cloudClearTime.has(index)) cloudClearTime.delete(index);
-      const clearedAt=cloudClearTime.get(index);
+      const key=`${scene}-${index}`;
+      const clearer=savedInScene.find(item=>item.revealed&&!item.offMap&&Math.hypot(item.x-x,item.y-y)<42);
+      if(clearer && !cloudClearTime.has(key)) cloudClearTime.set(key,time);
+      else if(!clearer && cloudClearTime.has(key)) cloudClearTime.delete(key); // Restore cloud on withdrawal!
+      const clearedAt=cloudClearTime.get(key);
       let alphaScale=1,partOffset=0;
       if(clearedAt!==undefined){
         if(reduced) continue;
@@ -364,7 +510,7 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{}) {
     const actors=[];
     let nearestRevealed=null;
     let nearestDist=Infinity;
-    for(const item of state.saved.filter(item=>!item.offMap)) {
+    for(const item of savedInScene.filter(item=>!item.offMap)) {
       if(item.revealed) {
         const dist=Math.hypot(item.x-player.x,item.y-player.y);
         if(dist<nearestDist){nearestDist=dist;nearestRevealed=item;}
@@ -390,7 +536,7 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{}) {
         if(distance<22 && state.mode==='explore')onReach(item.id,time);
       }
     }
-    if(state.suggestion){
+    if(state.suggestion && scene==='courtyard'){
       const {x,y,radius}=state.suggestion;
       ctx.save();
       ctx.setLineDash([3,3]);
@@ -401,15 +547,30 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{}) {
       ctx.restore();
       drawTag(ctx,'Clear spot',x,y-radius-6,'#f6d8a5','#d6ad62');
     }
-    for(const item of state.draft.filter(item=>!item.offMap)) actors.push({y:item.y,draw:()=>{
-      const isSelected=item.id===state.selected;
-      ctx.globalAlpha=.56;object(ctx,item,now);ctx.globalAlpha=1;
-      ring(ctx,item.x,item.y,isSelected?13:9,isSelected?'#fff3b0':'#ddd0a8');
-      const badge=item.uncertain?`${item.label}?`:item.approximate?`${item.label} ~`:item.label;
-      drawTag(ctx,badge,item.x,item.y-Math.min(48,catalog[item.kind].height)-4,isSelected?'#ffe5a5':'#eee4cf',isSelected?'#e2bb78':'#8b8064');
-    }});
-    actors.push({y:player.y,draw:()=>avatar(ctx,Math.round(player.x),Math.round(player.y),now,Boolean(dx||dy),player.facing)});
+    if(scene==='courtyard') {
+      for(const item of state.draft.filter(item=>!item.offMap)) actors.push({y:item.y,draw:()=>{
+        const isSelected=item.id===state.selected;
+        ctx.globalAlpha=.56;object(ctx,item,now);ctx.globalAlpha=1;
+        ring(ctx,item.x,item.y,isSelected?13:9,isSelected?'#fff3b0':'#ddd0a8');
+        const badge=item.uncertain?`${item.label}?`:item.approximate?`${item.label} ~`:item.label;
+        drawTag(ctx,badge,item.x,item.y-Math.min(48,catalog[item.kind].height)-4,isSelected?'#ffe5a5':'#eee4cf',isSelected?'#e2bb78':'#8b8064');
+      }});
+    }
+    // Remote multiplayer relatives in the same scene!
+    for(const peer of (state.peers||[]).filter(p=>p.scene===scene)){
+      actors.push({y:peer.y,draw:()=>avatar(ctx,Math.round(peer.x),Math.round(peer.y),now,false,peer.facing||'down',peer.color||'#7b6378',peer.name)});
+    }
+    actors.push({y:player.y,draw:()=>avatar(ctx,Math.round(player.x),Math.round(player.y),now,Boolean(dx||dy),player.facing,state.viewerColor||'#607e72')});
     actors.sort((a,b)=>a.y-b.y).forEach(actor=>actor.draw());
+
+    // Portal prompt detection
+    let portal=null;
+    if(scene==='courtyard' && player.x>290 && player.x<348 && player.y>200) portal={to:'station',label:'Go to Neighbourhood Station'};
+    else if(scene==='station' && player.x<68) portal={to:'courtyard',label:'Return Home · Courtyard'};
+    else if(scene==='station' && player.x>260 && (state.destinations||[]).some(d=>d.id==='lahore')) portal={to:'lahore',label:'Board train to Lahore · Fabric Shop'};
+    else if(scene==='lahore' && player.y>208) portal={to:'station',label:'Return to Station'};
+    onPortal(portal);
+
     onNearby(nearestRevealed && nearestDist<43 && state.mode==='explore' ? nearestRevealed : null);
     requestAnimationFrame(render);
   }
