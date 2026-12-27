@@ -155,6 +155,22 @@ a:hover { text-decoration: underline; }
   backdrop-filter: blur(14px);
 }
 #global-search:focus { width: 220px; }
+.search-wrap { position: relative; display: flex; align-items: center; gap: 4px; }
+.sem-toggle { padding: 4px 7px; font-size: 12px; border-radius: 999px; line-height: 1; }
+.sem-toggle[aria-pressed="true"] { border-color: var(--gold); background: rgba(242, 184, 75, 0.18); color: var(--gold-bright); }
+.prism-bars { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: rgba(18, 25, 52, 0.72); border: 1px solid rgba(130, 148, 214, 0.2); display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
+.prism-head { display: flex; justify-content: space-between; align-items: center; color: var(--gold-bright); font-weight: 600; margin-bottom: 2px; }
+.prism-row { display: grid; grid-template-columns: 92px 1fr 34px; align-items: center; gap: 6px; color: var(--ink-soft); }
+.prism-track { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.prism-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #5ec4b8, #f2b84b); }
+.prism-fill[data-k="conflict"] { background: #df6f60; }
+.prism-fill[data-k="agree"] { background: #5ec4b8; }
+.art-box { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(130, 148, 214, 0.18); }
+.art-preview { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 8px; border-radius: 10px; background: repeating-conic-gradient(rgba(255,255,255,.06) 0 25%, transparent 0 50%) 50% / 12px 12px; border: 1px solid rgba(242, 184, 75, 0.35); }
+.art-preview img { image-rendering: pixelated; border-radius: 4px; flex: 0 0 auto; }
+.art-meta { display: flex; flex-direction: column; gap: 4px; }
+.trim-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; font-size: 11px; color: var(--ink-soft); }
+.trim-row input[type="number"] { width: 48px; padding: 2px 4px; border-radius: 6px; border: 1px solid rgba(130, 148, 214, 0.3); background: rgba(12, 18, 38, 0.8); font-size: 11px; }
 .search-pop {
   position: absolute;
   top: calc(100% + 6px);

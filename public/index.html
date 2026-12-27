@@ -20,6 +20,7 @@
       <div class="top-right">
         <div class="search-wrap">
           <input id="global-search" type="search" placeholder="Search memories…" aria-label="Search accessible memories" autocomplete="off">
+          <button type="button" id="search-semantic" class="mini sem-toggle" aria-pressed="false" title="Toggle multilingual semantic search (Sarvam Embeddings)">✨</button>
           <div id="search-results" class="search-pop" hidden role="listbox"></div>
         </div>
         <label class="viewer-pick" for="viewer">
@@ -92,6 +93,10 @@
               <label for="transcript">Transcript</label>
               <textarea id="transcript" maxlength="4000" rows="3" placeholder="Listen to a recording or paste a memory…"></textarea>
               <audio id="draft-audio" controls hidden aria-label="Draft recording playback"></audio>
+              <div id="dictate-row" class="vote-row" hidden>
+                <button type="button" id="dictate-btn" class="mini">Clean with Dictate</button>
+                <small id="dictate-status"></small>
+              </div>
               <button type="button" id="interpret" class="outline">Preview from text</button>
               <p id="feedback" class="feedback" role="status">Set up Sarvam to record live.</p>
               <p id="question" class="question" hidden></p>
@@ -108,6 +113,19 @@
                   <label for="color">Colour</label>
                   <select id="color"></select>
                   <small id="prop-note">Drag the selected object on the map to move it.</small>
+                  <div id="art-box" class="art-box" hidden>
+                    <button type="button" class="mini" id="propose-art">Propose pixel art</button>
+                    <div id="art-preview" class="art-preview" hidden>
+                      <img id="art-img" alt="Proposed 12x12 pixel art preview" width="48" height="48">
+                      <div class="art-meta">
+                        <small id="art-source"></small>
+                        <div class="vote-row">
+                          <button type="button" class="mini" id="accept-art">Accept sprite</button>
+                          <button type="button" class="mini" id="reject-art">Keep marker</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
                 <label for="draft-photo" class="mt-6">Attach a family photo (optional)</label>
                 <input id="draft-photo" type="file" accept="image/png,image/jpeg,image/webp">
@@ -138,8 +156,10 @@
                   <select id="ev-language" aria-label="Translation language"></select>
                   <button type="button" class="mini" id="ev-translate">Translate (Mayura)</button>
                   <button type="button" class="mini" id="ev-speak">Listen (Bulbul)</button>
+                  <button type="button" class="mini" id="ev-prism">Check claim (Prism)</button>
                 </div>
                 <p id="ev-translation" class="evidence-sub" hidden></p>
+                <p id="ev-prism-out" class="evidence-sub" hidden></p>
                 <div id="ev-owner-controls" class="owner-box" hidden>
                   <label for="ev-audience">Audience (owner only)</label>
                   <div class="owner-row">
@@ -197,7 +217,9 @@
               <button type="button" id="gather-mic" class="mini">Unmute (listen-only)</button>
               <button type="button" id="gather-consent" class="mini">Grant recording consent</button>
               <button type="button" id="gather-ai" class="mini">AI guide: ON</button>
+              <button type="button" id="gather-suggest" class="mini">Suggest question (group-safe)</button>
             </div>
+            <p id="gather-prompt-out" class="evidence-sub" hidden></p>
             <div class="card-box mt-6">
               <h4>Recording mode</h4>
               <div class="vote-row">
@@ -294,7 +316,7 @@
           </div>
         </aside>
       </div>
-      <footer><span>Virasat · Call Family More</span><span>Sarvam Saaras · 105B · Mayura · Bulbul · Document AI</span></footer>
+      <footer><span>Virasat · Call Family More</span><span>Sarvam Saaras · 105B · Prism · Dictate · Embeddings · Mayura · Bulbul · Document AI</span></footer>
     </main>
   </div>
   <dialog id="api-dialog">

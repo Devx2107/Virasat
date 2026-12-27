@@ -128,7 +128,33 @@ async function refreshFamilies(selected) {
   $('families').replaceChildren(...families.map(f => new Option(f.name, f.id)));
   if (selected) $('families').value = selected;
   $('family-content').hidden = !$('families').value;
-  if ($('families').value) { await refreshMemories(); await refreshInvestigations(); await refreshMembers(); await connectLive(); }
+  if ($('families').value) { await refreshMemories(); await refreshInvestigations(); await refreshMembers(); await refreshPendingInvites(); await connectLive(); }
+}
+async function refreshPendingInvites() {
+  const wrap = $('pending-invites-wrap'), list = $('pending-invites');
+  const familyId = $('families').value, currentUser = user?.id;
+  if (!wrap || !list || !familyId) return;
+  try {
+    const { data, error } = await client.rpc('virasat_list_family_invitations', { target_family: familyId });
+    if (error) { wrap.hidden = true; return; }
+    if (familyId !== $('families').value || currentUser !== user?.id) return;
+    const rows = data || [];
+    wrap.hidden = !rows.length;
+    list.replaceChildren(...rows.map(inv => {
+      const p = document.createElement('p');
+      p.append(document.createTextNode(`Code hash ${inv.invite_prefix}… · expires ${new Date(inv.expires_at).toLocaleDateString()} `));
+      if (inv.can_revoke) {
+        const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'Revoke';
+        btn.onclick = run(async () => {
+          if (!confirm(`Revoke invitation ${inv.invite_prefix}…? Anyone holding that code will no longer be able to join.`)) return;
+          checked(await client.rpc('virasat_revoke_family_invitation', { target_family: familyId, target_prefix: inv.invite_prefix }));
+          await refreshPendingInvites(); status('Invitation code revoked.');
+        });
+        p.append(btn);
+      }
+      return p;
+    }));
+  } catch { wrap.hidden = true; }
 }
 async function refreshMembers() {
   const familyId = $('families').value, currentUser = user?.id;
@@ -297,7 +323,7 @@ $('save-investigation').onclick = run(async () => {
   checked(await client.from('virasat_investigations').insert({ family_id: $('families').value, owner_id: user.id, title, memory_ids: memoryIds }));
   $('investigation-title').value = ''; await refreshInvestigations(); status('Investigation sources saved to your account.');
 });
-$('invite').onclick = run(async () => { const token = checked(await client.rpc('virasat_create_invitation', { target_family: $('families').value })); $('invite-result').textContent = `Share privately: ${token} (one use, expires in seven days). Anyone with this code who signs in can join this family.`; });
+$('invite').onclick = run(async () => { const token = checked(await client.rpc('virasat_create_invitation', { target_family: $('families').value })); $('invite-result').textContent = `Share privately: ${token} (one use, expires in seven days). Anyone with this code who signs in can join this family.`; await refreshPendingInvites(); });
 $('voice-record').onclick = run(async () => {
   if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
   clearRecording();

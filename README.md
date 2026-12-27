@@ -8,7 +8,7 @@ The local prototype turns spoken memories into a multiplayer pixel-art museum: a
 
 ## Real-account family space
 
-Open `/family` for the separate Supabase-backed family space. It supports email/password accounts, creating or joining a family using a single-use code that expires after seven days, and writing text memories visible either only to the author or to that family. Its courtyard draws neutral discovery markers for up to six memories the signed-in user can read; it does not invent visual details. Anyone who obtains a code can join the family, so share it privately. Family members can create invitations. Short voice recordings and editable transcripts follow the visibility of the parent memory; transcription sends audio to Sarvam. Investigations can save sources and AI comparisons privately, and share source selections only when every source is family-visible. Saved comparisons are not shared. The family owner can remove members, and signed-in members can see live courtyard movement and memory updates. Invitation revocation, photos and automatic world reconstruction are not yet implemented in this space. The original museum and its voice invitations remain a local demo, not secure family storage. Do not enter private family content there.
+Open `/family` for the separate Supabase-backed family space. It supports email/password accounts, creating or joining a family using a single-use code that expires after seven days, and writing text memories visible either only to the author or to that family. Its courtyard draws neutral discovery markers for up to six memories the signed-in user can read; it does not invent visual details. Anyone who obtains a code can join the family, so share it privately. Family members can create invitations. Short voice recordings and editable transcripts follow the visibility of the parent memory; transcription sends audio to Sarvam. Investigations can save sources and AI comparisons privately, and share source selections only when every source is family-visible. Saved comparisons are not shared. The family owner can remove members, and signed-in members can see live courtyard movement and memory updates. Invitation revocation RPCs are included in `supabase/migrations/202612270007_family_invite_revocation.sql` (apply in Supabase SQL editor to activate the pending-code revoke UI in `/family`). Photos and automatic world reconstruction are not yet implemented in `/family`. The original museum and its voice invitations remain a local demo, not secure family storage. Do not enter private family content there.
 
 The database setup is in `supabase/migrations/202612260001_family_space.sql`. It was applied to the Virasat Supabase project through the SQL editor; this does not automatically register the migration in the Supabase CLI migration history. It creates new tables with row-level security and never migrates local demo data. The browser uses the project's publishable key, not a secret key. The project URL and publishable key are currently configured in `public/family.js`.
 
@@ -21,6 +21,10 @@ Memories are stored in `data/` on the machine running the server. The server is 
 - **Mayura v1 (`POST /translate`)** — translates excerpts alongside the speaker’s original words. The evidence card offers 10 Indian languages and English.
 - **Bulbul v3 (`POST /text-to-speech`)** — reads original excerpts or the selected translation aloud in supported languages.
 - **Document AI (`POST /doc-ai/v1/job/parse`)** — parses uploaded wedding invitations, letters, or scans (PDF/PNG/JPEG) inside `Stories`, labeling any extracted date as a **planned date (from document)** without overwriting relatives’ spoken accounts.
+- **Sarvam Prism (`sarvam-prism`, `POST /v2/systemone`)** — returns calibrated probability bars (**Agree / Conflict / Open question**) alongside Sarvam 105B when comparing family accounts, plus a `POST /api/prism/check` certainty/negation endpoint.
+- **Dictate (`dictate-v1`, `POST /v2/dictate`)** — cleans up recorded draft clips with a custom family vocabulary (relatives, nicknames, courtyard heirloom words, and city names) and reports applied corrections.
+- **Token Factory Embeddings (`embeddinggemma-2`, `POST /v2/embeddings`)** — powers optional multilingual semantic search across accessible memories and stories (toggle **`✨`** in the header search bar, strictly permission-filtered before scoring).
+- **Hybrid pixel art (`POST /api/art/propose`)** — proposes palette-constrained, transparent-edge 12×12 pixel sprites for unfamiliar objects (like a vintage radio or sewing box) with storyteller preview before replacing the labelled marker.
 
 ## Quick start
 
@@ -63,7 +67,7 @@ Ready-to-use deployment files are included: `render.yaml` (Render Web Service bl
 npm test
 ```
 
-Runs **39 passing unit tests** across 11 test files covering placement, store permissions, onboarding/curation, photos & age capsules, scoped search & partial withdrawal, languages (`10 Indian languages + English`), Supabase identity/source loaders, and live family revocation.
+Runs **48 passing unit tests** across 16 test files covering placement, store permissions, onboarding/curation (including trim & crosstalk rebuilds), photos & age capsules, scoped search & partial withdrawal, guest receipt self-withdrawal, group-safe gathering intersection, languages (`10 Indian languages + English`), Document AI, hybrid pixel art, hosting guards, Supabase identity/source loaders, and live family revocation.
 
 ## Demo walkthroughs
 

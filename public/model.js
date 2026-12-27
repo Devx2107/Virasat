@@ -1,3 +1,5 @@
+import { sanitizeSprite } from './pixel-art.js';
+
 export const catalog = {
   mango: { label:'Mango tree', radius:9, height:76 },
   neem: { label:'Neem tree', radius:8, height:69 },
@@ -36,6 +38,7 @@ export function normalizeObjects(items) {
     const string = (value,max) => typeof value === 'string' ? value.trim().slice(0,max) : '';
     const rawRel = string(item.relation,24).toLowerCase();
     const relation = relations.includes(rawRel) ? rawRel : (relationAlias[rawRel] || '');
+    const customSprite = sanitizeSprite(item.customSprite);
     return {
       id, kind, label:string(item.label,48) || catalog[kind].label,
       color:Object.hasOwn(colors,item.color) ? item.color : '',
@@ -44,6 +47,7 @@ export function normalizeObjects(items) {
       target:string(item.target,32),
       uncertain:Boolean(item.uncertain),
       quote:string(item.quote,160),
+      ...(customSprite ? { customSprite } : {}),
     };
   });
 }

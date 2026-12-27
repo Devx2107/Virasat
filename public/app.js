@@ -2,6 +2,7 @@ import {arrange,blockReason,canPlace,catalog,colors,exampleObjects,exampleText,f
 import {createWorld,WIDTH,HEIGHT} from './world.js';
 import {listen} from './mic.js';
 import {languages, languageCode} from './languages.js';
+import {spriteToDataUrl} from './pixel-art.js';
 
 const $=id=>document.getElementById(id);
 const urlParams=new URLSearchParams(location.search);
@@ -104,6 +105,8 @@ function setDraftAudio(blob){
   if(draftAudioUrl)URL.revokeObjectURL(draftAudioUrl);
   draftAudioUrl=blob?URL.createObjectURL(blob):'';
   $('draft-audio').hidden=!draftAudioUrl;
+  $('dictate-row').hidden=!draftAudioUrl;
+  $('dictate-status').textContent='';
   if(draftAudioUrl)$('draft-audio').src=draftAudioUrl;
   else {$('draft-audio').removeAttribute('src');$('draft-audio').load();}
 }
@@ -141,22 +144,31 @@ document.querySelectorAll('.era-btn').forEach(btn=>{
   });
 });
 
-// Permission-scoped global search
-let searchTimer=null;
+// Permission-scoped global search (keyword or EmbeddingGemma 2 semantic mode)
+let searchTimer=null, semanticSearch=false;
+$('search-semantic')?.addEventListener('click',()=>{
+  semanticSearch=!semanticSearch;
+  $('search-semantic').setAttribute('aria-pressed',String(semanticSearch));
+  $('global-search').placeholder=semanticSearch?'Semantic search (10 langs)…':'Search memories…';
+  if($('global-search').value.trim())runSearch();
+});
 async function runSearch(){
   const q=$('global-search').value.trim();
   const pop=$('search-results');
   if(!q){pop.hidden=true;return;}
-  const r=await fetch(`/api/search?as=${encodeURIComponent(viewerId)}&q=${encodeURIComponent(q)}`);
+  const modeParam=semanticSearch?'&mode=semantic':'';
+  const r=await fetch(`/api/search?as=${encodeURIComponent(viewerId)}&q=${encodeURIComponent(q)}${modeParam}`);
   if(!r.ok){pop.hidden=true;return;}
-  const {results}=await r.json();
+  const {results,mode,elapsedMs}=await r.json();
   if(!results.length){
     pop.innerHTML='<small style="padding:8px 10px;display:block">No accessible matches found.</small>';
     pop.hidden=false;return;
   }
+  const badge=mode==='semantic'?` · EmbeddingGemma 2 (${elapsedMs||0}ms)`:'';
   pop.replaceChildren(...results.map(hit=>{
     const b=document.createElement('button');b.type='button';b.className='search-hit';
-    b.innerHTML=`<strong>${escapeHtml(hit.title)}</strong><small>${escapeHtml(hit.type.toUpperCase())} · ${escapeHtml(hit.subtitle)}</small>`;
+    const scoreTxt=typeof hit.score==='number'?` · ${Math.round(hit.score*100)}%`:'';
+    b.innerHTML=`<strong>${escapeHtml(hit.title)}</strong><small>${escapeHtml(hit.type.toUpperCase())}${scoreTxt} · ${escapeHtml(hit.subtitle)}${escapeHtml(badge)}</small>`;
     b.addEventListener('click',()=>{
       if(hit.scene&&state.destinations.some(d=>d.id===hit.scene))setScene(hit.scene);
       if(hit.tab)document.querySelector(`[data-tab="${hit.tab}"]`)?.click();
@@ -303,7 +315,12 @@ function controls(){
     if(selected.manualColor)notes.push('edited colour');
     if(selected.fixed)notes.push('moved by hand');
     else if(selected.approximate)notes.push('approximate spot');
+    if(selected.customSprite)notes.push('custom pixel art accepted');
     $('prop-note').textContent=notes.length?`${notes.join(' · ')} · Drag on the map to move.`:'Drag the selected object on the map to move it.';
+    $('art-box').hidden=selected.kind!=='unknown';
+    if(selected.kind!=='unknown')$('art-preview').hidden=true;
+  } else {
+    $('art-box').hidden=true;
   }
   $('objects').replaceChildren(...state.draft.map(item=>{
     const button=document.createElement('button');
@@ -415,6 +432,7 @@ function renderEvidence(item){
     $('evidence-transcript').textContent=`Original speech: “${item.recordedTranscript}”`;
     $('evidence-transcript').hidden=false;
   } else $('evidence-transcript').hidden=true;
+  if($('ev-prism-out')){$('ev-prism-out').hidden=true;$('ev-prism-out').textContent='';}
   // Owner-only audience & withdraw controls
   $('ev-owner-controls').hidden=!item.canWithdraw;
   if(item.canWithdraw){
@@ -441,6 +459,27 @@ $('ev-translate').addEventListener('click',async()=>{
     evidenceTranslation={text:d.translatedText,language:target};
     $('ev-translation').textContent=`${languages.find(([code])=>code===target)?.[1]}: ${d.translatedText}`;
   }catch(err){if(revision===translationRevision&&viewer===viewerId&&inspectedItem?.id===item.id)$('ev-translation').textContent=err.message;}
+});
+
+$('ev-prism')?.addEventListener('click',async()=>{
+  if(!inspectedItem)return;
+  const text=inspectedItem.quote||inspectedItem.transcript;
+  if(!text)return;
+  if(!keyReady){$('api-dialog').showModal();return;}
+  const out=$('ev-prism-out');
+  out.hidden=false;out.textContent='Checking claim certainty with Sarvam Prism…';
+  try{
+    const r=await fetch('/api/prism/check',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({text}),
+    });
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.error);
+    const kind=String(d.memoryKind?.choice||'').replace('_',' ');
+    const conf=typeof d.memoryKind?.confidence==='number'?`${Math.round(d.memoryKind.confidence*100)}%`:'';
+    const place=typeof d.hasSpecificPlace==='number'?` · Specific place: ${Math.round(d.hasSpecificPlace*100)}%`:'';
+    out.textContent=`Sarvam Prism (${d.elapsedMs}ms): ${kind}${conf?` (${conf})`:''}${place}`;
+  }catch(err){out.textContent=err.message;}
 });
 
 $('ev-language').addEventListener('change',()=>{
@@ -612,6 +651,7 @@ function renderGather(){
   $('gather-mic').textContent=micMuted?'Unmute mic':'Mute mic';
   $('gather-consent').textContent=myConsent?'Withdraw consent':'Grant recording consent';
   $('gather-ai').textContent=`AI guide: ${g.aiGuide?'ON':'OFF'}`;
+  if($('gather-suggest'))$('gather-suggest').disabled=!g.aiGuide;
   $('private-end').hidden=!inPrivate;
   $('rewind-note').textContent=g.mode==='rewind'
     ?'Rolling buffer active only after consent. Clearing rewind discards unsaved audio.'
@@ -644,7 +684,15 @@ function renderGather(){
         appBtn.addEventListener('click',()=>reviewSeg(d.id,seg.id,'approve'));
         const decBtn=document.createElement('button');decBtn.type='button';decBtn.className='mini danger';decBtn.textContent='Decline & rebuild';
         decBtn.addEventListener('click',()=>reviewSeg(d.id,seg.id,'decline'));
-        row.append(appBtn,decBtn);s.appendChild(row);
+        const xBtn=document.createElement('button');xBtn.type='button';xBtn.className='mini';xBtn.textContent=seg.overlapWarning?'Restore clip':'Omit crosstalk';
+        xBtn.addEventListener('click',()=>reviewSeg(d.id,seg.id,'crosstalk'));
+        row.append(appBtn,decBtn,xBtn);s.appendChild(row);
+        const trimRow=document.createElement('div');trimRow.className='trim-row';
+        const stIn=document.createElement('input');stIn.type='number';stIn.min='0';stIn.max=String((seg.durationSec||60)-1);stIn.value=String(seg.startSec??0);stIn.setAttribute('aria-label','Trim start seconds');
+        const enIn=document.createElement('input');enIn.type='number';enIn.min='1';enIn.max=String(seg.durationSec||60);enIn.value=String(seg.endSec??seg.durationSec??30);enIn.setAttribute('aria-label','Trim end seconds');
+        const trBtn=document.createElement('button');trBtn.type='button';trBtn.className='mini';trBtn.textContent='Apply trim';
+        trBtn.addEventListener('click',()=>reviewSeg(d.id,seg.id,'trim',{startSec:Number(stIn.value),endSec:Number(enIn.value)}));
+        trimRow.append('Trim (s):',stIn,'–',enIn,trBtn);s.appendChild(trimRow);
       }
       box.appendChild(s);
     }
@@ -664,13 +712,68 @@ function renderGather(){
   }));
 }
 
-async function reviewSeg(draftId,segmentId,decision){
+// Sarvam Dictate custom-vocabulary pass on the recorded draft clip
+$('dictate-btn')?.addEventListener('click',async()=>{
+  if(!sourceAudio){toast('Record a voice clip first.');return;}
+  if(!keyReady){$('api-dialog').showModal();return;}
+  $('dictate-btn').disabled=true;$('dictate-status').textContent='Cleaning with family vocabulary…';
+  try{
+    const audioBase64=await blobToBase64(sourceAudio);
+    const r=await fetch('/api/dictate',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({audioBase64,mime:sourceAudio.type||'audio/wav',language:language||'auto'}),
+    });
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.error);
+    if(d.text){$('transcript').value=d.text;interpret(d.text);}
+    const fixed=d.corrections?.length||0;
+    $('dictate-status').textContent=`Dictate (${d.elapsedMs}ms · ${d.vocabularyCount} terms · ${fixed} correction${fixed===1?'':'s'})`;
+  }catch(err){$('dictate-status').textContent=err.message;}
+  finally{$('dictate-btn').disabled=false;}
+});
+
+// Hybrid pixel-art proposal for unfamiliar ("unknown") memory objects
+let pendingSprite=null;
+$('propose-art')?.addEventListener('click',async()=>{
+  const selected=state.draft.find(item=>item.id===state.selected);
+  if(!selected)return;
+  $('propose-art').disabled=true;$('art-source').textContent='Designing 12×12 transparent pixel art…';$('art-preview').hidden=false;
+  try{
+    const r=await fetch('/api/art/propose',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({label:selected.label,quote:selected.quote||''}),
+    });
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.error);
+    pendingSprite=d.grid;
+    $('art-img').src=spriteToDataUrl(d.grid,4);
+    $('art-source').textContent=`Proposed via ${d.source}${d.elapsedMs?` (${d.elapsedMs}ms)`:''} · preview before accepting`;
+  }catch(err){$('art-source').textContent=err.message;pendingSprite=null;}
+  finally{$('propose-art').disabled=false;}
+});
+$('accept-art')?.addEventListener('click',()=>{
+  const selected=state.draft.find(item=>item.id===state.selected);
+  if(!selected||!pendingSprite)return;
+  remember();
+  selected.customSprite=pendingSprite;
+  pendingSprite=null;
+  $('art-preview').hidden=true;
+  controls();toast(`Applied custom pixel art for ${selected.label}.`);
+});
+$('reject-art')?.addEventListener('click',()=>{
+  pendingSprite=null;$('art-preview').hidden=true;toast('Kept labelled memory marker.');
+});
+
+async function reviewSeg(draftId,segmentId,decision,extra={}){
   const r=await fetch(`/api/curation/review?as=${encodeURIComponent(viewerId)}`,{
     method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({draftId,segmentId,decision}),
+    body:JSON.stringify({draftId,segmentId,decision,...extra}),
   });
   if(!r.ok)toast((await r.json()).error);
-  else toast(decision==='decline'?'Removed declined clip and rebuilt draft. Remaining speakers must approve the new version.':'Clip approved.');
+  else if(decision==='decline')toast('Removed declined clip and rebuilt draft. Remaining speakers must approve the new version.');
+  else if(decision==='crosstalk')toast('Updated overlapping crosstalk flag and rebuilt draft version (original 7-day expiry kept).');
+  else if(decision==='trim')toast('Saved clip trim window and reset approvals for the new draft version.');
+  else toast('Clip approved.');
 }
 
 async function postGather(body){
@@ -796,6 +899,20 @@ $('gather-consent').addEventListener('click',()=>{
 $('gather-ai').addEventListener('click',()=>{
   postGather({aiGuide:!(snapshot?.gathering?.aiGuide??true)});
 });
+$('gather-suggest')?.addEventListener('click',async()=>{
+  const out=$('gather-prompt-out');
+  out.hidden=false;out.textContent='Finding a question grounded only in group-accessible memories…';
+  try{
+    const peerIds=(state.peers||[]).map(p=>p.viewerId).filter(Boolean);
+    const r=await fetch(`/api/gathering/suggest?as=${encodeURIComponent(viewerId)}`,{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({participants:[viewerId,...peerIds]}),
+    });
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.error);
+    out.textContent=`Bonfire prompt: “${d.question}” — ${d.note}${d.elapsedMs?` (${d.elapsedMs}ms)`:''}`;
+  }catch(err){out.textContent=err.message;}
+});
 document.querySelectorAll('[data-recmode]').forEach(btn=>{
   btn.addEventListener('click',()=>postGather({mode:btn.dataset.recmode}));
 });
@@ -839,10 +956,11 @@ function renderStories(){
         document.querySelector('[data-tab="invite"]').click();
       }
     });
-    const cmpBtn=document.createElement('button');cmpBtn.type='button';cmpBtn.className='mini';cmpBtn.textContent='Compare (105B)';
+    const cmpBtn=document.createElement('button');cmpBtn.type='button';cmpBtn.className='mini';cmpBtn.textContent='Compare (105B + Prism)';
     const cmpBox=document.createElement('p');cmpBox.className='evidence-sub';cmpBox.hidden=true;
+    const prismBox=document.createElement('div');prismBox.className='prism-bars';prismBox.hidden=true;
     cmpBtn.addEventListener('click',async()=>{
-      cmpBox.hidden=false;cmpBox.textContent='Comparing accessible accounts with Sarvam 105B…';
+      cmpBox.hidden=false;prismBox.hidden=true;cmpBox.textContent='Comparing accessible accounts with Sarvam 105B & Prism…';
       try{
         const r=await fetch(`/api/stories/compare?as=${encodeURIComponent(viewerId)}`,{
           method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({storyId:s.id}),
@@ -850,10 +968,20 @@ function renderStories(){
         const d=await r.json();
         if(!r.ok)throw new Error(d.error);
         cmpBox.textContent=`${d.comparison}${d.neutralQuestion?' · Ask: '+d.neutralQuestion:''}${d.elapsedMs?` (${d.elapsedMs}ms)`:''}`;
+        if(d.prism?.probabilities){
+          const p=d.prism.probabilities;
+          const pct=v=>`${Math.round((v||0)*100)}%`;
+          const settles=typeof d.prism.settlesFact==='number'?`Settles fact: ${pct(d.prism.settlesFact)}`:'';
+          prismBox.innerHTML=`<div class="prism-head"><span>Sarvam Prism · ${escapeHtml(String(d.prism.choice||'').replace('_',' '))}</span><span>${escapeHtml(settles)}</span></div>
+            <div class="prism-row"><span>Open question</span><div class="prism-track"><div class="prism-fill" data-k="open" style="width:${pct(p.open_question)}"></div></div><span>${pct(p.open_question)}</span></div>
+            <div class="prism-row"><span>Conflict</span><div class="prism-track"><div class="prism-fill" data-k="conflict" style="width:${pct(p.conflict)}"></div></div><span>${pct(p.conflict)}</span></div>
+            <div class="prism-row"><span>Agree</span><div class="prism-track"><div class="prism-fill" data-k="agree" style="width:${pct(p.agree)}"></div></div><span>${pct(p.agree)}</span></div>`;
+          prismBox.hidden=false;
+        }
       }catch(err){cmpBox.textContent=err.message;}
     });
     qRow.append(speakQ,askLink,cmpBtn);
-    box.append(qRow,cmpBox);
+    box.append(qRow,cmpBox,prismBox);
 
     for(const acc of s.accounts){
       const el=document.createElement('div');el.className='acct';

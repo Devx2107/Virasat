@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { WebSocket, WebSocketServer } from 'ws';
 import { catalog, normalizeObjects } from './public/model.js';
+import { PIXEL_PALETTE, matchPresetSprite, sanitizeSprite } from './public/pixel-art.js';
 import { VirasatStore, isMember, MEMBER_MAP, evidenceFingerprint } from './store.mjs';
 import { translationRequest, speechRequest } from './public/languages.js';
 import { verifyIdentity } from './auth/identity.mjs';
@@ -32,6 +33,10 @@ const sarvamRoutes = new Set([
   '/api/onboarding/parse',
   '/api/stories/compare',
   '/api/documents/parse',
+  '/api/prism/check',
+  '/api/dictate',
+  '/api/art/propose',
+  '/api/gathering/suggest',
   '/api/family/transcribe',
   '/api/family/historian',
   '/api/check-sarvam',
@@ -69,6 +74,7 @@ const pages = {
   '/style.css': ['style.css', 'text/css'],
   '/app.js': ['app.js', 'text/javascript'],
   '/model.js': ['model.js', 'text/javascript'],
+  '/pixel-art.js': ['pixel-art.js', 'text/javascript'],
   '/world.js': ['world.js', 'text/javascript'],
   '/mic.js': ['mic.js', 'text/javascript'],
   '/pcm.js': ['pcm.js', 'text/javascript'],
@@ -156,6 +162,79 @@ function responseSignal(response) {
   return controller.signal;
 }
 
+// In-memory embedding cache for Token Factory (embeddinggemma-2) semantic search.
+// Strictly keyed by item text so permission filtering always happens BEFORE scoring.
+const embeddingCache = new Map(); // cacheKey -> number[]
+
+function cosineSimilarity(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length || !a.length) return 0;
+  let dot = 0, na = 0, nb = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    na += a[i] * a[i];
+    nb += b[i] * b[i];
+  }
+  const denom = Math.sqrt(na) * Math.sqrt(nb);
+  return denom ? dot / denom : 0;
+}
+
+async function fetchEmbeddings(inputs) {
+  const res = await fetch(base + '/v2/embeddings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'api-subscription-key': key },
+    signal: AbortSignal.timeout(10000),
+    body: JSON.stringify({ model: 'embeddinggemma-2', input: inputs }),
+  });
+  if (!res.ok) throw new Error(httpErrorMessage('Sarvam Embeddings', res.status));
+  const json = await res.json();
+  return (json.data || []).sort((a, b) => (a.index || 0) - (b.index || 0)).map(d => d.embedding);
+}
+
+async function semanticSearchFor(viewerId, query) {
+  const view = store.snapshotFor(viewerId);
+  const docs = [];
+  for (const mem of view.memories) {
+    const label = mem.objects?.[0]?.label || mem.origin;
+    docs.push({
+      type: 'memory', id: mem.id, title: label,
+      subtitle: `${mem.ownerName} · ${mem.scene}`, scene: mem.scene, tab: 'journal',
+      text: `title: ${label} | text: ${mem.transcript} (${mem.ownerName}, ${mem.scene})`,
+    });
+  }
+  for (const story of view.stories) {
+    const acc = story.accounts.map(a => `${a.ownerName}: ${a.quote}`).join(' ');
+    docs.push({
+      type: 'story', id: story.id, title: story.title,
+      subtitle: `${story.accounts.length} accessible account${story.accounts.length === 1 ? '' : 's'}`,
+      scene: null, tab: 'stories',
+      text: `title: ${story.title} | text: ${story.neutralQuestion} ${acc}`,
+    });
+  }
+  if (!docs.length) return [];
+
+  const queryInput = `task: search result | query: ${query}`;
+  const missingTexts = [];
+  for (const d of docs) {
+    if (!embeddingCache.has(d.text)) missingTexts.push(d.text);
+  }
+  const batchInputs = [queryInput, ...missingTexts];
+  const vecs = await fetchEmbeddings(batchInputs);
+  const qVec = vecs[0];
+  missingTexts.forEach((txt, i) => {
+    if (embeddingCache.size > 200) embeddingCache.clear();
+    if (Array.isArray(vecs[i + 1])) embeddingCache.set(txt, vecs[i + 1]);
+  });
+
+  return docs
+    .map(d => ({
+      type: d.type, id: d.id, title: d.title, subtitle: d.subtitle, scene: d.scene, tab: d.tab,
+      score: Number(cosineSimilarity(qVec, embeddingCache.get(d.text)).toFixed(3)),
+    }))
+    .filter(hit => hit.score >= 0.25)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 6);
+}
+
 function viewerFrom(url, body = null) {
   const raw = url.searchParams.get('as') || body?.viewerId || 'ananya';
   return isMember(raw) ? raw : 'ananya';
@@ -232,8 +311,36 @@ const server = createServer(async (request, response) => {
       return send(response, 200, store.snapshotFor(viewerFrom(url)));
     }
     if (request.method === 'GET' && url.pathname === '/api/search') {
-      const q = url.searchParams.get('q') || '';
-      return send(response, 200, { results: store.searchFor(viewerFrom(url), q) });
+      const q = (url.searchParams.get('q') || '').trim();
+      const mode = url.searchParams.get('mode') || 'keyword';
+      const viewerId = viewerFrom(url);
+      if (mode === 'semantic' && key && q && q.length <= 200) {
+        if (!checkRateLimit(request)) {
+          return send(response, 429, { error: 'Too many AI requests. Please wait a minute and try again.' }, { 'Retry-After': '60' });
+        }
+        try {
+          const started = Date.now();
+          const semanticResults = await semanticSearchFor(viewerId, q);
+          return send(response, 200, { results: semanticResults, mode: 'semantic', model: 'embeddinggemma-2', elapsedMs: Date.now() - started });
+        } catch {
+          return send(response, 200, { results: store.searchFor(viewerId, q), mode: 'keyword', fallback: true });
+        }
+      }
+      return send(response, 200, { results: store.searchFor(viewerId, q), mode: 'keyword' });
+    }
+    const inviteManageMatch = url.pathname.match(/^\/api\/invite\/([a-z0-9-]+)\/reply\/([a-z0-9-]+)$/i);
+    if (request.method === 'GET' && inviteManageMatch) {
+      const receipt = url.searchParams.get('receipt') || '';
+      const info = store.getReplyByReceipt(inviteManageMatch[1], inviteManageMatch[2], receipt);
+      if (!info) return send(response, 404, { error: 'Reply receipt not found or invalid.' });
+      return send(response, 200, info);
+    }
+    if (request.method === 'DELETE' && inviteManageMatch && sameOrigin(request)) {
+      const receipt = url.searchParams.get('receipt') || '';
+      const res = await store.withdrawReplyByReceipt(inviteManageMatch[1], inviteManageMatch[2], receipt);
+      if (!res) return send(response, 404, { error: 'Reply receipt not found or invalid.' });
+      broadcastWorld();
+      return send(response, 200, res);
     }
     if (request.method === 'GET' && url.pathname.startsWith('/api/invite/')) {
       const token = url.pathname.slice('/api/invite/'.length).trim();
@@ -273,7 +380,7 @@ const server = createServer(async (request, response) => {
       return send(response, 429, { error: 'Too many AI requests. Please wait a minute and try again.' }, { 'Retry-After': '60' });
     }
 
-    const largeRoute = ['/api/memories', '/api/photos', '/api/stories/account', '/api/capsules', '/api/documents/parse', '/api/family/transcribe'].includes(url.pathname) || url.pathname.endsWith('/reply');
+    const largeRoute = ['/api/memories', '/api/photos', '/api/stories/account', '/api/capsules', '/api/documents/parse', '/api/dictate', '/api/family/transcribe'].includes(url.pathname) || url.pathname.endsWith('/reply');
     const body = await input(request, largeRoute ? 7_500_000 : 32_000);
     const viewerId = viewerFrom(url, body);
 
@@ -499,19 +606,66 @@ const server = createServer(async (request, response) => {
       const fingerprint = evidenceFingerprint(story.accounts);
       const cmpPrompt = `You are a careful family historian. Compare these accessible accounts without overwriting any speaker or treating a birthday/visit as proof of permanent residence. Return ONLY valid JSON: { "comparison": "2 short sentences noting what aligns, what differs, and what remains open", "neutralQuestion": "1 short non-leading question to ask on a family call" }.`;
       const started = Date.now();
-      const result = await fetch(base + '/v2/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'api-subscription-key': key },
-        signal: AbortSignal.any([AbortSignal.timeout(12000), responseSignal(response)]),
-        body: JSON.stringify({
-          model: 'sarvam-105b-conversations', max_tokens: 300, temperature: 0,
-          response_format: { type: 'json_object' },
-          messages: [{ role: 'system', content: cmpPrompt }, { role: 'user', content: lines }],
+      const [result, prismResult] = await Promise.all([
+        fetch(base + '/v2/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'api-subscription-key': key },
+          signal: AbortSignal.any([AbortSignal.timeout(12000), responseSignal(response)]),
+          body: JSON.stringify({
+            model: 'sarvam-105b-conversations', max_tokens: 300, temperature: 0,
+            response_format: { type: 'json_object' },
+            messages: [{ role: 'system', content: cmpPrompt }, { role: 'user', content: lines }],
+          }),
         }),
-      });
+        fetch(base + '/v2/systemone', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'api-subscription-key': key },
+          signal: AbortSignal.any([AbortSignal.timeout(6000), responseSignal(response)]),
+          body: JSON.stringify({
+            model: 'sarvam-prism',
+            state: lines,
+            questions: {
+              relation: {
+                type: 'choice',
+                instructions: 'How do these family memory accounts relate?',
+                criteria: {
+                  agree: 'All accounts support the same fact cleanly.',
+                  conflict: 'Accounts directly contradict each other on the same fact.',
+                  open_question: 'Accounts describe different clues that can coexist and leave a question open.',
+                },
+              },
+              proves_single_fact: {
+                type: 'noul',
+                instructions: 'Do these accounts definitively settle the exact place or date without needing another call?',
+              },
+            },
+          }),
+        }).catch(() => null),
+      ]);
       if (!result.ok) return send(response, 502, { error: httpErrorMessage('Sarvam 105B', result.status) });
       const completion = await result.json();
       const parsed = parseJsonReply(completion.choices?.[0]?.message?.content);
+      let prism = null;
+      if (prismResult?.ok) {
+        try {
+          const pj = await prismResult.json();
+          const rel = pj.answers?.relation;
+          const prove = pj.answers?.proves_single_fact;
+          if (rel?.probabilities) {
+            prism = {
+              model: pj.model || 'sarvam-prism',
+              choice: rel.choice,
+              confidence: Number((rel.confidence || 0).toFixed(3)),
+              probabilities: {
+                agree: Number((rel.probabilities.agree || 0).toFixed(3)),
+                conflict: Number((rel.probabilities.conflict || 0).toFixed(3)),
+                open_question: Number((rel.probabilities.open_question || 0).toFixed(3)),
+              },
+              settlesFact: typeof prove?.noul === 'number' ? Number(prove.noul.toFixed(3)) : null,
+            };
+          }
+        } catch { /* Keep 105B comparison even if Prism fails */ }
+      }
       if (story.linkedMemories) {
         try {
           await store.saveInvestigationFinding(story.id, viewerId, fingerprint, parsed.comparison, parsed.neutralQuestion);
@@ -522,6 +676,7 @@ const server = createServer(async (request, response) => {
         comparison: String(parsed.comparison || '').trim(),
         neutralQuestion: String(parsed.neutralQuestion || story.neutralQuestion).trim(),
         accountCount: story.accounts.length,
+        prism,
         elapsedMs: Date.now() - started,
       });
     }
@@ -588,11 +743,66 @@ const server = createServer(async (request, response) => {
         return send(response, 400, { error: error.message });
       }
     }
+    if (url.pathname === '/api/gathering/suggest') {
+      if (!store.data.gathering?.aiGuide) {
+        return send(response, 409, { error: 'Turn AI guide ON first to suggest a group-safe bonfire prompt.' });
+      }
+      const onlineIds = [...new Set([viewerId, ...[...worldClients.values()].map(c => c.viewerId)])];
+      const requestedIds = Array.isArray(body.participants) ? body.participants.filter(isMember) : [];
+      const participants = [...new Set([viewerId, ...(requestedIds.length ? requestedIds : onlineIds)])];
+      const shared = store.groupSafeMemories(participants);
+      if (!shared.length) {
+        return send(response, 200, {
+          question: 'What is one everyday sound from your childhood home that you still miss?',
+          sharedCount: 0,
+          participants,
+          note: 'No memories are shared across everyone present yet, so this prompt uses zero private details.',
+        });
+      }
+      let question = 'What do you remember most vividly about the courtyard or the people in this shared memory?';
+      let elapsedMs = 0;
+      const contextLines = shared.slice(0, 6).map(m => `- ${m.ownerName} (${m.scene}): "${m.transcript.slice(0, 200)}"`).join('\n');
+      if (key) {
+        const started = Date.now();
+        try {
+          const gRes = await fetch(base + '/v2/chat/completions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'api-subscription-key': key },
+            signal: AbortSignal.any([AbortSignal.timeout(10000), responseSignal(response)]),
+            body: JSON.stringify({
+              model: 'sarvam-105b-conversations', max_tokens: 180, temperature: 0.25,
+              response_format: { type: 'json_object' },
+              messages: [
+                { role: 'system', content: 'You are a warm family bonfire host. Using ONLY the shared memories provided (never invent names, dates, or secrets), return valid JSON: { "question": "1 short, gentle, open-ended question to invite relatives around the fire to share a story" }.' },
+                { role: 'user', content: contextLines },
+              ],
+            }),
+          });
+          if (gRes.ok) {
+            const gj = await gRes.json();
+            const parsed = parseJsonReply(gj.choices?.[0]?.message?.content);
+            if (parsed.question) question = String(parsed.question).trim().slice(0, 240);
+          }
+          elapsedMs = Date.now() - started;
+        } catch { /* Keep safe fallback question */ }
+      }
+      return send(response, 200, {
+        question,
+        sharedCount: shared.length,
+        participants,
+        elapsedMs,
+        note: `Grounded ONLY in ${shared.length} memor${shared.length === 1 ? 'y' : 'ies'} accessible to all ${participants.length} participant${participants.length === 1 ? '' : 's'}.`,
+      });
+    }
 
     // 7-day AI curation draft routes
     if (url.pathname === '/api/curation/review') {
       try {
-        await store.reviewCurationSegment(body.draftId, body.segmentId, viewerId, body.decision, { text: body.text });
+        await store.reviewCurationSegment(body.draftId, body.segmentId, viewerId, body.decision, {
+          text: body.text,
+          startSec: body.startSec,
+          endSec: body.endSec,
+        });
         broadcastWorld();
         return send(response, 200, { world: store.snapshotFor(viewerId) });
       } catch (error) {
@@ -626,7 +836,12 @@ const server = createServer(async (request, response) => {
         audioId,
       });
       broadcastWorld();
-      return send(response, 201, { reply });
+      const { receiptToken, ...safeReply } = reply;
+      return send(response, 201, {
+        reply: safeReply,
+        receipt: receiptToken,
+        manageLink: `/invite/${token}?manage=${encodeURIComponent(reply.id)}&receipt=${encodeURIComponent(receiptToken)}`,
+      });
     }
     if (/^\/api\/invite\/[a-z0-9-]+\/interview$/i.test(url.pathname)) {
       const token = url.pathname.split('/')[3];
@@ -763,6 +978,143 @@ const server = createServer(async (request, response) => {
         blockCount: blocks.length,
         elapsedMs: Date.now() - started,
       });
+    }
+
+    // Sarvam Prism (Decisions API) — fast calibrated check for certainty / negation / place specificity
+    if (url.pathname === '/api/prism/check') {
+      if (!key) return send(response, 409, { error: 'Connect your Sarvam API key to run Prism checks.' });
+      const text = typeof body.text === 'string' ? body.text.trim() : '';
+      if (!text || text.length > 2000) return send(response, 400, { error: 'Provide a short memory excerpt (up to 2,000 characters).' });
+      const started = Date.now();
+      const result = await fetch(base + '/v2/systemone', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'api-subscription-key': key },
+        signal: AbortSignal.any([AbortSignal.timeout(8000), responseSignal(response)]),
+        body: JSON.stringify({
+          model: 'sarvam-prism',
+          state: text,
+          questions: {
+            memory_kind: {
+              type: 'choice',
+              instructions: 'Classify the certainty of this family memory excerpt.',
+              criteria: {
+                direct_recall: 'Speaker clearly recalls something they witnessed.',
+                hearsay_uncertain: 'Second-hand story, guess, or hedged memory (might/maybe/heard).',
+                negation: 'States something was NOT there or did NOT happen.',
+              },
+            },
+            has_specific_place: {
+              type: 'noul',
+              instructions: 'Does this excerpt name a concrete place, city, or courtyard landmark?',
+            },
+          },
+        }),
+      });
+      if (!result.ok) return send(response, 502, { error: httpErrorMessage('Sarvam Prism', result.status) });
+      const pj = await result.json();
+      return send(response, 200, {
+        model: pj.model || 'sarvam-prism',
+        memoryKind: pj.answers?.memory_kind || null,
+        hasSpecificPlace: typeof pj.answers?.has_specific_place?.noul === 'number'
+          ? Number(pj.answers.has_specific_place.noul.toFixed(3))
+          : null,
+        elapsedMs: Date.now() - started,
+      });
+    }
+
+    // Sarvam Dictate — custom-vocabulary cleanup for family names & Hinglish heirloom words
+    if (url.pathname === '/api/dictate') {
+      if (!key) return send(response, 409, { error: 'Connect your Sarvam API key to use Dictate.' });
+      const rawB64 = typeof body.audioBase64 === 'string' ? body.audioBase64.replace(/^data:[^;]+;base64,/, '') : '';
+      const mime = ['audio/wav', 'audio/webm', 'audio/mpeg', 'audio/mp4', 'audio/ogg'].includes(body.mime) ? body.mime : 'audio/wav';
+      if (!rawB64) return send(response, 400, { error: 'Attach a recorded audio clip (up to 5 MB).' });
+      const bytes = Buffer.from(rawB64, 'base64');
+      if (!bytes.length || bytes.length > 5_000_000) return send(response, 400, { error: 'Audio must be 5 MB or smaller.' });
+      const vocabSet = new Set([
+        'Dadi', 'Dada', 'Nana', 'Nani', 'Chachu', 'Mausi', 'Papa', 'Mum', 'Ananya',
+        'charpai', 'neem', 'mango', 'matka', 'tulsi', 'veranda', 'sandook',
+        'Lahore', 'Amritsar', 'Delhi',
+      ]);
+      for (const node of (store.data.familyNodes || []).slice(0, 20)) {
+        if (node?.name && node.name.length <= 32) vocabSet.add(node.name.trim());
+      }
+      if (Array.isArray(body.extraVocabulary)) {
+        for (const w of body.extraVocabulary.slice(0, 20)) {
+          if (typeof w === 'string' && w.trim() && w.trim().length <= 40) vocabSet.add(w.trim());
+        }
+      }
+      const ext = mime === 'audio/mpeg' ? 'mp3' : mime.split('/')[1] || 'wav';
+      const form = new FormData();
+      form.append('file', new Blob([bytes], { type: mime }), `memory.${ext}`);
+      form.append('model', 'dictate-v1');
+      form.append('language_code', typeof body.language === 'string' && body.language ? body.language : 'auto');
+      form.append('vocabulary', JSON.stringify([...vocabSet].map(word => ({ word }))));
+      const started = Date.now();
+      const result = await fetch(base + '/v2/dictate', {
+        method: 'POST',
+        headers: { 'api-subscription-key': key },
+        signal: AbortSignal.any([AbortSignal.timeout(15000), responseSignal(response)]),
+        body: form,
+      });
+      if (!result.ok) return send(response, 502, { error: httpErrorMessage('Sarvam Dictate', result.status) });
+      const dj = await result.json();
+      return send(response, 200, {
+        text: String(dj.text || '').trim(),
+        transcript: String(dj.transcript || '').trim(),
+        languageCode: dj.language_code || '',
+        corrections: Array.isArray(dj.corrections) ? dj.corrections : [],
+        vocabularyCount: vocabSet.size,
+        model: dj.model || 'dictate-v1',
+        elapsedMs: Date.now() - started,
+      });
+    }
+
+    // Hybrid pixel-art proposal for unfamiliar objects (preview-first; never auto-replaces markers)
+    if (url.pathname === '/api/art/propose') {
+      const label = typeof body.label === 'string' ? body.label.trim().slice(0, 48) : '';
+      const quote = typeof body.quote === 'string' ? body.quote.trim().slice(0, 160) : '';
+      if (!label) return send(response, 400, { error: 'Object label is required.' });
+      const preset = matchPresetSprite(label) || matchPresetSprite(quote);
+      if (!key) {
+        if (preset) return send(response, 200, { label, grid: preset.grid, source: 'template', paletteKeys: Object.keys(PIXEL_PALETTE) });
+        return send(response, 409, { error: 'Connect your Sarvam API key to propose custom pixel art for this object.' });
+      }
+      const started = Date.now();
+      try {
+        const prompt = `Design a cute recognizable 12x12 pixel-art icon for a family courtyard museum object.
+Allowed single-character palette keys ONLY:
+"." transparent, "k" dark outline, "w" warm wood, "d" dark wood, "b" brass/gold, "r" red/terracotta, "t" teal/blue, "g" sage green, "c" cream/ivory, "s" steel/slate, "p" plum.
+Rules:
+- Exactly 12 strings of exactly 12 characters.
+- Outer border must be mostly "." (transparent background, never a filled box).
+- Center the object slightly toward the bottom so it sits on the courtyard ground.
+Return ONLY valid JSON: { "grid": ["............", ...] }`;
+        const result = await fetch(base + '/v2/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'api-subscription-key': key },
+          signal: AbortSignal.any([AbortSignal.timeout(12000), responseSignal(response)]),
+          body: JSON.stringify({
+            model: 'sarvam-105b-conversations', max_tokens: 450, temperature: 0.3,
+            response_format: { type: 'json_object' },
+            messages: [
+              { role: 'system', content: prompt },
+              { role: 'user', content: `Object: ${label}${quote ? ` (from quote: "${quote}")` : ''}` },
+            ],
+          }),
+        });
+        if (result.ok) {
+          const completion = await result.json();
+          const parsed = parseJsonReply(completion.choices?.[0]?.message?.content);
+          const grid = sanitizeSprite(parsed.grid);
+          if (grid) {
+            return send(response, 200, { label, grid, source: 'sarvam-105b', elapsedMs: Date.now() - started });
+          }
+        }
+      } catch { /* Fall back to curated template if available */ }
+      if (preset) {
+        return send(response, 200, { label, grid: preset.grid, source: 'template', elapsedMs: Date.now() - started });
+      }
+      return send(response, 502, { error: 'Could not generate a clean transparent pixel sprite. Keep the labelled memory marker or retry.' });
     }
 
     // Sarvam Bulbul spoken playback (TTS)

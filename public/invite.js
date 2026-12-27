@@ -1,7 +1,9 @@
 const $=id=>document.getElementById(id);
 const token=location.pathname.split('/').pop();
+const qs=new URLSearchParams(location.search);
 let recordedBlob=null,recorder=null,chunks=[];
-let savedSpeaker='',savedAudience='family',interviewStep=1,lastAnswer='';
+let savedSpeaker='',savedAudience='private',interviewStep=1,lastAnswer='';
+let activeReceiptUrl='',activeReplyId='',activeReceipt='';
 
 function blobToBase64(blob){
   return new Promise((resolve,reject)=>{
@@ -12,7 +14,47 @@ function blobToBase64(blob){
   });
 }
 
+function showReceipt({ replyId, receipt, manageLink, summary }){
+  activeReplyId=replyId;activeReceipt=receipt;
+  activeReceiptUrl=manageLink.startsWith('http')?manageLink:`${location.origin}${manageLink}`;
+  $('receipt-summary').textContent=summary||'Save this private link if you ever want to return, review, or withdraw your reply.';
+  $('receipt-link-text').textContent=activeReceiptUrl;
+  $('receipt-panel').hidden=false;
+  $('receipt-withdraw').disabled=false;
+  $('receipt-withdraw').textContent='Withdraw my reply';
+  try{localStorage.setItem(`virasat_receipt_${token}`,JSON.stringify({replyId,receipt,manageLink:activeReceiptUrl}));}catch{}
+}
+
+async function loadManageReceipt(replyId, receipt){
+  try{
+    const res=await fetch(`/api/invite/${encodeURIComponent(token)}/reply/${encodeURIComponent(replyId)}?receipt=${encodeURIComponent(receipt)}`);
+    if(!res.ok)throw new Error('This private receipt link is invalid or expired.');
+    const info=await res.json();
+    $('inv-title').textContent=info.question;
+    $('inv-from').textContent=`Private receipt for ${info.speakerName} · asked by ${info.ownerName}`;
+    $('inv-context').textContent=`Audience: ${info.audience}`;
+    $('reply-form').hidden=true;
+    $('interview-panel').hidden=true;
+    showReceipt({
+      replyId:info.id,receipt,
+      manageLink:`/invite/${token}?manage=${encodeURIComponent(info.id)}&receipt=${encodeURIComponent(receipt)}`,
+      summary:info.withdrawn
+        ?'This reply has been withdrawn. Its text and audio are no longer available to the family.'
+        :`Saved reply: “${info.text||'(Voice recording)'}”${info.hasAudio?' · audio attached':''}`,
+    });
+    if(info.withdrawn){
+      $('receipt-withdraw').disabled=true;
+      $('receipt-withdraw').textContent='Already withdrawn';
+    }
+  }catch(err){
+    $('inv-title').textContent='Receipt unavailable';
+    $('inv-from').textContent=err.message;
+  }
+}
+
 async function load(){
+  const manageId=qs.get('manage'), receipt=qs.get('receipt');
+  if(manageId && receipt) return loadManageReceipt(manageId, receipt);
   try{
     const res=await fetch(`/api/invite/${encodeURIComponent(token)}`);
     if(!res.ok)throw new Error('This invitation link could not be found.');
@@ -20,13 +62,43 @@ async function load(){
     $('inv-title').textContent=inv.question;
     $('inv-from').textContent=`Asked by ${inv.ownerName} · Reply without installing an app.`;
     $('inv-context').textContent=inv.context||'';
-    $('reply-audience').replaceChildren(...inv.audienceOptions.map(opt=>new Option(opt.label,opt.id)));
+    // Default new replies to private-first ("Only me & sender") per virasat.md open question.
+    const sorted=[...inv.audienceOptions].sort((a,b)=>(a.id==='private'?-1:b.id==='private'?1:0));
+    $('reply-audience').replaceChildren(...sorted.map(opt=>new Option(opt.label,opt.id)));
+    $('reply-audience').value='private';
     $('reply-form').hidden=false;
+    try{
+      const saved=JSON.parse(localStorage.getItem(`virasat_receipt_${token}`)||'null');
+      if(saved?.replyId && saved?.receipt){
+        showReceipt({...saved,summary:'You sent an earlier reply from this browser. Open your private receipt link to review or withdraw it.'});
+      }
+    }catch{}
   }catch(err){
     $('inv-title').textContent='Invitation unavailable';
     $('inv-from').textContent=err.message;
   }
 }
+
+$('receipt-copy')?.addEventListener('click',async()=>{
+  if(!activeReceiptUrl)return;
+  try{await navigator.clipboard.writeText(activeReceiptUrl);$('receipt-status').textContent='Private receipt link copied.';}
+  catch{$('receipt-status').textContent='Copy the link above manually.';}
+});
+
+$('receipt-withdraw')?.addEventListener('click',async()=>{
+  if(!activeReplyId||!activeReceipt)return;
+  $('receipt-withdraw').disabled=true;$('receipt-status').textContent='Withdrawing…';
+  try{
+    const res=await fetch(`/api/invite/${encodeURIComponent(token)}/reply/${encodeURIComponent(activeReplyId)}?receipt=${encodeURIComponent(activeReceipt)}`,{method:'DELETE'});
+    if(!res.ok)throw new Error((await res.json()).error||'Could not withdraw reply.');
+    $('receipt-summary').textContent='Your reply has been withdrawn. Its text and audio are no longer visible or playable in the family museum.';
+    $('receipt-withdraw').textContent='Withdrawn';
+    $('receipt-status').textContent='Withdrawn successfully.';
+  }catch(err){
+    $('receipt-withdraw').disabled=false;
+    $('receipt-status').textContent=err.message;
+  }
+});
 
 $('reply-rec').addEventListener('click',async()=>{
   if(recorder){
@@ -89,8 +161,12 @@ $('reply-form').addEventListener('submit',async e=>{
     const res=await fetch(`/api/invite/${encodeURIComponent(token)}/reply`,{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),
     });
-    if(!res.ok)throw new Error((await res.json()).error||'Could not send reply.');
+    const data=await res.json();
+    if(!res.ok)throw new Error(data.error||'Could not send reply.');
     $('reply-form').hidden=true;
+    if(data.receipt && data.manageLink && data.reply?.id){
+      showReceipt({replyId:data.reply.id,receipt:data.receipt,manageLink:data.manageLink});
+    }
     await offerFollowUp(lastAnswer);
   }catch(err){
     $('reply-status').textContent=err.message;
@@ -109,7 +185,7 @@ $('interview-send').addEventListener('click',async()=>{
   $('interview-answer').value='';
   $('interview-status').textContent='Follow-up saved with the same audience.';
   if(interviewStep>2){
-    $('interview-panel').innerHTML=`<p class="cap-secret">Thank you, ${savedSpeaker}! All of your answers are saved solely with the audience you chose.</p>`;
+    $('interview-panel').innerHTML=`<p class="cap-secret">Thank you, ${savedSpeaker}! All of your answers are saved solely with the audience you chose. Keep your private receipt link above to withdraw at any time.</p>`;
   } else {
     await offerFollowUp(ans);
   }
@@ -117,7 +193,7 @@ $('interview-send').addEventListener('click',async()=>{
 
 $('interview-skip').addEventListener('click',()=>offerFollowUp('Keep it brief and ask one different gentle detail.'));
 $('interview-stop').addEventListener('click',()=>{
-  $('interview-panel').innerHTML=`<p class="cap-secret">Thank you! Your saved replies remain private to the audience you chose.</p>`;
+  $('interview-panel').innerHTML=`<p class="cap-secret">Thank you! Your saved replies remain private to the audience you chose. Keep your private receipt link above to withdraw at any time.</p>`;
 });
 
 load();

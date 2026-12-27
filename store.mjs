@@ -342,6 +342,9 @@ export function defaultSeed() {
             speakerId: 'dadi',
             speakerName: 'Dadi',
             text: 'In summer we dragged the charpai right under the neem shade after four o’clock.',
+            startSec: 0,
+            endSec: 18,
+            durationSec: 18,
             overlapWarning: false,
             state: 'pending', // 'pending' | 'approved' | 'declined'
             approvedVersion: null,
@@ -351,6 +354,9 @@ export function defaultSeed() {
             speakerId: 'chachu',
             speakerName: 'Chachu',
             text: 'I still remember the steel tumbler clinking beside the hand pump.',
+            startSec: 19,
+            endSec: 36,
+            durationSec: 36,
             overlapWarning: false,
             state: 'pending',
             approvedVersion: null,
@@ -499,7 +505,7 @@ export class VirasatStore {
       if (acc) return canAccessAudience(acc.ownerId, acc.audience, viewerId);
     }
     for (const inv of this.data.invitations) {
-      const rep = inv.replies.find(r => r.audioId === audioId);
+      const rep = inv.replies.find(r => r.audioId === audioId && !r.withdrawn);
       if (rep) return canAccessAudience(rep.ownerId, rep.audience, viewerId);
     }
     const cap = this.data.capsules.find(c => c.audioId === audioId);
@@ -600,7 +606,7 @@ export class VirasatStore {
       if (linked) {
         for (const invitation of this.data.invitations.filter(i => i.storyId === s.id)) {
           for (const reply of invitation.replies || []) {
-            if (!reply.text?.trim() || !canAccessAudience(reply.ownerId, reply.audience, viewerId)) continue;
+            if (reply.withdrawn || !reply.text?.trim() || !canAccessAudience(reply.ownerId, reply.audience, viewerId)) continue;
             accounts.push({ id: reply.id, ownerId: reply.ownerId, ownerName: reply.speakerName,
               audience: reply.audience, quote: reply.text, language: '', place: '', dateLabel: '',
               audioUrl: reply.audioId ? `/api/audio/${reply.audioId}?as=${viewerId}` : null });
@@ -681,8 +687,8 @@ export class VirasatStore {
         question: i.question,
         context: i.context,
         replies: i.replies
-          .filter(r => canAccessAudience(r.ownerId, r.audience, viewerId))
-          .map(r => ({
+          .filter(r => !r.withdrawn && canAccessAudience(r.ownerId, r.audience, viewerId))
+          .map(({ receiptToken: _omit, ...r }) => ({
             ...r,
             ownerName: MEMBER_MAP[r.ownerId]?.name || r.ownerId,
             audioUrl: r.audioId ? `/api/audio/${r.audioId}?as=${viewerId}` : null,
@@ -888,7 +894,7 @@ export class VirasatStore {
     return g;
   }
 
-  async reviewCurationSegment(draftId, segmentId, actorId, decision, { text = null, nowMs = Date.now() } = {}) {
+  async reviewCurationSegment(draftId, segmentId, actorId, decision, { text = null, startSec = null, endSec = null, nowMs = Date.now() } = {}) {
     this.evaluateCurationDrafts(nowMs);
     const draft = (this.data.curationDrafts || []).find(d => d.id === draftId);
     if (!draft) throw new Error('Draft not found.');
@@ -899,10 +905,7 @@ export class VirasatStore {
     if (seg.speakerId !== actorId && draft.ownerId !== actorId) {
       throw new Error('Only the speaker or draft owner can review this clip.');
     }
-    if (decision === 'decline') {
-      if (seg.speakerId !== actorId && draft.ownerId !== actorId) throw new Error('Not authorized.');
-      seg.state = 'declined';
-      seg.approvedVersion = null;
+    const rebuildDraft = () => {
       // Rebuild draft version & summary from remaining material ONLY, invalidating old approvals!
       draft.version += 1;
       // IMPORTANT: expiresAt is NEVER extended on revision (counted strictly from first draft).
@@ -914,8 +917,30 @@ export class VirasatStore {
       }
       const remaining = draft.segments.filter(s => s.state !== 'declined');
       draft.summary = remaining.length
-        ? remaining.map(s => `${s.speakerName}: “${s.text}”`).join(' · ')
+        ? remaining.map(s => `${s.speakerName}${s.overlapWarning ? ' (crosstalk trimmed)' : ''}: “${s.text}”`).join(' · ')
         : 'No approved segments remain.';
+    };
+    if (decision === 'decline') {
+      seg.state = 'declined';
+      seg.approvedVersion = null;
+      rebuildDraft();
+    } else if (decision === 'crosstalk') {
+      seg.overlapWarning = !seg.overlapWarning;
+      if (seg.overlapWarning) {
+        seg.state = 'declined';
+        seg.approvedVersion = null;
+      } else {
+        seg.state = 'pending';
+        seg.approvedVersion = null;
+      }
+      rebuildDraft();
+    } else if (decision === 'trim') {
+      const maxDur = Number(seg.durationSec) || 60;
+      const nextStart = Math.max(0, Math.min(maxDur - 1, Math.round(Number(startSec ?? seg.startSec ?? 0))));
+      const nextEnd = Math.max(nextStart + 1, Math.min(maxDur, Math.round(Number(endSec ?? seg.endSec ?? maxDur))));
+      seg.startSec = nextStart;
+      seg.endSec = nextEnd;
+      rebuildDraft();
     } else if (decision === 'approve') {
       if (typeof text === 'string' && text.trim()) {
         seg.text = text.trim().slice(0, 500);
@@ -1331,10 +1356,29 @@ export class VirasatStore {
     return inv;
   }
 
+  /**
+   * Strict intersection of memories accessible to ALL listed gathering participants.
+   * Ensures an AI bonfire guide never leaks private or family-only content when a guest is listening.
+   */
+  groupSafeMemories(participantIds) {
+    const valid = [...new Set((Array.isArray(participantIds) ? participantIds : []).filter(isMember))];
+    if (!valid.length) return [];
+    return this.data.memories
+      .filter(m => !m.withdrawn && valid.every(pid => canAccessAudience(m.ownerId, m.audience, pid)))
+      .map(m => ({
+        id: m.id,
+        ownerId: m.ownerId,
+        ownerName: MEMBER_MAP[m.ownerId]?.name || m.ownerId,
+        scene: m.scene,
+        transcript: m.transcript,
+      }));
+  }
+
   async addInvitationReply(token, { speakerName, text, audience = 'family', audioId = null, scene = 'lahore' }) {
     const inv = this.data.invitations.find(i => i.token === token);
     if (!inv) throw new Error('Invitation not found.');
     const replyAudience = audience === 'private' ? ['guest', inv.ownerId] : 'family';
+    const receiptToken = randomBytes(12).toString('hex');
     const reply = {
       id: `rep-${randomUUID().slice(0, 8)}`,
       ownerId: 'guest',
@@ -1342,11 +1386,48 @@ export class VirasatStore {
       audience: replyAudience,
       text: String(text || '').trim().slice(0, 2000),
       audioId,
+      receiptToken,
+      withdrawn: false,
       createdAt: new Date().toISOString(),
     };
     inv.replies.push(reply);
-    // Also add as an unverified recollection marker in the referenced scene (if shared)
     await this.save();
     return reply;
+  }
+
+  getReplyByReceipt(token, replyId, receipt) {
+    if (!receipt || typeof receipt !== 'string' || receipt.length < 16) return null;
+    const inv = this.data.invitations.find(i => i.token === token);
+    if (!inv) return null;
+    const reply = inv.replies.find(r => r.id === replyId && r.receiptToken && r.receiptToken === receipt);
+    if (!reply) return null;
+    return {
+      id: reply.id,
+      question: inv.question,
+      ownerName: MEMBER_MAP[inv.ownerId]?.name || inv.ownerId,
+      speakerName: reply.speakerName,
+      text: reply.withdrawn ? '' : reply.text,
+      hasAudio: Boolean(reply.audioId && !reply.withdrawn),
+      audience: reply.audience === 'family' ? 'Family circle (excluding other guests)' : `Only you & ${MEMBER_MAP[inv.ownerId]?.name || inv.ownerId}`,
+      withdrawn: Boolean(reply.withdrawn),
+      withdrawnAt: reply.withdrawnAt || null,
+      createdAt: reply.createdAt,
+    };
+  }
+
+  async withdrawReplyByReceipt(token, replyId, receipt) {
+    if (!receipt || typeof receipt !== 'string' || receipt.length < 16) return null;
+    const inv = this.data.invitations.find(i => i.token === token);
+    if (!inv) return null;
+    const reply = inv.replies.find(r => r.id === replyId && r.receiptToken && r.receiptToken === receipt);
+    if (!reply) return null;
+    if (!reply.withdrawn) {
+      reply.withdrawn = true;
+      reply.withdrawnAt = new Date().toISOString();
+      reply.audioId = null;
+      reply.text = '';
+      await this.save();
+    }
+    return { id: reply.id, withdrawn: true, withdrawnAt: reply.withdrawnAt };
   }
 }

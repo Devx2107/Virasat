@@ -1,4 +1,5 @@
 import {catalog,colors} from './model.js';
+import {drawCustomSprite} from './pixel-art.js';
 
 export const WIDTH = 400;
 export const HEIGHT = 272;
@@ -400,9 +401,13 @@ function object(ctx,item,t,revealAge=Infinity) {
     ctx.globalAlpha/=(.3+flicker);
     block(ctx,-4,-10,8,9,'#644c37');block(ctx,-2,-8,4,5,tint||'#f0be63');block(ctx,-3,-12,6,2,'#7c6148');
   } else {
-    shadow(ctx,0,0,6);
-    shape(ctx,[[0,-15],[6,-9],[0,-3],[-6,-9]],'#655c4b');
-    block(ctx,-1,-12,2,5,'#ead09b');
+    shadow(ctx,0,0,7);
+    if(item.customSprite && drawCustomSprite(ctx,item.customSprite,0,0,1.5)){
+      // Custom accepted pixel-art heirloom sprite
+    } else {
+      shape(ctx,[[0,-15],[6,-9],[0,-3],[-6,-9]],'#655c4b');
+      block(ctx,-1,-12,2,5,'#ead09b');
+    }
   }
   if(item.age==='old'&&['charpai','bicycle','matka'].includes(kind)) {
     block(ctx,-4,-6,2,1,'#927457');block(ctx,2,-8,1,1,'#a7875f');
