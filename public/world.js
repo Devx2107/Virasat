@@ -718,14 +718,14 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
   requestAnimationFrame(render);
   window.addEventListener('keydown',event=>{
     if(!isActive())return;
-    if(event.target.closest('textarea,input,button,dialog,select')) return;
-    const key=event.key.toLowerCase();
+    if(event.target?.closest?.('textarea,input,button,dialog,select')) return;
+    const key=typeof event.key==='string'?event.key.toLowerCase():'';
     if(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright'].includes(key)){
       event.preventDefault();
       keys.add(key);
     }
   });
-  window.addEventListener('keyup',event=>keys.delete(event.key.toLowerCase()));
+  window.addEventListener('keyup',event=>{if(typeof event.key==='string')keys.delete(event.key.toLowerCase());});
   window.addEventListener('blur',()=>keys.clear());
   for(const name of ['focusin','pointerdown'])window.addEventListener(name,()=>keys.clear());
   return player;

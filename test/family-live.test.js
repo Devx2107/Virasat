@@ -2,52 +2,47 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createFamilyLive, peerPositions } from '../public/family-live.js';
 
-test('presence renders only valid courtyard positions and never trusts supplied names', () => {
-  const good = { scene: 'courtyard', x: 120, y: 160, facing: 'left', name: 'impersonated', content: 'secret' };
-  const peers = peerPositions({ self: [good], other: [good, { ...good, x: Infinity }, { ...good, scene: 'station' }] }, 'self');
+test('avatars reject stale and malformed positions and do not trust labels', () => {
+  const now = Date.now(), updated_at = new Date(now).toISOString();
+  const good = { user_id: 'other', x: 120, y: 160, facing: 'left', updated_at, name: 'fake' };
+  const peers = peerPositions([good, { ...good, user_id: 'self' }, { ...good, x: Infinity }, { ...good, updated_at: new Date(now - 10000).toISOString() }], 'self', now);
   assert.deepEqual(peers, [{ scene: 'courtyard', x: 120, y: 160, facing: 'left', name: 'Family member', color: '#9c6c77' }]);
 });
 
-test('private family room subscribes to discovery changes and cleans up on switch', async () => {
-  const rooms = [], removed = [], peers = [], statuses = [];
-  let discoveries = 0, token;
+test('live world subscribes to RLS-checked changes and stops removed members', async () => {
+  const rooms = [], removed = [], peers = []; let member = true, writes = 0, revoked = 0, changes = 0;
   const client = {
-    realtime: { setAuth: async value => { token = value; } },
-    removeChannel: room => removed.push(room),
-    channel: (name, options) => {
-      const room = { name, options, handlers: {}, sent: [],
-        on(type, filter, fn) { this.handlers[type] = { filter, fn }; return this; },
-        subscribe(fn) { this.changeStatus = fn; return this; },
-        track(data) { this.sent.push(data); return Promise.resolve(); },
-        presenceState() { return { other: [{ scene: 'courtyard', x: 100, y: 150, facing: 'up' }] }; },
-      };
-      rooms.push(room); return room;
-    },
+    realtime: { setAuth: async () => {} }, removeChannel: room => removed.push(room),
+    channel: name => { const room = { name, handlers: [], on(type, filter, fn) { this.handlers.push({ type, filter, fn }); return this; }, subscribe(fn) { this.status = fn; return this; } }; rooms.push(room); return room; },
+    from: table => ({
+      select() { return this; }, eq() { return this; },
+      maybeSingle: async () => ({ data: member ? { family_id: 'family-a' } : null, error: null }),
+      upsert: async () => { writes++; return { error: null }; },
+      then(resolve) { resolve({ data: [], error: null }); },
+    }),
   };
-  const live = createFamilyLive({ client, onPeers: p => peers.push(p), onStatus: s => statuses.push(s), onDiscovery: () => discoveries++, makeKey: () => 'local-key' });
-  await live.start('family-a', 'token-a');
-  assert.equal(token, 'token-a');
-  assert.equal(rooms[0].name, 'virasat:family:family-a');
-  assert.equal(rooms[0].options.config.private, true);
-  assert.equal(rooms[0].handlers.postgres_changes.filter.event, 'INSERT');
-  await rooms[0].changeStatus('SUBSCRIBED');
-  assert.equal(discoveries, 1);
-  rooms[0].handlers.presence.fn();
-  assert.equal(peers.at(-1).length, 1);
-  await live.start('family-b', 'token-b');
-  assert.equal(removed[0], rooms[0]);
-  rooms[0].handlers.postgres_changes.fn();
-  assert.equal(discoveries, 1, 'old room must not trigger updates');
+  const live = createFamilyLive({ client, onPeers: value => peers.push(value), onStatus() {}, onDiscovery() {}, onMemoryChange: () => changes++, onRevoked: () => revoked++, makeKey: () => 'key' });
+  await live.start('family-a', 'token', 'self');
+  const room = rooms[0];
+  assert.equal(room.handlers.filter(x => x.filter.table === 'virasat_personal_revisions').length, 2);
+  assert.ok(room.handlers.some(x => x.filter.table === 'virasat_family_revisions'));
+  assert.ok(room.handlers.every(x => x.type === 'postgres_changes'));
+  room.status('SUBSCRIBED'); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(writes, 1); assert.equal(changes, 1);
+  member = false;
+  live.move({ x: 120, y: 150, facing: 'up' });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(revoked, 1); assert.equal(writes, 1); assert.equal(removed[0], room); assert.deepEqual(peers.at(-1), []);
+  room.handlers.find(x => x.filter.table === 'virasat_family_revisions').fn();
+  assert.equal(changes, 1);
   live.stop();
-  assert.equal(removed.at(-1), rooms[1]);
-  assert.deepEqual(peers.at(-1), []);
 });
 
-test('stale asynchronous authentication cannot reconnect an old family', async () => {
+test('stale authentication cannot reconnect a previously selected family', async () => {
   let resolveAuth, rooms = 0;
   const client = { realtime: { setAuth: () => new Promise(resolve => { resolveAuth = resolve; }) }, removeChannel() {}, channel() { rooms++; } };
-  const live = createFamilyLive({ client, onPeers() {}, onStatus() {}, onDiscovery() {}, makeKey: () => 'key' });
-  const starting = live.start('family-a', 'token');
+  const live = createFamilyLive({ client, onPeers() {}, onStatus() {}, onDiscovery() {}, onMemoryChange() {}, onRevoked() {}, makeKey: () => 'key' });
+  const starting = live.start('family-a', 'token', 'self');
   live.stop(); resolveAuth(); await starting;
   assert.equal(rooms, 0);
 });

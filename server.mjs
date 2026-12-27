@@ -9,6 +9,59 @@ import { verifyIdentity } from './auth/identity.mjs';
 import { loadFamilySources } from './auth/family-sources.mjs';
 
 const port = Number(process.env.PORT || 8784);
+const host = process.env.HOST || '127.0.0.1';
+const isLoopback = ['127.0.0.1', 'localhost', '::1'].includes(host);
+const allowRuntimeKeyEdit = process.env.ALLOW_RUNTIME_KEY_EDIT
+  ? process.env.ALLOW_RUNTIME_KEY_EDIT === 'true'
+  : isLoopback;
+const trustProxy = process.env.TRUST_PROXY === 'true';
+const rateLimitPerMin = Math.max(5, Number(process.env.RATE_LIMIT_PER_MIN || 30));
+const configuredOrigins = (process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map(o => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+const allowedOrigins = new Set([
+  `http://localhost:${port}`,
+  `http://127.0.0.1:${port}`,
+  ...configuredOrigins,
+]);
+const sarvamRoutes = new Set([
+  '/api/interpret',
+  '/api/translate',
+  '/api/speak',
+  '/api/onboarding/parse',
+  '/api/stories/compare',
+  '/api/family/transcribe',
+  '/api/family/historian',
+  '/api/check-sarvam',
+]);
+const rateBuckets = new Map(); // ip -> number[] (timestamps in ms)
+function clientIp(request) {
+  if (trustProxy && typeof request.headers['x-forwarded-for'] === 'string') {
+    const first = request.headers['x-forwarded-for'].split(',')[0].trim();
+    if (first) return first;
+  }
+  return request.socket?.remoteAddress || 'unknown';
+}
+function checkRateLimit(request) {
+  const ip = clientIp(request);
+  const now = Date.now();
+  const windowStart = now - 60_000;
+  const recent = (rateBuckets.get(ip) || []).filter(t => t > windowStart);
+  if (recent.length >= rateLimitPerMin) return false;
+  recent.push(now);
+  rateBuckets.set(ip, recent);
+  return true;
+}
+setInterval(() => {
+  const cutoff = Date.now() - 60_000;
+  for (const [ip, times] of rateBuckets.entries()) {
+    const kept = times.filter(t => t > cutoff);
+    if (kept.length) rateBuckets.set(ip, kept);
+    else rateBuckets.delete(ip);
+  }
+}, 60_000).unref();
+
 const base = 'https://api.sarvam.ai';
 const pages = {
   '/': ['index.html', 'text/html'],
@@ -66,8 +119,15 @@ function httpErrorMessage(service, status) {
   return `${service} returned HTTP ${status}. Check access and credits, then retry.`;
 }
 
-function send(response, status, data) {
-  response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+function send(response, status, data, extraHeaders = {}) {
+  response.writeHead(status, {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'X-Frame-Options': 'DENY',
+    ...extraHeaders,
+  });
   response.end(JSON.stringify(data));
 }
 
@@ -85,8 +145,8 @@ async function input(request, maxBytes = 16000) {
 
 function sameOrigin(request) {
   const origin = request.headers.origin;
-  if (!origin) return true; // Allow same-origin non-CORS requests / curl tests.
-  return [`http://localhost:${port}`, `http://127.0.0.1:${port}`].includes(origin);
+  if (!origin) return isLoopback || configuredOrigins.length === 0;
+  return allowedOrigins.has(origin.replace(/\/+$/, ''));
 }
 
 function responseSignal(response) {
@@ -161,8 +221,11 @@ const server = createServer(async (request, response) => {
         return send(response, 503, { error: 'Identity verification is temporarily unavailable.' });
       }
     }
+    if (request.method === 'GET' && url.pathname === '/api/health') {
+      return send(response, 200, { ok: true, sarvamConfigured: Boolean(key), uptimeS: Math.floor(process.uptime()) });
+    }
     if (request.method === 'GET' && url.pathname === '/api/status') {
-      return send(response, 200, { configured: Boolean(key) });
+      return send(response, 200, { configured: Boolean(key), hosted: !isLoopback, canEditKey: allowRuntimeKeyEdit });
     }
     if (request.method === 'GET' && url.pathname === '/api/world') {
       return send(response, 200, store.snapshotFor(viewerFrom(url)));
@@ -202,6 +265,11 @@ const server = createServer(async (request, response) => {
 
     if (!sameOrigin(request) || request.method !== 'POST') {
       return send(response, 404, { error: 'Page not found.' });
+    }
+
+    const isSarvamCall = sarvamRoutes.has(url.pathname) || /^\/api\/invite\/[a-z0-9-]+\/interview$/i.test(url.pathname);
+    if (isSarvamCall && !checkRateLimit(request)) {
+      return send(response, 429, { error: 'Too many AI requests. Please wait a minute and try again.' }, { 'Retry-After': '60' });
     }
 
     const largeRoute = ['/api/memories', '/api/photos', '/api/stories/account', '/api/capsules', '/api/family/transcribe'].includes(url.pathname) || url.pathname.endsWith('/reply');
@@ -249,6 +317,9 @@ const server = createServer(async (request, response) => {
     }
 
     if (url.pathname === '/api/key') {
+      if (!allowRuntimeKeyEdit) {
+        return send(response, 403, { error: 'API key editing is disabled on hosted deployments. Configure SARVAM_API_KEY on the server.' });
+      }
       if (typeof body.key !== 'string' || body.key.length > 400) throw new Error('Invalid key.');
       key = body.key.trim();
       return send(response, 200, { configured: Boolean(key) });
@@ -768,4 +839,4 @@ listenSockets.on('connection', client => {
   });
 });
 
-server.listen(port, '127.0.0.1', () => console.log(`Virasat is ready at http://127.0.0.1:${port}/`));
+server.listen(port, host, () => console.log(`Virasat is ready at http://${host}:${port}/ (hosted=${!isLoopback}, keyEdit=${allowRuntimeKeyEdit}, rateLimit=${rateLimitPerMin}/min)`));

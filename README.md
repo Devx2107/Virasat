@@ -4,11 +4,11 @@ Virasat helps families discover stories in each other’s voices and find a reas
 
 The local prototype turns spoken memories into a multiplayer pixel-art museum: an ancestral courtyard, a neighbourhood station, and destinations from the family’s history (starting with a fabric shop in Lahore).
 
-**Demo privacy:** The family members in the `As` selector are simulated identities. Anyone with access to this server can select any of them, including the owner of a private memory. Permission filtering demonstrates the intended experience but does not authenticate real people. Keep the server on your own computer and use fictional or consented demo material until authentication and secure storage are implemented.
+**Demo privacy:** The family members in the `As` selector are simulated identities. Anyone with access to this server can select any of them, including the owner of a private memory. Permission filtering demonstrates the intended experience but does not authenticate real people. Keep the server on your own computer and use fictional or consented demo material in the demo. The separate /family space provides real accounts.
 
 ## Real-account family space
 
-Open `/family` for the separate Supabase-backed family space. It supports email/password accounts, creating or joining a family using a single-use code that expires after seven days, and writing text memories visible either only to the author or to that family. Its courtyard draws neutral discovery markers for up to six memories the signed-in user can read; it does not invent visual details. Anyone who obtains a code can join the family, so share it privately. Family members can create invitations. Short voice recordings and editable transcripts follow the visibility of the parent memory; transcription sends audio to Sarvam. Investigations can save sources and AI comparisons privately, and share source selections only when every source is family-visible. Saved comparisons are not shared. Membership removal, invitation revocation, photos, multiplayer and automatic world reconstruction are not yet implemented in this space. The original museum and its voice invitations remain a local demo, not secure family storage. Do not enter private family content there.
+Open `/family` for the separate Supabase-backed family space. It supports email/password accounts, creating or joining a family using a single-use code that expires after seven days, and writing text memories visible either only to the author or to that family. Its courtyard draws neutral discovery markers for up to six memories the signed-in user can read; it does not invent visual details. Anyone who obtains a code can join the family, so share it privately. Family members can create invitations. Short voice recordings and editable transcripts follow the visibility of the parent memory; transcription sends audio to Sarvam. Investigations can save sources and AI comparisons privately, and share source selections only when every source is family-visible. Saved comparisons are not shared. The family owner can remove members, and signed-in members can see live courtyard movement and memory updates. Invitation revocation, photos and automatic world reconstruction are not yet implemented in this space. The original museum and its voice invitations remain a local demo, not secure family storage. Do not enter private family content there.
 
 The database setup is in `supabase/migrations/202612260001_family_space.sql`. It was applied to the Virasat Supabase project through the SQL editor; this does not automatically register the migration in the Supabase CLI migration history. It creates new tables with row-level security and never migrates local demo data. The browser uses the project's publishable key, not a secret key. The project URL and publishable key are currently configured in `public/family.js`.
 
@@ -17,7 +17,7 @@ Memories are stored in `data/` on the machine running the server. The server is 
 ## Sarvam AI features
 
 - **Saaras v4 (`wss://api.sarvam.ai/speech-to-text-realtime/ws`)** — streaming multilingual & code-mixed speech recognition (`language_code=auto`, `mode=codemix`) for Hindi, Hinglish, English, Punjabi, and more.
-- **Sarvam 105B (`sarvam-105b-conversations`, `POST /v2/chat/completions`)** — extracts courtyard objects, relationships, attributes, negations, self-corrections, uncertainty flags, and follow-up clarifying questions in ~150–300ms, plus powers conversational first-discovery onboarding.
+- **Sarvam 105B (`sarvam-105b-conversations`, `POST /v2/chat/completions`)** — extracts courtyard objects, relationships, attributes, negations, self-corrections, uncertainty flags, and follow-up clarifying questions and powers conversational first-discovery onboarding.
 - **Mayura v1 (`POST /translate`)** — translates excerpts alongside the speaker’s original words. The evidence card offers 10 Indian languages and English.
 - **Bulbul v3 (`POST /text-to-speech`)** — reads original excerpts or the selected translation aloud in supported languages.
 
@@ -25,9 +25,9 @@ Memories are stored in `data/` on the machine running the server. The server is 
 
 ### Live family courtyard
 
-Apply the Supabase migrations through `202612270005_family_live.sql` before using the authenticated family courtyard. Signed-in members of the selected family can see anonymous family avatars move; discovered markers refresh using the viewer's existing memory permissions. The channel never sends memory text. Adding or changing memories still requires refreshing the list. Private-channel authorization can remain cached until a token is refreshed or the client reconnects, so immediate revocation of live presence requires additional server-side enforcement. Real two-account live testing and a hosted deployment remain to be verified.
+Apply the Supabase migrations through `202612270006_family_live_revocation.sql` before using the authenticated family courtyard. Members see anonymous avatars and receive changes through database events checked against current membership and memory visibility. Family-visible memory changes trigger a content-free revision, followed by an access-checked reload; edits in progress defer the reload. The family creator can remove members by member ID. Removal blocks new database reads and change events once committed; the removed person's UI checks its membership every three seconds. Previously seen data cannot be recalled. Old private-presence connections must be disconnected or expire before claiming immediate live revocation across all clients, because their earlier channel authorization may be cached. Real two-account live testing and a hosted deployment remain to be verified.
 
-Requires Node.js 18+ (uses only `ws` as a runtime dependency).
+Requires Node.js 18+ and the dependencies in package.json.
 
 ```bash
 npm install
@@ -42,16 +42,25 @@ Either:
 - Click **⚙ Connection** in the top bar, paste your key, and click **Connect** (kept in memory on the local server only), then **Test key** to verify live access to `sarvam-105b`; or
 - Copy `.env.example` to `.env`, set `SARVAM_API_KEY=...`, and restart `npm start`.
 
+## Hosting safely
+
+The server defaults to `HOST=127.0.0.1` for local use. Before putting Virasat online, configure these environment variables on your host (see `.env.example`):
+
+- `SARVAM_API_KEY` — server-side secret only (never exposed to the browser)
+- `HOST=0.0.0.0` and `PORT` (provided by most hosts)
+- `ALLOWED_ORIGINS=https://your-domain.example` — comma-separated list of permitted browser origins for POSTs and WebSockets
+- `TRUST_PROXY=true` — when running behind a reverse proxy so per-IP rate limiting reads the client IP
+- `RATE_LIMIT_PER_MIN=30` — per-IP cap on Sarvam-backed endpoints (`HTTP 429` with `Retry-After`)
+- `ALLOW_RUNTIME_KEY_EDIT=false` — automatic default when `HOST` is non-loopback; prevents visitors from replacing or clearing the server key
+- Health check endpoint: `GET /api/health`
+
 ## Tests
 
 ```bash
 npm test
 ```
 
-Runs 17 unit tests covering:
-- **Courtyard placement model** (`test/model.test.js`): relations, anchor changes, drag retention across AI id/label churn, doorway/gate/hand-pump blocking & nearby clear-spot suggestions, uncertainty flags, unknown markers, cyclic relations.
-- **Store & permissions** (`test/store.test.js`): private isolation (no leaked objects/destinations/audio), organizer cannot widen another person’s audience, withdrawal with independent sources, Memory Guardian zero-content-access & idempotent dual-trigger release, cancelled token invalidation, private invite isolation.
-- **Onboarding & curation** (`test/gather.test.js`): `"Mum said Nana might have had a shop in Lahore."` source vs subject & unconfirmed memory, `"I don’t know"` open question, consent withdrawal pausing group capture, decline-and-rebuild resetting old approvals without extending the strict 7-day expiry.
+Runs **39 passing unit tests** across 11 test files covering placement, store permissions, onboarding/curation, photos & age capsules, scoped search & partial withdrawal, languages (`10 Indian languages + English`), Supabase identity/source loaders, and live family revocation.
 
 ## Demo walkthroughs
 
@@ -76,7 +85,7 @@ Runs 17 unit tests covering:
 
 ## Project structure
 
-- `server.mjs` — HTTP server, Sarvam proxies (`saaras:v4`, `sarvam-105b`, `mayura:v1`, `bulbul:v2`), permission-gated audio route, and `/api/world-ws` multiplayer WebSocket.
+- `server.mjs` — HTTP server, Sarvam proxies (`saaras:v4`, `sarvam-105b-conversations`, `mayura:v1`, `bulbul:v3`), permission-gated audio & photo routes, rate limiting, hosting origin checks, `/api/health`, and `/api/world-ws` multiplayer WebSocket.
 - `store.mjs` — persistent local JSON store (`data/`, gitignored) with permission filtering, migrations, capsules, stories, onboarding, gathering, and 7-day curation drafts.
 - `public/model.js` — object catalog, placement, doorway/gate protection, clear-spot search, relation resolution.
 - `public/world.js` — pixel-art renderer for **Courtyard**, **Station**, and **Lahore**, animated clouds/reveal/bonfire/clothesline, and remote multiplayer avatars.

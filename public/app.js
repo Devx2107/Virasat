@@ -38,6 +38,53 @@ const sceneNotes={
   lahore:'Imagined layout · exact street address unknown.',
 };
 
+// Guided 5-step stranger-ready journey state
+const journey={sample:false,explore:false,question:false,invite:false,reply:false};
+const journeyHints={
+  sample:'Start here: click <strong>1 · Try sample</strong> to place a memory in the courtyard.',
+  explore:'Walk with <strong>WASD / Arrows</strong> to a gold marker (or click a revealed discovery) and press <strong>E</strong>.',
+  question:'Click <strong>3 · Find question</strong> to infer a source, subject & question in Guide.',
+  invite:'Open the invite link via <strong>4 · Invite relative</strong> in a second tab and send a reply.',
+  reply:'Waiting for your relative’s perspective — reply in the invite tab to see it land here live.',
+  complete:'<strong>Journey complete!</strong> Try switching <strong>Demo as</strong> to Mausi (guest) to check privacy, or open <a href="/family">Family space ↗</a>.',
+};
+function updateJourney(){
+  if(!document.getElementById('journey-steps'))return;
+  const hasReply=(snapshot?.invitations||[]).some(i=>(i.replies||[]).length>0);
+  if(hasReply)journey.reply=true;
+  const order=['sample','explore','question','invite','reply'];
+  const next=order.find(k=>!journey[k])||null;
+  document.querySelectorAll('.j-step').forEach(btn=>{
+    const key=btn.dataset.jstep;
+    btn.dataset.state=journey[key]?'done':(key===next?'next':'');
+    const badge=btn.querySelector('span');
+    if(badge)badge.textContent=journey[key]?'✓':String(order.indexOf(key)+1);
+  });
+  $('journey-next').innerHTML=next?journeyHints[next]:journeyHints.complete;
+}
+document.querySelectorAll('.j-step').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    const k=btn.dataset.jstep;
+    if(k==='sample'){
+      document.querySelector('[data-tab="journal"]')?.click();
+      $('example')?.click();
+    } else if(k==='explore'){
+      document.querySelector('[data-tab="journal"]')?.click();
+      $('map')?.focus();
+      toast('Use WASD or Arrow keys to reach a gold marker, then press E.');
+    } else if(k==='question'){
+      document.querySelector('[data-tab="guide"]')?.click();
+      $('guide-example')?.click();
+      journey.question=true;updateJourney();
+    } else if(k==='invite'){
+      document.querySelector('[data-tab="invite"]')?.click();
+      journey.invite=true;updateJourney();
+    } else if(k==='reply'){
+      document.querySelector('[data-tab="invite"]')?.click();
+    }
+  });
+});
+
 function feedback(message,error=false){
   $('feedback').textContent=message;
   $('feedback').dataset.error=String(error);
@@ -191,6 +238,7 @@ function applySnapshot(data){
   renderStories();
   renderCapsules();
   renderInvites();
+  updateJourney();
 }
 
 function connectWorld(){
@@ -444,6 +492,7 @@ $('ev-withdraw').addEventListener('click',async()=>{
 
 function inspect(item){
   if(!item)return;
+  journey.explore=true;updateJourney();
   renderEvidence(item);
   const note=item.quote||item.transcript;
   feedback(`${item.label} · ${note}${item.approximate?' · Approximate placement.':''}`);
@@ -460,6 +509,7 @@ async function reveal(id,timestamp){
   if(!item||item.revealed)return;
   item.revealed=true;
   item.revealedAt=timestamp||performance.now();
+  journey.explore=true;updateJourney();
   toast(`${item.label} revealed · Press E to listen`);
   paintJournal();
   fetch(`/api/memories/reveal?as=${encodeURIComponent(viewerId)}`,{
@@ -488,6 +538,7 @@ async function analyzeGuideText(text){
   $('guide-claim').textContent=`${certaintyLabel}${data.claim?`: “${data.claim}”`:''}${data.place?` · Place: ${data.place}`:''}`;
   $('guide-followup').textContent=data.followUp;
   $('guide-rel-q').value=data.questionForRelative||'';
+  journey.question=true;updateJourney();
 }
 
 $('guide-example').addEventListener('click',()=>{
@@ -524,6 +575,7 @@ $('guide-ask').addEventListener('click',async()=>{
   });
   if(r.ok){
     const d=await r.json();
+    journey.question=true;journey.invite=true;updateJourney();
     toast(`Invite link ready in Invite tab: ${d.link}`);
     document.querySelector('[data-tab="invite"]').click();
   }
@@ -1017,8 +1069,18 @@ function renderInvites(){
     const box=document.createElement('div');box.className='card-box mt-6';
     const fullUrl=`${location.origin}/invite/${i.token}`;
     box.innerHTML=`<h4>${escapeHtml(i.question)}</h4>
-      <small>Asked by ${escapeHtml(i.ownerName)}</small>
+      <small>Asked by ${escapeHtml(i.ownerName)} · ${i.replies.length} ${i.replies.length===1?'reply':'replies'}</small>
       <a class="invite-link" href="${fullUrl}" target="_blank" rel="noreferrer">${escapeHtml(fullUrl)}</a>`;
+    const btnRow=document.createElement('div');btnRow.className='vote-row';
+    const copyBtn=document.createElement('button');copyBtn.type='button';copyBtn.className='mini';copyBtn.textContent='Copy link';
+    copyBtn.addEventListener('click',()=>{
+      navigator.clipboard?.writeText(fullUrl).then(()=>toast('Invitation link copied.')).catch(()=>toast(fullUrl));
+      journey.invite=true;updateJourney();
+    });
+    const openBtn=document.createElement('a');openBtn.className='mini';openBtn.href=fullUrl;openBtn.target='_blank';openBtn.rel='noreferrer';openBtn.textContent='Open invite ↗';
+    openBtn.addEventListener('click',()=>{journey.invite=true;updateJourney();});
+    btnRow.append(copyBtn,openBtn);
+    box.appendChild(btnRow);
     for(const rep of i.replies){
       const el=document.createElement('div');el.className='acct';
       el.innerHTML=`<strong>${escapeHtml(rep.speakerName)}</strong><p>${escapeHtml(rep.text)}</p>`;
@@ -1152,7 +1214,8 @@ $('interpret').addEventListener('click',()=>interpret($('transcript').value));
 $('example').addEventListener('click',()=>{
   resetDraft();$('transcript').value=exampleText;
   preview(exampleObjects,'Sample',exampleText);
-  feedback('Built-in sample • Try moving, recolouring, or choosing audience.');
+  journey.sample=true;updateJourney();
+  feedback('Built-in sample • Click Confirm, or drag/recolour the charpai first.');
   $('map').focus();
 });
 $('record').addEventListener('click',async()=>{
@@ -1313,6 +1376,10 @@ $('test-key').addEventListener('click',async()=>{
     $('key-status').textContent=`Connected! ${d.model} responded in ${d.elapsedMs}ms.`;
   }catch(err){$('key-status').textContent=err.message;}
 });
-fetch('/api/status').then(r=>r.json()).then(d=>{connection(d.configured);if(keyReady)feedback('Record a memory to start.');}).catch(()=>connection(false));
+fetch('/api/status').then(r=>r.json()).then(d=>{
+  connection(d.configured);
+  if(d.canEditKey===false)$('settings').hidden=true;
+  if(keyReady)feedback('Record a memory to start.');
+}).catch(()=>connection(false));
 connectWorld();
 controls();

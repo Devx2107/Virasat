@@ -47,6 +47,20 @@
               <span class="peers-badge" id="peers-badge">1 online</span>
             </div>
           </div>
+          <div class="journey-bar" id="journey-bar" aria-label="Guided first journey">
+            <div class="journey-top">
+              <span class="journey-mode"><strong>Demo museum</strong> · fictional identities</span>
+              <a class="journey-switch" href="/family">Use real Family space ↗</a>
+            </div>
+            <div class="journey-steps" id="journey-steps">
+              <button type="button" class="j-step" data-jstep="sample"><span>1</span> Try sample</button>
+              <button type="button" class="j-step" data-jstep="explore"><span>2</span> Explore</button>
+              <button type="button" class="j-step" data-jstep="question"><span>3</span> Find question</button>
+              <button type="button" class="j-step" data-jstep="invite"><span>4</span> Invite relative</button>
+              <button type="button" class="j-step" data-jstep="reply"><span>5</span> See reply</button>
+            </div>
+            <p class="journey-next" id="journey-next">Start here: click <strong>1 · Try sample</strong> to place a memory in the courtyard.</p>
+          </div>
           <div class="frame">
             <canvas id="map" width="400" height="272" tabindex="0" aria-label="Walk with arrow keys or WASD. Approach a clue to reveal a memory. Press E to replay a nearby memory."></canvas>
             <span class="map-label"><span class="diamond"></span><span id="mapmode">Explore</span></span>
@@ -269,7 +283,7 @@
           </div>
 
           <div class="tab-panel" id="panel-invite" role="tabpanel" hidden>
-            <p class="intro">Send a private question link. Relatives reply without installing an app or seeing the rest of the museum.</p>
+            <p class="intro">Send a question link so a relative can reply without installing an app or seeing the rest of the museum. <strong>Demo note:</strong> links created here save to the local demo — use <a href="/family">Family space</a> for real accounts.</p>
             <form id="invite-form" class="card-form">
               <label for="inv-question">Question to ask</label>
               <textarea id="inv-question" rows="2" maxlength="300" placeholder="What do you remember about…?"></textarea>

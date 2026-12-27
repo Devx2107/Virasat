@@ -25,11 +25,34 @@ function clearRecording() {
 }
 const worldState = { mode: 'explore', scene: 'courtyard', era: 'twilight', viewerColor: '#607e72', draft: [], saved: [], peers: [], destinations: [], selected: null, suggestion: null };
 let discoveryRefresh = 0;
+let memoryUpdateTimer = null, memoryUpdatePending = false;
 const live = createFamilyLive({
   client,
   onPeers: peers => { worldState.peers = peers; },
   onStatus: message => { $('live-status').textContent = message; },
   onDiscovery: () => refreshDiscoveries().catch(() => { $('live-status').textContent = 'Could not update discoveries; refresh to retry.'; }),
+  onMemoryChange: () => scheduleMemoryUpdate(),
+  onRevoked: () => {
+    clearMemories(); $('family-content').hidden = true;
+    status('Your access to this family was removed.');
+    refreshFamilies().catch(() => status('Your family access changed. Refresh to continue.'));
+  },
+});
+function scheduleMemoryUpdate() {
+  memoryUpdatePending = true;
+  clearTimeout(memoryUpdateTimer);
+  memoryUpdateTimer = setTimeout(async () => {
+    if (!user || !$('families').value) return;
+    if ($('memories').querySelector('article form')) {
+      $('live-status').textContent = 'Family updates are waiting until you finish editing.';
+      return;
+    }
+    memoryUpdatePending = false;
+    try { await refreshMemories(true); } catch { $('live-status').textContent = 'Could not refresh memories; try again.'; }
+  }, 300);
+}
+$('memories').addEventListener('click', () => {
+  if (memoryUpdatePending) setTimeout(() => { if (!$('memories').querySelector('article form')) scheduleMemoryUpdate(); }, 0);
 });
 async function refreshDiscoveries() {
   const request = ++discoveryRefresh, version = memoryVersion;
@@ -46,7 +69,7 @@ async function connectLive() {
   if (!familyId || !userId) return;
   const session = checked(await client.auth.getSession()).session;
   if (!session || user?.id !== userId || $('families').value !== familyId) return;
-  await live.start(familyId, session.access_token);
+  await live.start(familyId, session.access_token, userId);
 }
 function clearMemories() {
   memoryVersion++;
@@ -91,7 +114,7 @@ async function showSession(session) {
   clearMemories();
   user = session?.user || null;
   $('auth').hidden = !!user; $('space').hidden = !user;
-  $('account').textContent = user ? `Signed in as ${user.email}` : '';
+  $('account').textContent = user ? `Signed in as ${user.email} · Member ID: ${user.id}` : '';
   $('invite-result').textContent = ''; $('password').value = '';
   if (user) await refreshFamilies();
   else { $('families').replaceChildren(); $('family-content').hidden = true; }
@@ -105,9 +128,30 @@ async function refreshFamilies(selected) {
   $('families').replaceChildren(...families.map(f => new Option(f.name, f.id)));
   if (selected) $('families').value = selected;
   $('family-content').hidden = !$('families').value;
-  if ($('families').value) { await refreshMemories(); await refreshInvestigations(); await connectLive(); }
+  if ($('families').value) { await refreshMemories(); await refreshInvestigations(); await refreshMembers(); await connectLive(); }
 }
-async function refreshMemories() {
+async function refreshMembers() {
+  const familyId = $('families').value, currentUser = user?.id;
+  const members = checked(await client.rpc('virasat_list_family_members', { target_family: familyId }));
+  if (familyId !== $('families').value || currentUser !== user?.id) return;
+  $('family-members').replaceChildren(...members.map(member => {
+    const row = document.createElement('p');
+    row.append(document.createTextNode(`Member ID: ${member.user_id}${member.is_owner ? ' (owner)' : ''} `));
+    if (!member.is_owner) {
+      const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Remove access';
+      remove.onclick = run(async () => {
+        if (!confirm(`Remove member ${member.user_id} from this family? They will lose access to its memories and live world.`)) return;
+        checked(await client.rpc('virasat_remove_family_member', { target_family: familyId, target_user: member.user_id }));
+        await refreshMembers(); status('Family member access removed.');
+      });
+      row.append(remove);
+    }
+    return row;
+  }));
+  $('member-controls').hidden = !members.length;
+}
+async function refreshMemories(preserveSelection = false) {
+  const selected = preserveSelection ? new Set([...document.querySelectorAll('.investigation-source:checked')].map(input => input.value)) : new Set();
   clearMemories();
   const requestVersion = memoryVersion, familyId = $('families').value, currentUser = user?.id;
   const rows = checked(await client.from('virasat_family_memories').select('id,author_id,content,audience,created_at').eq('family_id', familyId).order('created_at', { ascending: false }));
@@ -121,6 +165,7 @@ async function refreshMemories() {
     const article = document.createElement('article'); article.className = 'memory';
     const pickLabel = document.createElement('label');
     const pick = document.createElement('input'); pick.type = 'checkbox'; pick.className = 'investigation-source'; pick.value = row.id;
+    pick.checked = selected.has(row.id);
     pickLabel.append(pick, document.createTextNode(' Include in comparison')); article.append(pickLabel);
     const text = document.createElement('div'); text.textContent = row.content;
     const meta = document.createElement('small'); meta.textContent = `${row.author_id === user.id ? 'Your memory' : 'Family member'} · ${row.audience} · ${new Date(row.created_at).toLocaleDateString()}`;
@@ -180,7 +225,7 @@ $('signup').onclick = run(async () => { if (!$('auth-form').reportValidity()) re
 $('signout').onclick = run(async () => { checked(await client.auth.signOut()); await showSession(null); status('Signed out.'); });
 $('create-family').onsubmit = run(async () => { const id = checked(await client.rpc('virasat_create_family', { family_name: $('family-name').value })); $('family-name').value = ''; await refreshFamilies(id); status('Family created.'); });
 $('join-family').onsubmit = run(async () => { const id = checked(await client.rpc('virasat_accept_invitation', { invite_token: $('invite-code').value.trim() })); $('invite-code').value = ''; await refreshFamilies(id); status('You joined the family.'); });
-$('families').onchange = run(async () => { live.stop(); clearRecording(); $('memory').value = ''; $('investigation-title').value = ''; $('invite-result').textContent = ''; await refreshMemories(); await refreshInvestigations(); await connectLive(); });
+$('families').onchange = run(async () => { live.stop(); clearRecording(); $('memory').value = ''; $('investigation-title').value = ''; $('invite-result').textContent = ''; await refreshMemories(); await refreshInvestigations(); await refreshMembers(); await connectLive(); });
 $('refresh-memories').onclick = run(async () => { await refreshMemories(); status('Family memories refreshed.'); });
 $('compare-family').onclick = run(async () => {
   const memoryIds = [...document.querySelectorAll('.investigation-source:checked')].map(input => input.value);
