@@ -779,7 +779,7 @@ function renderStories(){
     askLink.addEventListener('click',async()=>{
       const r=await fetch(`/api/invitations?as=${encodeURIComponent(viewerId)}`,{
         method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({question:s.suggestedQuestion||s.neutralQuestion,context:'Share your recollection in your own words. All earlier accounts stay preserved.'}),
+        body:JSON.stringify({question:s.suggestedQuestion||s.neutralQuestion,context:'Share your recollection in your own words. All earlier accounts stay preserved.',storyId:s.linkedMemories?s.id:null}),
       });
       if(r.ok){
         const d=await r.json();

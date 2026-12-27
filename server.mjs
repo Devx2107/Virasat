@@ -5,6 +5,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { catalog, normalizeObjects } from './public/model.js';
 import { VirasatStore, isMember, MEMBER_MAP, evidenceFingerprint } from './store.mjs';
 import { translationRequest, speechRequest } from './public/languages.js';
+import { verifyIdentity } from './auth/identity.mjs';
 
 const port = Number(process.env.PORT || 8784);
 const base = 'https://api.sarvam.ai';
@@ -18,6 +19,10 @@ const pages = {
   '/pcm.js': ['pcm.js', 'text/javascript'],
   '/invite.js': ['invite.js', 'text/javascript'],
   '/languages.js': ['languages.js', 'text/javascript'],
+  '/family': ['family.html', 'text/html'],
+  '/family.js': ['family.js', 'text/javascript'],
+  '/family-world.js': ['family-world.js', 'text/javascript'],
+  '/family.css': ['family.css', 'text/css'],
 };
 
 let key = process.env.SARVAM_API_KEY || '';
@@ -28,6 +33,10 @@ if (!key && existsSync(new URL('./.env', import.meta.url))) {
     if (match) key = match[1].replace(/^["']|["']$/g, '').trim();
   } catch { /* Ignore unreadable local .env. */ }
 }
+
+// Public project configuration only; never put a Supabase secret or service-role key here.
+const supabaseUrl = process.env.SUPABASE_URL || 'https://wxvoqcnmgycwrutpkars.supabase.co';
+const supabasePublishableKey = process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_GNmsDwzMslY3plDYptcjcA_FVrU0PU9';
 
 const store = new VirasatStore();
 await store.init();
@@ -126,6 +135,10 @@ setInterval(async () => {
 const server = createServer(async (request, response) => {
   const url = new URL(request.url, `http://127.0.0.1:${port}`);
   try {
+    if (request.method === 'GET' && url.pathname === '/supabase.js') {
+      response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+      return response.end(await readFile(new URL('./node_modules/@supabase/supabase-js/dist/umd/supabase.js', import.meta.url)));
+    }
     // Static pages
     if (request.method === 'GET' && pages[url.pathname]) {
       const [file, type] = pages[url.pathname];
@@ -136,6 +149,15 @@ const server = createServer(async (request, response) => {
     if (request.method === 'GET' && /^\/invite\/[a-z0-9-]+$/i.test(url.pathname)) {
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       return response.end(await readFile(new URL('./public/invite.html', import.meta.url)));
+    }
+    // This identity endpoint is a foundation only: the demo world is not yet protected by it.
+    if (request.method === 'GET' && url.pathname === '/api/auth/user') {
+      try {
+        const user = await verifyIdentity({ authorization: request.headers.authorization, supabaseUrl, publishableKey: supabasePublishableKey });
+        return user ? send(response, 200, { user }) : send(response, 401, { error: 'Sign in required.' });
+      } catch {
+        return send(response, 503, { error: 'Identity verification is temporarily unavailable.' });
+      }
     }
     if (request.method === 'GET' && url.pathname === '/api/status') {
       return send(response, 200, { configured: Boolean(key) });
@@ -475,7 +497,7 @@ const server = createServer(async (request, response) => {
 
     // Voice invitations
     if (url.pathname === '/api/invitations') {
-      const inv = await store.createInvitation({ ownerId: viewerId, question: body.question, context: body.context });
+      const inv = await store.createInvitation({ ownerId: viewerId, question: body.question, context: body.context, storyId: body.storyId || null });
       broadcastWorld();
       return send(response, 201, { invitation: inv, link: `/invite/${inv.token}`, world: store.snapshotFor(viewerId) });
     }

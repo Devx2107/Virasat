@@ -538,7 +538,7 @@ function drawLahore(ctx) {
   drawTwilightWash(ctx,'lahore');
 }
 
-export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>{},onPortal=()=>{}) {
+export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>{},onPortal=()=>{},isActive=()=>true) {
   const ctx=canvas.getContext('2d');
   const bgs={};
   for(const [name,draw] of [['courtyard',drawGround],['station',drawStation],['lahore',drawLahore]]){
@@ -717,6 +717,7 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
   }
   requestAnimationFrame(render);
   window.addEventListener('keydown',event=>{
+    if(!isActive())return;
     if(event.target.closest('textarea,input,button,dialog,select')) return;
     const key=event.key.toLowerCase();
     if(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright'].includes(key)){

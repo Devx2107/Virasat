@@ -535,6 +535,16 @@ export class VirasatStore {
           canEditAudience: a.ownerId === viewerId,
           audioUrl: a.audioId ? `/api/audio/${a.audioId}?as=${viewerId}` : null,
         }));
+      if (linked) {
+        for (const invitation of this.data.invitations.filter(i => i.storyId === s.id)) {
+          for (const reply of invitation.replies || []) {
+            if (!reply.text?.trim() || !canAccessAudience(reply.ownerId, reply.audience, viewerId)) continue;
+            accounts.push({ id: reply.id, ownerId: reply.ownerId, ownerName: reply.speakerName,
+              audience: reply.audience, quote: reply.text, language: '', place: '', dateLabel: '',
+              audioUrl: reply.audioId ? `/api/audio/${reply.audioId}?as=${viewerId}` : null });
+          }
+        }
+      }
       const findingCurrent = linked && s.finding?.fingerprint === evidenceFingerprint(accounts);
       const votes = linked && !findingCurrent ? {} : (s.votes || {});
       return {
@@ -1240,12 +1250,14 @@ export class VirasatStore {
     };
   }
 
-  async createInvitation({ ownerId, question, context = '' }) {
+  async createInvitation({ ownerId, question, context = '', storyId = null }) {
     if (!isMember(ownerId)) throw new Error('Unknown sender.');
+    if (storyId && !this.snapshotFor(ownerId).stories.some(story => story.id === storyId && story.linkedMemories)) throw new Error('Investigation not found.');
     const inv = {
       id: `inv-${randomUUID().slice(0, 8)}`,
       token: randomBytes(6).toString('hex'),
       ownerId,
+      storyId,
       question: String(question || '').trim().slice(0, 300),
       context: String(context || '').trim().slice(0, 300),
       allowedReplyViewers: [ownerId],

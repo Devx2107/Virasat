@@ -6,6 +6,12 @@ The local prototype turns spoken memories into a multiplayer pixel-art museum: a
 
 **Demo privacy:** The family members in the `As` selector are simulated identities. Anyone with access to this server can select any of them, including the owner of a private memory. Permission filtering demonstrates the intended experience but does not authenticate real people. Keep the server on your own computer and use fictional or consented demo material until authentication and secure storage are implemented.
 
+## Real-account family space
+
+Open `/family` for the separate Supabase-backed family space. It supports email/password accounts, creating or joining a family using a single-use code that expires after seven days, and writing text memories visible either only to the author or to that family. Its courtyard draws neutral discovery markers for up to six memories the signed-in user can read; it does not invent visual details. Anyone who obtains a code can join the family, so share it privately. Family members can create invitations; membership removal, invitation revocation, audio, photos, multiplayer and investigation integration are not implemented in this space. The original museum and its voice invitations remain a local demo, not secure family storage. Do not enter private family content there.
+
+The database setup is in `supabase/migrations/202612260001_family_space.sql`. It was applied to the Virasat Supabase project through the SQL editor; this does not automatically register the migration in the Supabase CLI migration history. It creates new tables with row-level security and never migrates local demo data. The browser uses the project's publishable key, not a secret key. The project URL and publishable key are currently configured in `public/family.js`.
+
 Memories are stored in `data/` on the machine running the server. The server is designed for one process at a time. Back up that directory before moving or updating an installation.
 
 ## Sarvam AI features
