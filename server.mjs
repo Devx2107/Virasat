@@ -573,6 +573,19 @@ const server = createServer(async (request, response) => {
         return send(response, 201, { storyId, world: store.snapshotFor(viewerId) });
       } catch (error) { return send(response, 400, { error: error.message }); }
     }
+    if (url.pathname === '/api/stories/separate') {
+      try {
+        const story = await store.saveSeparateStory({
+          ownerId: viewerId,
+          quote: body.quote,
+          place: body.place,
+          dateLabel: body.dateLabel,
+          sourceStoryTitle: body.sourceStoryTitle,
+        });
+        broadcastWorld();
+        return send(response, 201, { story, world: store.snapshotFor(viewerId) });
+      } catch (error) { return send(response, 400, { error: error.message }); }
+    }
     if (url.pathname === '/api/stories/account') {
       let audioId = null;
       if (body.audioBase64) audioId = await store.saveAudio(body.audioBase64, body.audioMime || 'audio/wav');

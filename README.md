@@ -1,5 +1,7 @@
 # Virasat · विरासत
 
+**Live app:** https://virasat-23pt.onrender.com (Demo museum at `/` · Real-account family space at [`/family`](https://virasat-23pt.onrender.com/family) · Sample invite at [`/invite/lahore-cloth-demo`](https://virasat-23pt.onrender.com/invite/lahore-cloth-demo))
+
 Virasat helps families discover stories in each other’s voices and find a reason to call again. Built for the **Call Family More** track at the Sarvam Year-End Hackathon.
 
 The local prototype turns spoken memories into a multiplayer pixel-art museum: an ancestral courtyard, a neighbourhood station, and destinations from the family’s history (starting with a fabric shop in Lahore).
@@ -67,7 +69,7 @@ Ready-to-use deployment files are included: `render.yaml` (Render Web Service bl
 npm test
 ```
 
-Runs **48 passing unit tests** across 16 test files covering placement, store permissions, onboarding/curation (including trim & crosstalk rebuilds), photos & age capsules, scoped search & partial withdrawal, guest receipt self-withdrawal, group-safe gathering intersection, languages (`10 Indian languages + English`), Document AI, hybrid pixel art, hosting guards, Supabase identity/source loaders, and live family revocation.
+Runs **50 passing unit tests** across 17 test files covering placement, store permissions, onboarding/curation (including trim & crosstalk rebuilds), photos & age capsules, scoped search & partial withdrawal, guest receipt self-withdrawal, group-safe gathering intersection, rejected-theory dismissal & separate stories, languages (`10 Indian languages + English`), Document AI, hybrid pixel art, hosting guards, Supabase identity/source loaders, and live family revocation.
 
 ## Demo walkthroughs
 

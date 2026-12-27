@@ -157,6 +157,7 @@
                   <button type="button" class="mini" id="ev-translate">Translate (Mayura)</button>
                   <button type="button" class="mini" id="ev-speak">Listen (Bulbul)</button>
                   <button type="button" class="mini" id="ev-prism">Check claim (Prism)</button>
+                  <button type="button" class="mini" id="ev-ask">Ask about this</button>
                 </div>
                 <p id="ev-translation" class="evidence-sub" hidden></p>
                 <p id="ev-prism-out" class="evidence-sub" hidden></p>
@@ -229,6 +230,12 @@
                 <button type="button" class="mini" data-recmode="group">Group + AI</button>
               </div>
               <small id="rewind-note" class="evidence-sub"></small>
+              <div id="rewind-controls" class="vote-row mt-6" hidden>
+                <button type="button" id="rewind-arm" class="mini">Start rolling buffer</button>
+                <button type="button" id="rewind-save" class="mini" disabled>Save last 60s</button>
+                <button type="button" id="rewind-clear" class="mini danger">Clear buffer</button>
+              </div>
+              <small id="rewind-status" class="evidence-sub" hidden></small>
             </div>
             <div class="card-box">
               <h4>Private call beside bonfire</h4>
@@ -299,6 +306,10 @@
               <input id="cap-delay" type="number" min="0" max="3600" placeholder="e.g. 20 (leave blank for none)">
               <label for="cap-content">Message</label>
               <textarea id="cap-content" rows="2" maxlength="2000" placeholder="Write what stays sealed…"></textarea>
+              <div id="cap-recipient-preview" class="card-box mt-6" aria-live="polite">
+                <small id="cap-preview-title">Recipient view before sealing</small>
+                <p id="cap-preview-body" class="evidence-sub"></p>
+              </div>
               <button type="submit" class="primary w-full">Seal time capsule</button>
               <p id="cap-status" class="feedback" role="status"></p>
             </form>

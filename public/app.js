@@ -22,6 +22,7 @@ let appliedTranscript='',recordedTranscript='',recordedSegments=[];
 let language='',pendingQuestion='',lastTimingMs=null,lastNearbyId='',lastPortalKey='';
 // WebRTC proximity voice state (starts muted / listen-only)
 let localVoiceStream=null,voiceCtx=null;
+let rewindRecorder=null,rewindStream=null,rewindChunks=[];
 const peerConns=new Map(); // peerId -> { pc, gain, audio }
 
 const blockLabels={
@@ -482,6 +483,22 @@ $('ev-prism')?.addEventListener('click',async()=>{
   }catch(err){out.textContent=err.message;}
 });
 
+$('ev-ask')?.addEventListener('click',async()=>{
+  if(!inspectedItem)return;
+  const label=inspectedItem.label||'this memory';
+  const q=`Who remembers more about “${label}”${inspectedItem.scene?` in ${inspectedItem.scene}`:''}?`;
+  const r=await fetch(`/api/invitations?as=${encodeURIComponent(viewerId)}`,{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({question:q,context:`Follow-up about ${label}. Your reply stays private to the audience you choose.`}),
+  });
+  if(r.ok){
+    const d=await r.json();
+    journey.question=true;journey.invite=true;updateJourney();
+    toast(`Invite link ready: ${d.link}`);
+    document.querySelector('[data-tab="invite"]')?.click();
+  }
+});
+
 $('ev-language').addEventListener('change',()=>{
   translationRevision++;
   evidenceTranslation=null;
@@ -654,8 +671,14 @@ function renderGather(){
   if($('gather-suggest'))$('gather-suggest').disabled=!g.aiGuide;
   $('private-end').hidden=!inPrivate;
   $('rewind-note').textContent=g.mode==='rewind'
-    ?'Rolling buffer active only after consent. Clearing rewind discards unsaved audio.'
+    ?'Rolling buffer records strictly AFTER consent. Leaving rewind or withdrawing consent wipes unsaved audio immediately.'
     :'Ordinary calls and bonfire chats start with recording OFF.';
+  const showRewind=g.mode==='rewind';
+  if($('rewind-controls'))$('rewind-controls').hidden=!showRewind;
+  if(!showRewind || !myConsent) clearRewindBuffer(false);
+  if($('rewind-arm'))$('rewind-arm').disabled=!showRewind||!myConsent||Boolean(rewindRecorder);
+  if($('rewind-save'))$('rewind-save').disabled=!rewindChunks.length;
+  if($('rewind-status')){$('rewind-status').hidden=!showRewind;if(showRewind&&!myConsent)$('rewind-status').textContent='Grant recording consent first to start the 60s rolling buffer.';}
 
   // Earshot awareness based on live avatar proximity
   const nearby=state.peers.filter(p=>p.scene===state.scene&&Math.hypot(p.x-world.x,p.y-world.y)<68).map(p=>p.name);
@@ -733,10 +756,14 @@ $('dictate-btn')?.addEventListener('click',async()=>{
 });
 
 // Hybrid pixel-art proposal for unfamiliar ("unknown") memory objects
-let pendingSprite=null;
+// Race-guarded by artRequestRev + object id so delayed results never overwrite edits/switches.
+let pendingSprite=null, artRequestRev=0;
 $('propose-art')?.addEventListener('click',async()=>{
   const selected=state.draft.find(item=>item.id===state.selected);
   if(!selected)return;
+  const reqRev=++artRequestRev;
+  const reqId=selected.id;
+  const reqDraftVer=version;
   $('propose-art').disabled=true;$('art-source').textContent='Designing 12×12 transparent pixel art…';$('art-preview').hidden=false;
   try{
     const r=await fetch('/api/art/propose',{
@@ -744,25 +771,75 @@ $('propose-art')?.addEventListener('click',async()=>{
       body:JSON.stringify({label:selected.label,quote:selected.quote||''}),
     });
     const d=await r.json();
+    if(reqRev!==artRequestRev || reqDraftVer!==version || state.selected!==reqId || !state.draft.some(i=>i.id===reqId)) return;
     if(!r.ok)throw new Error(d.error);
     pendingSprite=d.grid;
     $('art-img').src=spriteToDataUrl(d.grid,4);
     $('art-source').textContent=`Proposed via ${d.source}${d.elapsedMs?` (${d.elapsedMs}ms)`:''} · preview before accepting`;
-  }catch(err){$('art-source').textContent=err.message;pendingSprite=null;}
-  finally{$('propose-art').disabled=false;}
+  }catch(err){
+    if(reqRev===artRequestRev){$('art-source').textContent=err.message;pendingSprite=null;}
+  }finally{
+    if(reqRev===artRequestRev)$('propose-art').disabled=false;
+  }
 });
 $('accept-art')?.addEventListener('click',()=>{
   const selected=state.draft.find(item=>item.id===state.selected);
   if(!selected||!pendingSprite)return;
   remember();
   selected.customSprite=pendingSprite;
-  pendingSprite=null;
+  pendingSprite=null;artRequestRev++;
   $('art-preview').hidden=true;
   controls();toast(`Applied custom pixel art for ${selected.label}.`);
 });
 $('reject-art')?.addEventListener('click',()=>{
-  pendingSprite=null;$('art-preview').hidden=true;toast('Kept labelled memory marker.');
+  pendingSprite=null;artRequestRev++;$('art-preview').hidden=true;toast('Kept labelled memory marker.');
 });
+
+// Memory rewind rolling 60-second buffer (post-consent ONLY; auto-clears on revoke/exit)
+function clearRewindBuffer(announce=true){
+  if(rewindRecorder && rewindRecorder.state!=='inactive'){try{rewindRecorder.stop();}catch{}}
+  rewindStream?.getTracks().forEach(t=>t.stop());
+  rewindRecorder=null;rewindStream=null;rewindChunks=[];
+  if($('rewind-save'))$('rewind-save').disabled=true;
+  if($('rewind-arm'))$('rewind-arm').disabled=snapshot?.gathering?.mode!=='rewind'||!snapshot?.gathering?.consents?.[viewerId];
+  if($('rewind-status'))$('rewind-status').textContent=announce?'Rolling buffer cleared. Unsaved audio discarded.':'';
+}
+$('rewind-arm')?.addEventListener('click',async()=>{
+  if(!snapshot?.gathering?.consents?.[viewerId]){toast('Grant recording consent first.');return;}
+  if(rewindRecorder)return;
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    rewindStream=stream;rewindChunks=[];
+    const mime=['audio/webm','audio/ogg','audio/mp4'].find(t=>MediaRecorder.isTypeSupported(t))||'audio/webm';
+    rewindRecorder=new MediaRecorder(stream,{mimeType:mime});
+    rewindRecorder.ondataavailable=e=>{
+      if(!e.data?.size)return;
+      if(!snapshot?.gathering?.consents?.[viewerId]||snapshot?.gathering?.mode!=='rewind'){clearRewindBuffer(true);return;}
+      const now=Date.now();
+      rewindChunks.push({blob:e.data,ts:now,mime});
+      const cutoff=now-60_000;
+      rewindChunks=rewindChunks.filter(c=>c.ts>=cutoff);
+      const secs=Math.min(60,Math.max(1,Math.round((now-rewindChunks[0].ts)/1000)+1));
+      if($('rewind-status'))$('rewind-status').textContent=`Post-consent buffer active: ~${secs}s kept (max 60s).`;
+      if($('rewind-save'))$('rewind-save').disabled=false;
+    };
+    rewindRecorder.start(2000);
+    $('rewind-arm').disabled=true;
+    $('rewind-status').textContent='Post-consent buffer armed (starts recording now; nothing earlier included).';
+  }catch{
+    $('rewind-status').textContent='Microphone unavailable for rolling buffer.';
+  }
+});
+$('rewind-save')?.addEventListener('click',()=>{
+  if(!rewindChunks.length)return;
+  const mime=rewindChunks[0].mime||'audio/webm';
+  const clip=new Blob(rewindChunks.map(c=>c.blob),{type:mime});
+  sourceAudio=clip;
+  setDraftAudio(clip);
+  document.querySelector('[data-tab="journal"]')?.click();
+  toast('Saved last post-consent buffer to Journal for review.');
+});
+$('rewind-clear')?.addEventListener('click',()=>clearRewindBuffer(true));
 
 async function reviewSeg(draftId,segmentId,decision,extra={}){
   const r=await fetch(`/api/curation/review?as=${encodeURIComponent(viewerId)}`,{
@@ -1012,7 +1089,10 @@ function renderStories(){
     }
     if(s.proposedLink){
       const prop=document.createElement('p');prop.className='evidence-sub';
-      prop.innerHTML=`<strong>Possible explanation (${escapeHtml(s.theoryState)}):</strong> ${escapeHtml(s.proposedLink)}`;
+      const stateTag=s.theoryState==='rejected'
+        ?(s.hasFreshEvidence?'rejected · fresh evidence available':'rejected · dismissed')
+        :s.theoryState;
+      prop.innerHTML=`<strong>Possible explanation (${escapeHtml(stateTag)}):</strong> ${escapeHtml(s.proposedLink)}`;
       box.appendChild(prop);
     }
     if(s.suggestedQuestion){
@@ -1042,7 +1122,16 @@ function renderStories(){
         <input name="date" placeholder="Year" style="max-width:72px">
         <input name="place" placeholder="Place">
         <button type="submit" class="mini">Add</button>
+        <button type="button" class="mini" data-separate>Save as separate story</button>
       </div>`;
+    form.querySelector('[data-separate]').addEventListener('click',async()=>{
+      const q=form.quote.value.trim();if(!q){toast('Write a recollection first.');return;}
+      const r=await fetch(`/api/stories/separate?as=${encodeURIComponent(viewerId)}`,{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({quote:q,dateLabel:form.date.value.trim(),place:form.place.value.trim(),sourceStoryTitle:s.title}),
+      });
+      if(r.ok){form.reset();toast('Saved as a separate story; original question stays open.');}
+    });
     form.addEventListener('submit',async e=>{
       e.preventDefault();
       const q=form.quote.value.trim();if(!q)return;
@@ -1196,27 +1285,51 @@ function renderCapsules(){
   }));
 }
 
-// Dynamic capsule trigger fields + live birthday preview
+// Dynamic capsule trigger fields + live birthday & recipient view preview
 function updateCapFields(){
   const t=$('cap-trigger').value;
   $('cap-milestone-fields').hidden=t!=='milestone';
   $('cap-date-fields').hidden=t!=='date';
   $('cap-age-fields').hidden=t!=='age';
+  let triggerSummary='upon milestone confirmation';
   if(t==='age'){
     const dob=$('cap-dob').value;
     const age=Number($('cap-age').value||0);
     if(dob&&age>=1&&age<=120){
       const [y,m,d]=dob.split('-').map(Number);
       const dt=new Date(Date.UTC(y+Math.floor(age),m-1,d));
-      $('cap-age-preview').textContent=`Opens on birthday: ${dt.toUTCString().slice(0,16)}`;
+      const label=dt.toUTCString().slice(0,16);
+      $('cap-age-preview').textContent=`Opens on birthday: ${label}`;
+      triggerSummary=`on birthday (${label})`;
     } else {
       $('cap-age-preview').textContent='Enter recipient date of birth and target age to preview release date.';
+      triggerSummary='on recipient’s birthday (date missing)';
     }
+  } else if(t==='date'){
+    triggerSummary=$('cap-date').value?`on ${$('cap-date').value} (${$('cap-tz').value})`:`on chosen date (${$('cap-tz').value})`;
+  } else {
+    const gName=$('cap-guardian').selectedOptions[0]?.textContent||'guardian';
+    triggerSummary=`when ${gName} confirms Graduation (guardian has zero content access)`;
+  }
+  const vis=$('cap-visibility').value;
+  const rec=$('cap-recipient').selectedOptions[0]?.textContent||'recipient';
+  const title=$('cap-title').value.trim()||'Untitled capsule';
+  const delay=Number($('cap-delay').value||0);
+  const fallback=delay>0?` · Fallback timer: ${delay}s.`:'';
+  if($('cap-preview-body')){
+    $('cap-preview-body').textContent=vis==='hidden'
+      ?`Hidden surprise for ${rec}: completely invisible in search, family trees, counts, AI hints, and notifications until it opens ${triggerSummary}.${fallback}`
+      :`Visible envelope for ${rec}: shows “${title}” (sealed) and opens ${triggerSummary}. Contents stay private until release.${fallback}`;
   }
 }
 $('cap-trigger').addEventListener('change',updateCapFields);
 $('cap-dob').addEventListener('input',updateCapFields);
 $('cap-age').addEventListener('input',updateCapFields);
+for(const id of ['cap-title','cap-recipient','cap-visibility','cap-guardian','cap-date','cap-tz','cap-delay']){
+  $(id)?.addEventListener('input',updateCapFields);
+  $(id)?.addEventListener('change',updateCapFields);
+}
+updateCapFields();
 
 $('capsule-form').addEventListener('submit',async e=>{
   e.preventDefault();

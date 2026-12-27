@@ -613,7 +613,9 @@ export class VirasatStore {
           }
         }
       }
-      const findingCurrent = linked && s.finding?.fingerprint === evidenceFingerprint(accounts);
+      const currentFp = evidenceFingerprint(accounts);
+      const findingCurrent = linked && s.finding?.fingerprint === currentFp;
+      const hasFreshEvidence = Boolean(s.theoryState === 'rejected' && s.rejectedFingerprint && s.rejectedFingerprint !== currentFp);
       const votes = linked && !findingCurrent ? {} : (s.votes || {});
       return {
         id: s.id,
@@ -621,9 +623,10 @@ export class VirasatStore {
         linkedMemories: Boolean(linked),
         neutralQuestion: s.neutralQuestion,
         status: s.status,
-        proposedLink: linked ? (s.finding?.fingerprint === evidenceFingerprint(accounts) ? s.finding.comparison : '') : (accounts.length >= 2 ? s.proposedLink : ''),
-        suggestedQuestion: linked && s.finding?.fingerprint === evidenceFingerprint(accounts) ? s.finding.neutralQuestion : '',
-        theoryState: linked && s.finding?.fingerprint !== evidenceFingerprint(accounts) ? 'proposed' : s.theoryState,
+        hasFreshEvidence,
+        proposedLink: linked ? (s.finding?.fingerprint === currentFp ? s.finding.comparison : '') : (accounts.length >= 2 ? s.proposedLink : ''),
+        suggestedQuestion: linked && s.finding?.fingerprint === currentFp ? s.finding.neutralQuestion : '',
+        theoryState: linked && s.finding?.fingerprint !== currentFp ? 'proposed' : s.theoryState,
         rejectionReason: s.rejectionReason,
         accounts,
         myVote: votes[viewerId] || 'open',
@@ -1289,17 +1292,57 @@ export class VirasatStore {
     return story.id;
   }
 
+  async saveSeparateStory({ ownerId, quote, place = '', dateLabel = '', sourceStoryTitle = '' }) {
+    if (!isMember(ownerId)) throw new Error('Unknown speaker.');
+    const text = String(quote || '').trim().slice(0, 1000);
+    if (!text) throw new Error('Write a recollection first.');
+    const snippet = text.split(/[.?!]/)[0].trim().slice(0, 56) || 'Separate recollection';
+    const story = {
+      id: `story-${randomUUID().slice(0, 8)}`,
+      title: snippet,
+      neutralQuestion: sourceStoryTitle
+        ? `Saved separately from “${sourceStoryTitle}” — what else do you remember about this?`
+        : 'What else do you remember about this?',
+      status: 'open',
+      proposedLink: '',
+      theoryState: 'proposed',
+      votes: {},
+      accounts: [{
+        id: `acc-${randomUUID().slice(0, 8)}`,
+        ownerId,
+        audience: 'family',
+        language: 'en',
+        quote: text,
+        translation: '',
+        dateLabel: String(dateLabel || '').trim().slice(0, 40),
+        place: String(place || '').trim().slice(0, 60),
+        kind: 'recollection',
+        audioId: null,
+        endorsements: [],
+        disputes: [],
+        createdAt: new Date().toISOString(),
+      }],
+    };
+    this.data.stories.push(story);
+    await this.save();
+    return story;
+  }
+
   async saveInvestigationFinding(storyId, viewerId, fingerprint, comparison, neutralQuestion) {
     const story = this.data.stories.find(s => s.id === storyId && s.memoryIds);
     const visible = this.snapshotFor(viewerId).stories.find(s => s.id === storyId);
     if (!story || !visible || evidenceFingerprint(visible.accounts) !== fingerprint) {
       throw new Error('The source memories changed or are no longer accessible. Compare them again.');
     }
+    if (story.theoryState === 'rejected' && story.rejectedFingerprint === fingerprint) {
+      throw new Error('This theory was rejected on the same evidence. Add fresh evidence before reopening it.');
+    }
     const finding = String(comparison || '').trim().slice(0, 1500);
     if (!finding) throw new Error('The historian returned an empty comparison.');
     story.finding = { fingerprint, comparison: finding, neutralQuestion: String(neutralQuestion || '').trim().slice(0, 300), createdAt: new Date().toISOString() };
     story.votes = {};
     story.theoryState = 'proposed';
+    story.rejectedFingerprint = null;
     await this.save();
   }
 
@@ -1312,9 +1355,15 @@ export class VirasatStore {
     story.votes = story.votes || {};
     story.votes[memberId] = vote;
     const values = Object.values(story.votes);
-    if (values.includes('dispute')) story.theoryState = 'rejected';
-    else if (values.includes('endorse')) story.theoryState = 'endorsed';
-    else story.theoryState = 'proposed';
+    if (values.includes('dispute')) {
+      story.theoryState = 'rejected';
+      story.rejectedFingerprint = evidenceFingerprint(visible.accounts);
+    } else if (values.includes('endorse')) {
+      story.theoryState = 'endorsed';
+      story.rejectedFingerprint = null;
+    } else {
+      story.theoryState = 'proposed';
+    }
     await this.save();
     return story;
   }
