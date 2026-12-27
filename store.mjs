@@ -216,6 +216,64 @@ export function defaultSeed() {
           // memberId -> 'endorse' | 'dispute' | 'open'
         },
       },
+      {
+        id: 'story-wedding-1978',
+        title: 'February 1978 · exact date disputed',
+        neutralQuestion: 'Was the wedding ceremony held on the date printed on the card, or a different evening?',
+        status: 'open',
+        proposedLink: 'The invitation card shows the planned date (12 February 1978); relatives remember the gathering slightly differently.',
+        theoryState: 'proposed',
+        rejectionReason: '',
+        reopenEvidenceCount: 0,
+        accounts: [
+          {
+            id: 'acc-wed-dadi',
+            ownerId: 'dadi',
+            audience: 'family',
+            language: 'en',
+            quote: 'I remember it was the Sunday before Holi — around 12 February 1978.',
+            translation: '',
+            dateLabel: '12 Feb 1978',
+            place: 'Delhi',
+            kind: 'recollection',
+            audioId: null,
+            endorsements: [],
+            disputes: [],
+            createdAt: now,
+          },
+          {
+            id: 'acc-wed-chachu',
+            ownerId: 'chachu',
+            audience: 'family',
+            language: 'en',
+            quote: 'We arrived on a weekday evening after the trains were delayed — maybe 14 February 1978.',
+            translation: '',
+            dateLabel: '14 Feb 1978',
+            place: 'Delhi',
+            kind: 'recollection',
+            audioId: null,
+            endorsements: [],
+            disputes: [],
+            createdAt: now,
+          },
+          {
+            id: 'acc-wed-invite',
+            ownerId: 'papa',
+            audience: 'family',
+            language: 'en',
+            quote: '[Invitation card · planned date] Wedding Celebration — 12 February 1978, Delhi, 7 PM.',
+            translation: '',
+            dateLabel: 'Planned: 12 Feb 1978',
+            place: 'Delhi',
+            kind: 'document',
+            audioId: null,
+            endorsements: [],
+            disputes: [],
+            createdAt: now,
+          },
+        ],
+        votes: {},
+      },
     ],
     capsules: [
       {
@@ -327,6 +385,10 @@ export class VirasatStore {
               parsed[key] = seed[key];
               migrated = true;
             }
+          }
+          if (Array.isArray(parsed.stories) && !parsed.stories.some(s => s.id === 'story-wedding-1978')) {
+            const wedding = seed.stories.find(s => s.id === 'story-wedding-1978');
+            if (wedding) { parsed.stories.push(wedding); migrated = true; }
           }
           this.data = parsed;
           if (migrated) await this.save();

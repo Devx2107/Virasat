@@ -20,6 +20,7 @@ Memories are stored in `data/` on the machine running the server. The server is 
 - **Sarvam 105B (`sarvam-105b-conversations`, `POST /v2/chat/completions`)** — extracts courtyard objects, relationships, attributes, negations, self-corrections, uncertainty flags, and follow-up clarifying questions and powers conversational first-discovery onboarding.
 - **Mayura v1 (`POST /translate`)** — translates excerpts alongside the speaker’s original words. The evidence card offers 10 Indian languages and English.
 - **Bulbul v3 (`POST /text-to-speech`)** — reads original excerpts or the selected translation aloud in supported languages.
+- **Document AI (`POST /doc-ai/v1/job/parse`)** — parses uploaded wedding invitations, letters, or scans (PDF/PNG/JPEG) inside `Stories`, labeling any extracted date as a **planned date (from document)** without overwriting relatives’ spoken accounts.
 
 ## Quick start
 
@@ -53,6 +54,8 @@ The server defaults to `HOST=127.0.0.1` for local use. Before putting Virasat on
 - `RATE_LIMIT_PER_MIN=30` — per-IP cap on Sarvam-backed endpoints (`HTTP 429` with `Retry-After`)
 - `ALLOW_RUNTIME_KEY_EDIT=false` — automatic default when `HOST` is non-loopback; prevents visitors from replacing or clearing the server key
 - Health check endpoint: `GET /api/health`
+
+Ready-to-use deployment files are included: `render.yaml` (Render Web Service blueprint) and `Dockerfile` / `.dockerignore` (works on Fly.io, Railway, or any container host). Set `SARVAM_API_KEY` and `ALLOWED_ORIGINS` in the host dashboard — never in code or `.env` commits. Note that local demo data in `data/` is ephemeral on free hosts unless you mount a persistent disk; real accounts and memories in `/family` are stored in Supabase.
 
 ## Tests
 

@@ -31,6 +31,7 @@ const sarvamRoutes = new Set([
   '/api/speak',
   '/api/onboarding/parse',
   '/api/stories/compare',
+  '/api/documents/parse',
   '/api/family/transcribe',
   '/api/family/historian',
   '/api/check-sarvam',
@@ -272,7 +273,7 @@ const server = createServer(async (request, response) => {
       return send(response, 429, { error: 'Too many AI requests. Please wait a minute and try again.' }, { 'Retry-After': '60' });
     }
 
-    const largeRoute = ['/api/memories', '/api/photos', '/api/stories/account', '/api/capsules', '/api/family/transcribe'].includes(url.pathname) || url.pathname.endsWith('/reply');
+    const largeRoute = ['/api/memories', '/api/photos', '/api/stories/account', '/api/capsules', '/api/documents/parse', '/api/family/transcribe'].includes(url.pathname) || url.pathname.endsWith('/reply');
     const body = await input(request, largeRoute ? 7_500_000 : 32_000);
     const viewerId = viewerFrom(url, body);
 
@@ -699,6 +700,69 @@ const server = createServer(async (request, response) => {
       if (!result.ok) return send(response, 502, { error: httpErrorMessage('Sarvam Mayura', result.status) });
       const data = await result.json();
       return send(response, 200, { translatedText: data.translated_text || '', sourceLanguage: data.source_language_code || '' });
+    }
+
+    // Sarvam Document AI (parse wedding invitations, letters, scans into planned-date evidence)
+    if (url.pathname === '/api/documents/parse') {
+      if (!key) return send(response, 409, { error: 'Connect your Sarvam API key to scan documents with Document AI.' });
+      const mime = String(body.mimeType || '');
+      if (!['application/pdf', 'image/png', 'image/jpeg'].includes(mime)) {
+        return send(response, 400, { error: 'Upload a PDF, PNG, or JPEG document.' });
+      }
+      const rawB64 = String(body.fileBase64 || '').replace(/^data:[^;]+;base64,/, '');
+      if (!rawB64 || rawB64.length > 7_000_000) return send(response, 400, { error: 'Document must be under 5 MB.' });
+      const bytes = Buffer.from(rawB64, 'base64');
+      if (!bytes.length) return send(response, 400, { error: 'Empty document.' });
+      const ext = mime === 'application/pdf' ? 'pdf' : mime === 'image/png' ? 'png' : 'jpg';
+      const safeName = String(body.fileName || `document.${ext}`).replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 64);
+
+      const started = Date.now();
+      const form = new FormData();
+      form.append('file', new Blob([bytes], { type: mime }), safeName);
+      form.append('output_format', 'md');
+
+      const submitRes = await fetch(base + '/doc-ai/v1/job/parse', {
+        method: 'POST',
+        headers: { 'api-subscription-key': key },
+        signal: AbortSignal.any([AbortSignal.timeout(15000), responseSignal(response)]),
+        body: form,
+      });
+      if (!submitRes.ok) return send(response, 502, { error: httpErrorMessage('Sarvam Document AI', submitRes.status) });
+      const job = await submitRes.json();
+      if (!job?.job_id) return send(response, 502, { error: 'Document AI did not return a job ID.' });
+
+      let status = String(job.status || 'pending').toLowerCase();
+      for (let i = 0; i < 16 && !['completed', 'succeeded', 'failed', 'error'].includes(status); i++) {
+        await new Promise(r => setTimeout(r, 1200));
+        const stRes = await fetch(`${base}/doc-ai/v1/job/${job.job_id}/status`, {
+          headers: { 'api-subscription-key': key },
+          signal: AbortSignal.any([AbortSignal.timeout(8000), responseSignal(response)]),
+        });
+        if (!stRes.ok) break;
+        const stJson = await stRes.json();
+        status = String(stJson.status || '').toLowerCase();
+      }
+      if (!['completed', 'succeeded'].includes(status)) {
+        return send(response, 502, { error: `Document AI job ended with status: ${status}.` });
+      }
+      const resJson = await (await fetch(`${base}/doc-ai/v1/job/${job.job_id}/results`, {
+        headers: { 'api-subscription-key': key },
+        signal: AbortSignal.any([AbortSignal.timeout(10000), responseSignal(response)]),
+      })).json();
+      const blocks = (resJson.documents || []).flatMap(doc =>
+        (doc.pages || []).flatMap(p => (p.blocks || []).sort((a, b) => (a.reading_order || 0) - (b.reading_order || 0)))
+      );
+      const text = blocks.map(b => String(b.text || '').trim()).filter(Boolean).join('\n\n').slice(0, 4000);
+      const dateMatch = text.match(/\b(\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}|(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}|\d{4})\b/i);
+      return send(response, 200, {
+        jobId: job.job_id,
+        fileName: safeName,
+        text,
+        plannedDate: dateMatch ? dateMatch[1] : '',
+        label: 'Planned date (from document)',
+        blockCount: blocks.length,
+        elapsedMs: Date.now() - started,
+      });
     }
 
     // Sarvam Bulbul spoken playback (TTS)

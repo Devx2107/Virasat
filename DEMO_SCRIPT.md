@@ -14,8 +14,8 @@ Target journey:
   Show the twilight courtyard with fairy lights, fireflies, bonfire, and the **5-step guided journey bar**. Point out the clear split: **Demo museum (fictional)** vs **Use real Family space ↗** (`/family`, Supabase auth + RLS).
 - **0:10–0:22 · Try a memory (Steps 1 → 2)**
   Click **1 · Try sample** (or click **Record a memory** and speak `नीम के पेड़ के नीचे लाल चारपाई थी।`). Preview the translucent **neem tree + red charpai**, click **Confirm**, walk left with `WASD` to part the clouds, and press **`E`** to open the Evidence card.
-- **0:22–0:32 · Languages & Historian**
-  Translate the excerpt with **Mayura v1** (10 Indian languages + English) and click **Listen (Bulbul)** (`bulbul:v3`).
+- **0:22–0:32 · Languages, Historian & Document AI**
+  Translate the excerpt with **Mayura v1** (10 Indian languages + English) and click **Listen (Bulbul)** (`bulbul:v3`). Then open **Stories** → **`February 1978 · exact date disputed`** and click **Try sample 1978 invite** to run **Sarvam Document AI** live (~1.5s), labeling `12 February 1978` as a **planned date** alongside differing spoken accounts.
 - **0:32–0:44 · Discover a question & invite (Steps 3 → 4)**
   Click **3 · Find question** (`Guide` → `"Mum said Nana might have had a shop in Lahore."` keeps `Mum` as source, `Nana` as subject, `shop in Lahore` as unconfirmed memory). Click **Ask via link** → **Open invite ↗**.
 - **0:44–0:54 · Receive their perspective (Step 5)**

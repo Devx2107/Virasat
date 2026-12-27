@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: virasat
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.mjs
+    healthCheckPath: /api/health
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY
+        value: "true"
+      - key: ALLOW_RUNTIME_KEY_EDIT
+        value: "false"
+      - key: RATE_LIMIT_PER_MIN
+        value: "30"
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false

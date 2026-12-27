@@ -924,7 +924,60 @@ function renderStories(){
       });
       form.reset();
     });
-    if(!s.linkedMemories)box.appendChild(form);
+    if(!s.linkedMemories){
+      box.appendChild(form);
+      // Scan a wedding invitation / family letter with Sarvam Document AI (labeled as planned date)
+      const docWrap=document.createElement('div');docWrap.className='card-form';
+      docWrap.innerHTML=`<label>Scan invitation or letter (Sarvam Document AI)</label>
+        <input type="file" accept="application/pdf,image/png,image/jpeg">
+        <div class="vote-row">
+          <button type="button" class="mini" data-doc-sample>Try sample 1978 invite</button>
+          <button type="button" class="mini" data-doc-save hidden>Save as document source</button>
+        </div>
+        <p class="evidence-sub" hidden></p>`;
+      const docInput=docWrap.querySelector('input');
+      const docSample=docWrap.querySelector('[data-doc-sample]');
+      const docSave=docWrap.querySelector('[data-doc-save]');
+      const docOut=docWrap.querySelector('p');
+      let scannedDoc=null;
+      async function runDocScan(fileBase64,mimeType,fileName){
+        docOut.hidden=false;docOut.textContent='Scanning document with Sarvam Document AI…';docSave.hidden=true;
+        try{
+          const r=await fetch('/api/documents/parse',{
+            method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({fileBase64,mimeType,fileName}),
+          });
+          const d=await r.json();
+          if(!r.ok)throw new Error(d.error);
+          scannedDoc=d;
+          const dateNote=d.plannedDate?` · Planned date: ${d.plannedDate}`:'';
+          docOut.textContent=`Document AI (${d.elapsedMs}ms)${dateNote}: ${d.text||'No text found.'}`;
+          docSave.hidden=!d.text;
+        }catch(err){docOut.textContent=err.message;}
+      }
+      docInput.addEventListener('change',async()=>{
+        const file=docInput.files?.[0];if(!file)return;
+        await runDocScan(await blobToBase64(file),file.type||'application/pdf',file.name);
+      });
+      docSample.addEventListener('click',async()=>{
+        const samplePdf=`%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n4 0 obj << /Length 145 >> stream\nBT /F1 18 Tf 72 700 Td (Wedding Invitation) Tj 0 -30 Td (12 February 1978 - Delhi) Tj 0 -30 Td (Family Celebration at 7 PM) Tj ET\nendstream endobj\n5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000241 00000 n \n0000000438 00000 n \ntrailer << /Size 6 /Root 1 0 R >>\nstartxref\n508\n%%EOF`;
+        await runDocScan(btoa(samplePdf),'application/pdf','wedding-invite-1978.pdf');
+      });
+      docSave.addEventListener('click',async()=>{
+        if(!scannedDoc?.text)return;
+        const r=await fetch(`/api/stories/account?as=${encodeURIComponent(viewerId)}`,{
+          method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({
+            storyId:s.id,
+            quote:`[Document · ${scannedDoc.fileName}] ${scannedDoc.text.replace(/\s+/g,' ').slice(0,420)}`,
+            dateLabel:scannedDoc.plannedDate?`Planned: ${scannedDoc.plannedDate}`:'Document',
+            place:'',
+          }),
+        });
+        if(r.ok){scannedDoc=null;docSave.hidden=true;docInput.value='';toast('Added as a document source (kept separate from spoken memories).');}
+      });
+      box.appendChild(docWrap);
+    }
     return box;
   }));
 }
