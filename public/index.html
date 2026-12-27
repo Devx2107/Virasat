@@ -22,7 +22,7 @@
           <div id="search-results" class="search-pop" hidden role="listbox"></div>
         </div>
         <label class="viewer-pick" for="viewer">
-          <span>As</span>
+          <span>Demo as</span>
           <select id="viewer" aria-label="Active family member"></select>
         </label>
         <span class="live" id="connection">Checking Sarvam…</span>
@@ -119,6 +119,8 @@
                 <div id="evidence-tags" class="tags"></div>
                 <p id="evidence-transcript" class="evidence-sub" hidden></p>
                 <div class="evidence-tools">
+                  <label for="ev-language">Read in</label>
+                  <select id="ev-language" aria-label="Translation language"></select>
                   <button type="button" class="mini" id="ev-translate">Translate (Mayura)</button>
                   <button type="button" class="mini" id="ev-speak">Listen (Bulbul)</button>
                 </div>
@@ -203,6 +205,15 @@
           </div>
 
           <div class="tab-panel" id="panel-stories" role="tabpanel" hidden>
+            <form id="investigation-form" class="card-form">
+              <h4>Investigate family memories</h4>
+              <label for="investigation-title">What are you exploring?</label>
+              <input id="investigation-title" maxlength="100" required placeholder="For example, our old courtyard">
+              <p class="evidence-sub">Choose two to six memories you can access.</p>
+              <div id="investigation-memories"></div>
+              <button type="submit" class="mini">Create investigation</button>
+              <p id="investigation-status" class="evidence-sub" role="status"></p>
+            </form>
             <div id="stories-list"></div>
           </div>
 

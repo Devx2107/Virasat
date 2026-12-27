@@ -2,14 +2,18 @@
 
 Virasat helps families discover stories in each other’s voices and find a reason to call again. Built for the **Call Family More** track at the Sarvam Year-End Hackathon.
 
-It turns spoken family memories into a persistent, permission-scoped, multiplayer pixel-art museum: an ancestral courtyard, a neighbourhood station, and destinations from the family’s history (starting with a fabric shop in Lahore).
+The local prototype turns spoken memories into a multiplayer pixel-art museum: an ancestral courtyard, a neighbourhood station, and destinations from the family’s history (starting with a fabric shop in Lahore).
+
+**Demo privacy:** The family members in the `As` selector are simulated identities. Anyone with access to this server can select any of them, including the owner of a private memory. Permission filtering demonstrates the intended experience but does not authenticate real people. Keep the server on your own computer and use fictional or consented demo material until authentication and secure storage are implemented.
+
+Memories are stored in `data/` on the machine running the server. The server is designed for one process at a time. Back up that directory before moving or updating an installation.
 
 ## Sarvam AI features
 
 - **Saaras v4 (`wss://api.sarvam.ai/speech-to-text-realtime/ws`)** — streaming multilingual & code-mixed speech recognition (`language_code=auto`, `mode=codemix`) for Hindi, Hinglish, English, Punjabi, and more.
 - **Sarvam 105B (`sarvam-105b-conversations`, `POST /v2/chat/completions`)** — extracts courtyard objects, relationships, attributes, negations, self-corrections, uncertainty flags, and follow-up clarifying questions in ~150–300ms, plus powers conversational first-discovery onboarding.
-- **Mayura v1 (`POST /translate`)** — translates excerpts alongside the speaker’s original words.
-- **Bulbul v3 (`POST /text-to-speech`)** — reads excerpts and questions aloud.
+- **Mayura v1 (`POST /translate`)** — translates excerpts alongside the speaker’s original words. The evidence card offers 10 Indian languages and English.
+- **Bulbul v3 (`POST /text-to-speech`)** — reads original excerpts or the selected translation aloud in supported languages.
 
 ## Quick start
 

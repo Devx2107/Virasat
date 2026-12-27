@@ -3,7 +3,8 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { WebSocket, WebSocketServer } from 'ws';
 import { catalog, normalizeObjects } from './public/model.js';
-import { VirasatStore, isMember, MEMBER_MAP } from './store.mjs';
+import { VirasatStore, isMember, MEMBER_MAP, evidenceFingerprint } from './store.mjs';
+import { translationRequest, speechRequest } from './public/languages.js';
 
 const port = Number(process.env.PORT || 8784);
 const base = 'https://api.sarvam.ai';
@@ -16,6 +17,7 @@ const pages = {
   '/mic.js': ['mic.js', 'text/javascript'],
   '/pcm.js': ['pcm.js', 'text/javascript'],
   '/invite.js': ['invite.js', 'text/javascript'],
+  '/languages.js': ['languages.js', 'text/javascript'],
 };
 
 let key = process.env.SARVAM_API_KEY || '';
@@ -321,6 +323,13 @@ const server = createServer(async (request, response) => {
     }
 
     // Multi-account stories & comparison routes
+    if (url.pathname === '/api/stories/create') {
+      try {
+        const storyId = await store.createInvestigation(viewerId, body.title, body.memoryIds);
+        broadcastWorld();
+        return send(response, 201, { storyId, world: store.snapshotFor(viewerId) });
+      } catch (error) { return send(response, 400, { error: error.message }); }
+    }
     if (url.pathname === '/api/stories/account') {
       let audioId = null;
       if (body.audioBase64) audioId = await store.saveAudio(body.audioBase64, body.audioMime || 'audio/wav');
@@ -351,6 +360,7 @@ const server = createServer(async (request, response) => {
         return send(response, 200, { comparison: 'Only one accessible account is available right now. Ask a relative to add another perspective.', neutralQuestion: story.neutralQuestion, elapsedMs: 0 });
       }
       const lines = story.accounts.map(a => `- ${a.ownerName}${a.dateLabel ? ` (${a.dateLabel})` : ''}${a.place ? ` [${a.place}]` : ''}: "${a.quote}"`).join('\n');
+      const fingerprint = evidenceFingerprint(story.accounts);
       const cmpPrompt = `You are a careful family historian. Compare these accessible accounts without overwriting any speaker or treating a birthday/visit as proof of permanent residence. Return ONLY valid JSON: { "comparison": "2 short sentences noting what aligns, what differs, and what remains open", "neutralQuestion": "1 short non-leading question to ask on a family call" }.`;
       const started = Date.now();
       const result = await fetch(base + '/v2/chat/completions', {
@@ -366,6 +376,12 @@ const server = createServer(async (request, response) => {
       if (!result.ok) return send(response, 502, { error: httpErrorMessage('Sarvam 105B', result.status) });
       const completion = await result.json();
       const parsed = parseJsonReply(completion.choices?.[0]?.message?.content);
+      if (story.linkedMemories) {
+        try {
+          await store.saveInvestigationFinding(story.id, viewerId, fingerprint, parsed.comparison, parsed.neutralQuestion);
+          broadcastWorld();
+        } catch (error) { return send(response, 409, { error: error.message }); }
+      }
       return send(response, 200, {
         comparison: String(parsed.comparison || '').trim(),
         neutralQuestion: String(parsed.neutralQuestion || story.neutralQuestion).trim(),
@@ -536,18 +552,14 @@ const server = createServer(async (request, response) => {
     if (url.pathname === '/api/translate') {
       if (!key) return send(response, 409, { error: 'Connect your Sarvam API key to translate with Mayura.' });
       const text = typeof body.text === 'string' ? body.text.trim() : '';
-      if (!text || text.length > 2000) return send(response, 400, { error: 'Enter text up to 2,000 characters.' });
+      let payload;
+      try { payload = translationRequest(text, body.target || 'en-IN', body.source || 'auto'); }
+      catch (error) { return send(response, 400, { error: error.message }); }
       const result = await fetch(base + '/translate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'api-subscription-key': key },
         signal: AbortSignal.any([AbortSignal.timeout(12000), responseSignal(response)]),
-        body: JSON.stringify({
-          input: text,
-          source_language_code: body.source || 'auto',
-          target_language_code: body.target || 'en-IN',
-          model: 'mayura:v1',
-          mode: 'formal',
-        }),
+        body: JSON.stringify(payload),
       });
       if (!result.ok) return send(response, 502, { error: httpErrorMessage('Sarvam Mayura', result.status) });
       const data = await result.json();
@@ -558,17 +570,14 @@ const server = createServer(async (request, response) => {
     if (url.pathname === '/api/speak') {
       if (!key) return send(response, 409, { error: 'Connect your Sarvam API key for Bulbul playback.' });
       const text = typeof body.text === 'string' ? body.text.trim() : '';
-      if (!text || text.length > 500) return send(response, 400, { error: 'Enter text up to 500 characters.' });
+      let payload;
+      try { payload = speechRequest(text, body.language || 'en-IN'); }
+      catch (error) { return send(response, 400, { error: error.message }); }
       const result = await fetch(base + '/text-to-speech', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'api-subscription-key': key },
         signal: AbortSignal.any([AbortSignal.timeout(14000), responseSignal(response)]),
-        body: JSON.stringify({
-          text,
-          target_language_code: body.language || 'en-IN',
-          model: 'bulbul:v3',
-          speaker: body.speaker || 'shubh',
-        }),
+        body: JSON.stringify(payload),
       });
       if (!result.ok) return send(response, 502, { error: httpErrorMessage('Sarvam Bulbul', result.status) });
       const data = await result.json();

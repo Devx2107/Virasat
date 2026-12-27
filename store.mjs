@@ -1,6 +1,6 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,6 +23,10 @@ export const MEMBER_MAP = Object.fromEntries(MEMBERS.map(m => [m.id, m]));
 
 export function isMember(id) {
   return Boolean(id && Object.hasOwn(MEMBER_MAP, id));
+}
+
+export function evidenceFingerprint(accounts) {
+  return createHash('sha256').update(JSON.stringify(accounts.map(a => [a.id, a.quote, a.place || '', a.dateLabel || '']))).digest('hex');
 }
 
 export function canAccessAudience(ownerId, audience, viewerId) {
@@ -305,6 +309,7 @@ export class VirasatStore {
   constructor() {
     this.data = defaultSeed();
     this.initialized = false;
+    this.pendingSave = Promise.resolve();
   }
 
   async init() {
@@ -325,9 +330,11 @@ export class VirasatStore {
           }
           this.data = parsed;
           if (migrated) await this.save();
+        } else {
+          throw new Error('Missing memories array');
         }
-      } catch {
-        // Keep fresh seed if corrupted.
+      } catch (error) {
+        throw new Error(`Unable to read Virasat data at ${storeFile}. The existing file was left untouched. ${error.message}`, { cause: error });
       }
     } else {
       await this.save();
@@ -383,8 +390,21 @@ export class VirasatStore {
   }
 
   async save() {
-    await mkdir(dataDir, { recursive: true });
-    await writeFile(storeFile, JSON.stringify(this.data, null, 2), 'utf8');
+    // Serialize each snapshot in order, then replace the old file only after
+    // the new contents are complete. A failed write must not block retries.
+    const snapshot = JSON.stringify(this.data, null, 2);
+    const write = this.pendingSave.catch(() => {}).then(async () => {
+      await mkdir(dataDir, { recursive: true });
+      const temporaryFile = join(dataDir, `store-${randomUUID()}.tmp`);
+      try {
+        await writeFile(temporaryFile, snapshot, 'utf8');
+        await rename(temporaryFile, storeFile);
+      } finally {
+        await unlink(temporaryFile).catch(() => {});
+      }
+    });
+    this.pendingSave = write;
+    await write;
   }
 
   async saveAudio(base64OrBuffer, mimeType = 'audio/wav') {
@@ -501,7 +521,13 @@ export class VirasatStore {
 
     // Stories with strictly filtered accounts
     const visibleStories = this.data.stories.map(s => {
-      const accounts = s.accounts
+      const linked = s.memoryIds ? s.memoryIds.map(id => visibleMemories.find(m => m.id === id)).filter(Boolean) : null;
+      if (linked && linked.length !== s.memoryIds.length) return null;
+      const accounts = linked ? linked.map(m => ({
+        id: m.id, ownerId: m.ownerId, ownerName: m.ownerName, audience: m.audience,
+        quote: m.transcript, language: m.language, audioUrl: m.audioUrl,
+        place: '', dateLabel: '',
+      })) : s.accounts
         .filter(a => canAccessAudience(a.ownerId, a.audience, viewerId))
         .map(a => ({
           ...a,
@@ -509,22 +535,26 @@ export class VirasatStore {
           canEditAudience: a.ownerId === viewerId,
           audioUrl: a.audioId ? `/api/audio/${a.audioId}?as=${viewerId}` : null,
         }));
+      const findingCurrent = linked && s.finding?.fingerprint === evidenceFingerprint(accounts);
+      const votes = linked && !findingCurrent ? {} : (s.votes || {});
       return {
         id: s.id,
         title: s.title,
+        linkedMemories: Boolean(linked),
         neutralQuestion: s.neutralQuestion,
         status: s.status,
-        proposedLink: accounts.length >= 2 ? s.proposedLink : '',
-        theoryState: s.theoryState,
+        proposedLink: linked ? (s.finding?.fingerprint === evidenceFingerprint(accounts) ? s.finding.comparison : '') : (accounts.length >= 2 ? s.proposedLink : ''),
+        suggestedQuestion: linked && s.finding?.fingerprint === evidenceFingerprint(accounts) ? s.finding.neutralQuestion : '',
+        theoryState: linked && s.finding?.fingerprint !== evidenceFingerprint(accounts) ? 'proposed' : s.theoryState,
         rejectionReason: s.rejectionReason,
         accounts,
-        myVote: s.votes?.[viewerId] || 'open',
-        voteCounts: Object.values(s.votes || {}).reduce((acc, v) => {
+        myVote: votes[viewerId] || 'open',
+        voteCounts: Object.values(votes).reduce((acc, v) => {
           acc[v] = (acc[v] || 0) + 1;
           return acc;
         }, { endorse: 0, dispute: 0, open: 0 }),
       };
-    });
+    }).filter(Boolean);
 
     // Capsules with strict hidden/envelope/guardian/recipient isolation
     const visibleCapsules = [];
@@ -1147,9 +1177,40 @@ export class VirasatStore {
     return account;
   }
 
+  async createInvestigation(viewerId, title, memoryIds) {
+    if (!isMember(viewerId)) throw new Error('Unknown family member.');
+    const name = String(title || '').trim().slice(0, 100);
+    const ids = Array.isArray(memoryIds) ? [...new Set(memoryIds)] : [];
+    if (!name || ids.length < 2 || ids.length > 6 || ids.some(id => typeof id !== 'string')) {
+      throw new Error('Choose a title and between two and six different memories.');
+    }
+    const available = new Set(this.snapshotFor(viewerId).memories.filter(m => m.transcript?.trim()).map(m => m.id));
+    if (ids.some(id => !available.has(id))) throw new Error('One of these memories is unavailable.');
+    const story = { id: `story-${randomUUID()}`, title: name, neutralQuestion: 'What else do you remember about this?', status: 'open', proposedLink: '', theoryState: 'proposed', votes: {}, accounts: [], memoryIds: ids, createdBy: viewerId };
+    this.data.stories.push(story);
+    await this.save();
+    return story.id;
+  }
+
+  async saveInvestigationFinding(storyId, viewerId, fingerprint, comparison, neutralQuestion) {
+    const story = this.data.stories.find(s => s.id === storyId && s.memoryIds);
+    const visible = this.snapshotFor(viewerId).stories.find(s => s.id === storyId);
+    if (!story || !visible || evidenceFingerprint(visible.accounts) !== fingerprint) {
+      throw new Error('The source memories changed or are no longer accessible. Compare them again.');
+    }
+    const finding = String(comparison || '').trim().slice(0, 1500);
+    if (!finding) throw new Error('The historian returned an empty comparison.');
+    story.finding = { fingerprint, comparison: finding, neutralQuestion: String(neutralQuestion || '').trim().slice(0, 300), createdAt: new Date().toISOString() };
+    story.votes = {};
+    story.theoryState = 'proposed';
+    await this.save();
+  }
+
   async voteStoryTheory(storyId, memberId, vote) {
     const story = this.data.stories.find(s => s.id === storyId);
     if (!story) throw new Error('Story not found.');
+    const visible = this.snapshotFor(memberId).stories.find(s => s.id === storyId);
+    if (!visible || (story.memoryIds && !visible.proposedLink)) throw new Error('Compare the accessible memories before reviewing this finding.');
     if (!['endorse', 'dispute', 'open'].includes(vote)) throw new Error('Invalid vote.');
     story.votes = story.votes || {};
     story.votes[memberId] = vote;

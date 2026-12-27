@@ -1,6 +1,7 @@
 import {arrange,blockReason,canPlace,catalog,colors,exampleObjects,exampleText,findNearbyClearSpot,matchPrevious,normalizeObjects} from './model.js';
 import {createWorld,WIDTH,HEIGHT} from './world.js';
 import {listen} from './mic.js';
+import {languages, languageCode} from './languages.js';
 
 const $=id=>document.getElementById(id);
 const urlParams=new URLSearchParams(location.search);
@@ -10,6 +11,8 @@ const state={
   draft:[],saved:[],peers:[],destinations:[],selected:null,suggestion:null,
 };
 let snapshot=null,worldSocket=null,inspectedItem=null;
+let evidenceTranslation=null, translationRevision=0;
+for (const [code, name] of languages) $('ev-language').add(new Option(name, code));
 const undo=[];
 let keyReady=false,recording=null,connecting=false,finishing=false,pending=false;
 let version=0,requestController,sourceAudio=null,draftOrigin='';
@@ -308,6 +311,8 @@ function renderPhotos(){
 }
 
 function renderEvidence(item){
+  translationRevision++;
+  evidenceTranslation=null;
   inspectedItem=item;
   $('evidence').hidden=false;
   $('ev-translation').hidden=true;
@@ -338,15 +343,9 @@ function renderEvidence(item){
   } else if(fallbackLines.length>1){
     linesWrap.hidden=false;
     linesWrap.replaceChildren(...fallbackLines.map((ln,idx)=>{
-      const b=document.createElement('button');b.type='button';b.className='line-btn';
-      b.innerHTML=`<span class="line-ts">#${idx+1}</span><span>${escapeHtml(ln)}</span>`;
-      b.addEventListener('click',()=>{
-        const a=$('audio');
-        if(!a.src||!a.duration)return;
-        a.currentTime=(idx/fallbackLines.length)*a.duration;
-        a.play().catch(()=>{});
-      });
-      return b;
+      const line=document.createElement('p');line.className='line-btn';
+      line.innerHTML=`<span class="line-ts">#${idx+1}</span><span>${escapeHtml(ln)}</span>`;
+      return line;
     }));
   } else linesWrap.hidden=true;
   const tags=[];
@@ -378,23 +377,43 @@ function renderEvidence(item){
 $('ev-translate').addEventListener('click',async()=>{
   if(!inspectedItem)return;
   const text=inspectedItem.quote||inspectedItem.transcript;
+  const item=inspectedItem;
+  const viewer=viewerId;
+  const target=$('ev-language').value;
+  const revision=++translationRevision;
+  evidenceTranslation=null;
   if(!keyReady){$('api-dialog').showModal();return;}
   $('ev-translation').hidden=false;$('ev-translation').textContent='Translating with Mayura…';
   try{
-    const r=await fetch('/api/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,target:'en-IN'})});
+    const r=await fetch('/api/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,target})});
     const d=await r.json();
+    if(revision!==translationRevision||viewer!==viewerId||!inspectedItem||inspectedItem.memoryId!==item.memoryId||inspectedItem.id!==item.id)return;
     if(!r.ok)throw new Error(d.error);
-    $('ev-translation').textContent=`Mayura: ${d.translatedText}`;
-  }catch(err){$('ev-translation').textContent=err.message;}
+    if(!d.translatedText)throw new Error('Translation returned no text. Try again.');
+    evidenceTranslation={text:d.translatedText,language:target};
+    $('ev-translation').textContent=`${languages.find(([code])=>code===target)?.[1]}: ${d.translatedText}`;
+  }catch(err){if(revision===translationRevision&&viewer===viewerId&&inspectedItem?.id===item.id)$('ev-translation').textContent=err.message;}
+});
+
+$('ev-language').addEventListener('change',()=>{
+  translationRevision++;
+  evidenceTranslation=null;
+  $('ev-translation').hidden=true;
 });
 
 $('ev-speak').addEventListener('click',async()=>{
   if(!inspectedItem)return;
-  const text=inspectedItem.quote||inspectedItem.transcript;
+  const item=inspectedItem;
+  const viewer=viewerId;
+  const text=evidenceTranslation?.text||item.quote||item.transcript;
+  const speechLanguage=evidenceTranslation?.language||languageCode(item.language);
+  const revision=translationRevision;
   if(!keyReady){$('api-dialog').showModal();return;}
+  if(!speechLanguage){$('ev-translation').hidden=false;$('ev-translation').textContent='Translate to a supported language before listening.';return;}
   try{
-    const r=await fetch('/api/speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language:inspectedItem.language||'en-IN'})});
+    const r=await fetch('/api/speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language:speechLanguage})});
     const d=await r.json();
+    if(revision!==translationRevision||viewer!==viewerId||inspectedItem?.id!==item.id||inspectedItem?.memoryId!==item.memoryId)return;
     if(!r.ok)throw new Error(d.error);
     if(d.audioBase64){
       $('audio').src=`data:audio/wav;base64,${d.audioBase64}`;$('audio').hidden=false;$('audio').play().catch(()=>{});
@@ -739,6 +758,16 @@ $('private-end').addEventListener('click',()=>{
 
 function renderStories(){
   const list=snapshot?.stories||[];
+  const memoryList=$('investigation-memories');
+  const chosen=new Set([...memoryList.querySelectorAll('input:checked')].map(input=>input.value));
+  memoryList.replaceChildren(...(snapshot?.memories||[]).filter(m=>m.transcript?.trim()).map(memory=>{
+    const label=document.createElement('label');
+    const input=document.createElement('input');
+    input.type='checkbox'; input.value=memory.id; input.checked=chosen.has(memory.id);
+    const text=document.createElement('span');
+    text.textContent=` ${memory.ownerName} · ${memory.transcript.slice(0,100)}`;
+    label.append(input,text); return label;
+  }));
   $('stories-list').replaceChildren(...list.map(s=>{
     const box=document.createElement('div');box.className='card-box';
     box.innerHTML=`<h4>${escapeHtml(s.title)}</h4>
@@ -750,7 +779,7 @@ function renderStories(){
     askLink.addEventListener('click',async()=>{
       const r=await fetch(`/api/invitations?as=${encodeURIComponent(viewerId)}`,{
         method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({question:s.neutralQuestion,context:'Share your recollection in your own words. All earlier accounts stay preserved.'}),
+        body:JSON.stringify({question:s.suggestedQuestion||s.neutralQuestion,context:'Share your recollection in your own words. All earlier accounts stay preserved.'}),
       });
       if(r.ok){
         const d=await r.json();
@@ -794,6 +823,10 @@ function renderStories(){
       const spBtn=document.createElement('button');spBtn.type='button';spBtn.className='mini';spBtn.textContent='Play (Bulbul)';
       spBtn.addEventListener('click',()=>speakText(acc.quote,acc.language||'en-IN',spBtn));
       tools.append(trBtn,spBtn);
+      if(acc.audioUrl){
+        const audio=document.createElement('audio');audio.controls=true;audio.preload='none';audio.src=acc.audioUrl;
+        audio.setAttribute('aria-label',`Original recording by ${acc.ownerName}`);el.appendChild(audio);
+      }
       el.append(tools,trOut);
       box.appendChild(el);
     }
@@ -801,6 +834,11 @@ function renderStories(){
       const prop=document.createElement('p');prop.className='evidence-sub';
       prop.innerHTML=`<strong>Possible explanation (${escapeHtml(s.theoryState)}):</strong> ${escapeHtml(s.proposedLink)}`;
       box.appendChild(prop);
+    }
+    if(s.suggestedQuestion){
+      const question=document.createElement('p');question.className='evidence-sub';
+      question.textContent=`Suggested question: ${s.suggestedQuestion}`;
+      box.appendChild(question);
     }
     const votes=document.createElement('div');votes.className='vote-row';
     for(const [v,lbl] of [['endorse',`Endorse (${s.voteCounts.endorse})`],['dispute',`Dispute (${s.voteCounts.dispute})`],['open','Leave open']]){
@@ -815,7 +853,7 @@ function renderStories(){
       });
       votes.appendChild(b);
     }
-    box.appendChild(votes);
+    if(!s.linkedMemories||s.proposedLink)box.appendChild(votes);
 
     const form=document.createElement('form');form.className='card-form';
     form.innerHTML=`<label>Add your perspective (preserves all earlier accounts)</label>
@@ -834,10 +872,27 @@ function renderStories(){
       });
       form.reset();
     });
-    box.appendChild(form);
+    if(!s.linkedMemories)box.appendChild(form);
     return box;
   }));
 }
+
+$('investigation-form').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const button=event.currentTarget.querySelector('button[type="submit"]');
+  const memoryIds=[...$('investigation-memories').querySelectorAll('input:checked')].map(input=>input.value);
+  if(memoryIds.length<2||memoryIds.length>6){$('investigation-status').textContent='Choose between two and six memories.';return;}
+  button.disabled=true;
+  try{
+    const response=await fetch(`/api/stories/create?as=${encodeURIComponent(viewerId)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:$('investigation-title').value,memoryIds})});
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.error);
+    $('investigation-title').value='';
+    $('investigation-memories').querySelectorAll('input:checked').forEach(input=>input.checked=false);
+    applySnapshot(result.world);
+    $('investigation-status').textContent='Investigation created. Select Compare to explore the accounts.';
+  }catch(error){$('investigation-status').textContent=error.message;}finally{button.disabled=false;}
+});
 
 async function speakText(text,language='en-IN',btn=null){
   if(!keyReady){$('api-dialog').showModal();return;}
