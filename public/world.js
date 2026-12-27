@@ -632,7 +632,7 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
       const clearedAt=cloudClearTime.get(key);
       let alphaScale=1,partOffset=0;
       if(clearedAt!==undefined){
-        if(reduced) continue;
+        if(isReduced) continue;
         const progress=Math.min(1,(time-clearedAt)/1100);
         if(progress>=1) continue;
         alphaScale=1-progress;
@@ -670,7 +670,9 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
             ring(ctx,item.x,item.y,catalog[item.kind].radius+5+(isReduced?0:Math.sin(now/300)*1.5),'#5de0c4');
           }
           object(ctx,item,now,isReduced?Infinity:revealAge);
-          if(item.kind==='unknown') drawTag(ctx,item.label+(item.replyCount>0?' ✦':''),item.x,item.y-catalog.unknown.height-2,'#f6e7c1','#9a8f6e');
+          if(item.kind==='unknown' && (dist<44 || state.inspectedId===item.id || item.replyCount>0)){
+            drawTag(ctx,item.label+(item.replyCount>0?' ✦':''),item.x,item.y-catalog.unknown.height-2,'#f6e7c1','#9a8f6e');
+          }
         }});
       } else {
         const distance=Math.hypot(player.x-item.x,player.y-item.y);

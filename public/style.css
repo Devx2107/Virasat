@@ -729,7 +729,7 @@ small { display: block; margin-top: 5px; font-size: 11px; color: var(--muted); }
   background: var(--surface-2);
   border: 1px solid var(--line);
 }
-.evidence-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.evidence-head { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
 .evidence-head strong { font: 500 17px/1.2 var(--serif); color: var(--ink); }
 .evidence-head span { font-size: 10px; color: var(--gold-bright); text-transform: uppercase; letter-spacing: 0.08em; }
 .evidence blockquote {
@@ -759,7 +759,9 @@ small { display: block; margin-top: 5px; font-size: 11px; color: var(--muted); }
   color: #bef4e7;
 }
 .evidence-sub { font-size: 12px; line-height: 1.48; color: var(--muted); margin: 6px 0 0; }
-.evidence-tools { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.evidence-tools { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
+.evidence-tools label { width: 100%; margin: 0 0 2px; }
+.ev-sub-actions { display: flex; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(130, 148, 214, 0.14); flex-wrap: wrap; }
 .owner-box { margin-top: 11px; padding-top: 10px; border-top: 1px solid var(--line); }
 .owner-row { display: flex; gap: 6px; align-items: center; }
 .owner-row select, .owner-row input { flex: 1; padding: 6px 9px; font-size: 12px; }

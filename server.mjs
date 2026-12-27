@@ -516,7 +516,7 @@ const server = createServer(async (request, response) => {
         broadcastWorld();
         return send(response, 201, { version, world: store.snapshotFor(viewerId) });
       } catch (error) {
-        return send(response, 400, { error: error.message });
+        return send(response, /permission/i.test(error.message) ? 403 : 400, { error: error.message });
       }
     }
     if (url.pathname === '/api/memories/withdraw') {
@@ -552,7 +552,7 @@ const server = createServer(async (request, response) => {
         broadcastWorld();
         return send(response, 201, { capsuleId: cap.id, world: store.snapshotFor(viewerId) });
       } catch (error) {
-        return send(response, 400, { error: error.message });
+        return send(response, /permission/i.test(error.message) ? 403 : 400, { error: error.message });
       }
     }
     if (url.pathname === '/api/capsules/confirm') {
@@ -762,7 +762,7 @@ const server = createServer(async (request, response) => {
         broadcastWorld();
         return send(response, 200, { world: store.snapshotFor(viewerId) });
       } catch (error) {
-        return send(response, 400, { error: error.message });
+        return send(response, /permission/i.test(error.message) ? 403 : 400, { error: error.message });
       }
     }
     if (url.pathname === '/api/gathering/suggest') {
@@ -828,7 +828,7 @@ const server = createServer(async (request, response) => {
         broadcastWorld();
         return send(response, 200, { world: store.snapshotFor(viewerId) });
       } catch (error) {
-        return send(response, 400, { error: error.message });
+        return send(response, /permission/i.test(error.message) ? 403 : 400, { error: error.message });
       }
     }
     if (url.pathname === '/api/curation/publish') {
@@ -837,7 +837,7 @@ const server = createServer(async (request, response) => {
         broadcastWorld();
         return send(response, 200, { world: store.snapshotFor(viewerId) });
       } catch (error) {
-        return send(response, 400, { error: error.message });
+        return send(response, /permission/i.test(error.message) ? 403 : 400, { error: error.message });
       }
     }
 

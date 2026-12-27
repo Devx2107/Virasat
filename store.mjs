@@ -1300,6 +1300,9 @@ export class VirasatStore {
     if (!isMember(ownerId)) throw new Error('Unknown storyteller.');
     const mem = this.data.memories.find(m => m.id === memoryId && !m.withdrawn);
     if (!mem) throw new Error('Memory not found.');
+    if (!canAccessAudience(mem.ownerId, mem.audience, ownerId)) {
+      throw new Error('You do not have permission to add a version to this memory.');
+    }
     const allowedColors = ['blue', 'green', 'red', 'brown', 'gold', 'purple'];
     const safeColor = allowedColors.includes(color) ? color : 'blue';
     const safeQuote = String(quote || '').trim().slice(0, 400);

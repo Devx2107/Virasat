@@ -49,3 +49,15 @@ test('replyCount highlights an object when a relative replies to a linked questi
   const guestSewing = store.snapshotFor('guest').objects.find(o => o.label === 'Sewing box');
   assert.equal(guestSewing, undefined);
 });
+
+test('guest cannot add a colour version to a family-only or private memory', async () => {
+  const store = await tempStore();
+  await assert.rejects(
+    () => store.addMemoryVersion('seed-blue-shutters', 'guest', { color: 'red', quote: 'Unauthorized edit' }),
+    /permission/i
+  );
+  await assert.rejects(
+    () => store.addMemoryVersion('seed-dadi-private', 'papa', { color: 'red', quote: 'Unauthorized edit' }),
+    /permission/i
+  );
+});

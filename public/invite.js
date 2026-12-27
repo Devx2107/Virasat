@@ -185,7 +185,10 @@ $('interview-send').addEventListener('click',async()=>{
   $('interview-answer').value='';
   $('interview-status').textContent='Follow-up saved with the same audience.';
   if(interviewStep>2){
-    $('interview-panel').innerHTML=`<p class="cap-secret">Thank you, ${savedSpeaker}! All of your answers are saved solely with the audience you chose. Keep your private receipt link above to withdraw at any time.</p>`;
+    const p=document.createElement('p');
+    p.className='cap-secret';
+    p.textContent=`Thank you, ${savedSpeaker}! All of your answers are saved solely with the audience you chose. Keep your private receipt link above to withdraw at any time.`;
+    $('interview-panel').replaceChildren(p);
   } else {
     await offerFollowUp(ans);
   }

@@ -9,7 +9,7 @@ const urlParams=new URLSearchParams(location.search);
 let viewerId=urlParams.get('as')||'ananya';
 const state={
   mode:'explore',scene:'courtyard',era:'twilight',viewerColor:'#607e72',
-  draft:[],saved:[],peers:[],destinations:[],selected:null,suggestion:null,
+  draft:[],saved:[],peers:[],destinations:[],selected:null,inspectedId:null,suggestion:null,
   reducedMotion:false,soundOff:false,shutterColor:'',
 };
 let snapshot=null,worldSocket=null,inspectedItem=null;
@@ -151,7 +151,7 @@ let searchTimer=null, semanticSearch=false;
 $('search-semantic')?.addEventListener('click',()=>{
   semanticSearch=!semanticSearch;
   $('search-semantic').setAttribute('aria-pressed',String(semanticSearch));
-  $('global-search').placeholder=semanticSearch?'Semantic search (10 langs)…':'Search memories…';
+  $('global-search').placeholder=semanticSearch?'Search (10 langs)…':'Search memories…';
   if($('global-search').value.trim())runSearch();
 });
 async function runSearch(){
@@ -249,7 +249,7 @@ function applySnapshot(data){
   }
   if(inspectedItem){
     const stillThere=state.saved.find(o=>o.id===inspectedItem.id);
-    if(!stillThere){inspectedItem=null;$('evidence').hidden=true;}
+    if(!stillThere){inspectedItem=null;state.inspectedId=null;$('evidence').hidden=true;}
     else inspectedItem=stillThere;
   }
   renderDestinations();
@@ -389,6 +389,7 @@ function renderEvidence(item){
   translationRevision++;
   evidenceTranslation=null;
   inspectedItem=item;
+  state.inspectedId=item.id;
   $('evidence').hidden=false;
   $('ev-translation').hidden=true;
   $('evidence-title').textContent=item.label;
@@ -550,7 +551,21 @@ $('ev-replay')?.addEventListener('click',()=>{
 $('ev-close')?.addEventListener('click',()=>{
   $('evidence').hidden=true;
   inspectedItem=null;
+  state.inspectedId=null;
   $('map').focus();
+});
+
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  if(!$('search-results').hidden)return;
+  if($('api-dialog')?.open)return;
+  if(document.activeElement && ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))return;
+  if(!$('evidence').hidden){
+    $('evidence').hidden=true;
+    inspectedItem=null;
+    state.inspectedId=null;
+    $('map').focus();
+  }
 });
 
 $('toggle-motion')?.addEventListener('click',()=>{
@@ -1535,6 +1550,9 @@ for(const [value,label] of [['','Natural'],...Object.keys(colors).map(value=>[va
 function cancelRequest(){version++;requestController?.abort();pending=false;}
 function resetDraft(){
   cancelRequest();
+  artRequestRev++;pendingSprite=null;
+  if($('art-preview'))$('art-preview').hidden=true;
+  if($('retry-preview'))$('retry-preview').hidden=true;
   state.draft=[];state.selected=null;state.mode='explore';
   setSuggestion(null);showQuestion('');setDraftAudio(null);
   if($('draft-photo'))$('draft-photo').value='';
