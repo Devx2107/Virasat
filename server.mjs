@@ -23,6 +23,7 @@ const pages = {
   '/family': ['family.html', 'text/html'],
   '/family.js': ['family.js', 'text/javascript'],
   '/family-world.js': ['family-world.js', 'text/javascript'],
+  '/family-live.js': ['family-live.js', 'text/javascript'],
   '/family.css': ['family.css', 'text/css'],
 };
 

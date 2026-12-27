@@ -10,3 +10,8 @@ test('the courtyard only uses supplied memories and does not invent or expose th
   assert.ok(markers.every(marker => marker.kind === 'unknown' && !marker.revealed && !('content' in marker)));
   assert.deepEqual(familyMarkers([]), []);
 });
+
+test('saved discoveries only reveal markers belonging to supplied accessible memories', () => {
+  const markers = familyMarkers([{ id: 'visible' }, { id: 'another' }], new Set(['visible', 'inaccessible']));
+  assert.deepEqual(markers.map(marker => [marker.id, marker.revealed]), [['visible', true], ['another', false]]);
+});

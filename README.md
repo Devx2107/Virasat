@@ -8,7 +8,7 @@ The local prototype turns spoken memories into a multiplayer pixel-art museum: a
 
 ## Real-account family space
 
-Open `/family` for the separate Supabase-backed family space. It supports email/password accounts, creating or joining a family using a single-use code that expires after seven days, and writing text memories visible either only to the author or to that family. Its courtyard draws neutral discovery markers for up to six memories the signed-in user can read; it does not invent visual details. Anyone who obtains a code can join the family, so share it privately. Family members can create invitations; membership removal, invitation revocation, audio, photos, multiplayer and investigation integration are not implemented in this space. The original museum and its voice invitations remain a local demo, not secure family storage. Do not enter private family content there.
+Open `/family` for the separate Supabase-backed family space. It supports email/password accounts, creating or joining a family using a single-use code that expires after seven days, and writing text memories visible either only to the author or to that family. Its courtyard draws neutral discovery markers for up to six memories the signed-in user can read; it does not invent visual details. Anyone who obtains a code can join the family, so share it privately. Family members can create invitations. Short voice recordings and editable transcripts follow the visibility of the parent memory; transcription sends audio to Sarvam. Investigations can save sources and AI comparisons privately, and share source selections only when every source is family-visible. Saved comparisons are not shared. Membership removal, invitation revocation, photos, multiplayer and automatic world reconstruction are not yet implemented in this space. The original museum and its voice invitations remain a local demo, not secure family storage. Do not enter private family content there.
 
 The database setup is in `supabase/migrations/202612260001_family_space.sql`. It was applied to the Virasat Supabase project through the SQL editor; this does not automatically register the migration in the Supabase CLI migration history. It creates new tables with row-level security and never migrates local demo data. The browser uses the project's publishable key, not a secret key. The project URL and publishable key are currently configured in `public/family.js`.
 
@@ -22,6 +22,10 @@ Memories are stored in `data/` on the machine running the server. The server is 
 - **Bulbul v3 (`POST /text-to-speech`)** — reads original excerpts or the selected translation aloud in supported languages.
 
 ## Quick start
+
+### Live family courtyard
+
+Apply the Supabase migrations through `202612270005_family_live.sql` before using the authenticated family courtyard. Signed-in members of the selected family can see anonymous family avatars move; discovered markers refresh using the viewer's existing memory permissions. The channel never sends memory text. Adding or changing memories still requires refreshing the list. Private-channel authorization can remain cached until a token is refreshed or the client reconnects, so immediate revocation of live presence requires additional server-side enforcement. Real two-account live testing and a hosted deployment remain to be verified.
 
 Requires Node.js 18+ (uses only `ws` as a runtime dependency).
 

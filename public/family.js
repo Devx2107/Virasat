@@ -1,5 +1,6 @@
 import { createWorld } from './world.js';
 import { familyMarkers } from './family-world.js';
+import { createFamilyLive } from './family-live.js';
 
 const projectUrl = 'https://wxvoqcnmgycwrutpkars.supabase.co';
 const publicKey = 'sb_publishable_GNmsDwzMslY3plDYptcjcA_FVrU0PU9';
@@ -7,6 +8,8 @@ const client = window.supabase.createClient(projectUrl, publicKey);
 const $ = id => document.getElementById(id);
 let user = null;
 let memoryVersion = 0;
+let investigationVersion = 0;
+const pendingDiscoveries = new Set();
 let accessibleMemories = [];
 let currentComparison = null;
 let audioDraft = null, audioUrl = '', recorder = null, recorderStream = null, recordTimer = null, recordingGeneration = 0;
@@ -21,6 +24,30 @@ function clearRecording() {
   $('voice-discard').hidden = true; $('voice-transcribe').hidden = true; $('voice-record').textContent = 'Record audio';
 }
 const worldState = { mode: 'explore', scene: 'courtyard', era: 'twilight', viewerColor: '#607e72', draft: [], saved: [], peers: [], destinations: [], selected: null, suggestion: null };
+let discoveryRefresh = 0;
+const live = createFamilyLive({
+  client,
+  onPeers: peers => { worldState.peers = peers; },
+  onStatus: message => { $('live-status').textContent = message; },
+  onDiscovery: () => refreshDiscoveries().catch(() => { $('live-status').textContent = 'Could not update discoveries; refresh to retry.'; }),
+});
+async function refreshDiscoveries() {
+  const request = ++discoveryRefresh, version = memoryVersion;
+  const ids = accessibleMemories.slice(0, 6).map(memory => memory.id);
+  if (!ids.length) return;
+  const rows = checked(await client.from('virasat_family_discoveries').select('memory_id').in('memory_id', ids));
+  if (version !== memoryVersion || request !== discoveryRefresh) return;
+  const found = new Set(rows.map(row => row.memory_id));
+  worldState.saved = familyMarkers(accessibleMemories, found);
+}
+async function connectLive() {
+  const familyId = $('families').value, userId = user?.id;
+  live.stop();
+  if (!familyId || !userId) return;
+  const session = checked(await client.auth.getSession()).session;
+  if (!session || user?.id !== userId || $('families').value !== familyId) return;
+  await live.start(familyId, session.access_token);
+}
 function clearMemories() {
   memoryVersion++;
   accessibleMemories = [];
@@ -30,19 +57,37 @@ function clearMemories() {
   $('family-comparison').textContent = '';
   currentComparison = null;
 }
-createWorld($('family-map'), () => ({ ...worldState, mode: $('family-content').hidden ? 'refine' : 'explore' }), id => {
+createWorld($('family-map'), () => ({ ...worldState, mode: $('family-content').hidden ? 'refine' : 'explore' }), async id => {
   const marker = worldState.saved.find(item => item.id === id);
   const memory = accessibleMemories.find(item => item.id === id);
-  if (!marker || !memory) return;
-  marker.revealed = true;
-  $('discovered').textContent = memory.content;
-}, () => {}, () => {}, () => {}, () => !$('family-content').hidden);
+  if (!marker || !memory || !user || pendingDiscoveries.has(id)) return;
+  pendingDiscoveries.add(id);
+  const version = memoryVersion, userId = user.id;
+  try {
+    const result = await client.from('virasat_family_discoveries').insert({ memory_id: id, discovered_by: userId });
+    if (result.error && result.error.code !== '23505') throw result.error;
+    const saved = checked(await client.from('virasat_family_discoveries').select('memory_id').eq('memory_id', id).maybeSingle());
+    if (version !== memoryVersion || user?.id !== userId || !saved) return;
+    marker.revealed = true;
+    $('discovered').textContent = memory.content;
+  } catch (error) { if (version === memoryVersion) status(error.message || 'Could not save this discovery.'); }
+  finally { pendingDiscoveries.delete(id); }
+}, () => {}, position => live.move(position), () => {}, () => !$('family-content').hidden);
 const status = message => { $('status').textContent = message; };
 const run = fn => async event => { event?.preventDefault(); try { await fn(); } catch (error) { status(error.message || 'Something went wrong.'); } };
 const checked = ({ data, error }) => { if (error) throw error; return data; };
 
 async function showSession(session) {
-  clearRecording();
+  live.stop();
+  investigationVersion++;
+  $('investigations').replaceChildren();
+  $('shared-investigations').replaceChildren();
+  const nextUserId = session?.user?.id || null;
+  if (user?.id !== nextUserId) {
+    clearRecording();
+    $('memory').value = '';
+    $('investigation-title').value = '';
+  }
   clearMemories();
   user = session?.user || null;
   $('auth').hidden = !!user; $('space').hidden = !user;
@@ -52,6 +97,7 @@ async function showSession(session) {
   else { $('families').replaceChildren(); $('family-content').hidden = true; }
 }
 async function refreshFamilies(selected) {
+  live.stop();
   clearMemories();
   const currentUser = user?.id;
   const families = checked(await client.from('virasat_families').select('id,name').order('created_at'));
@@ -59,15 +105,18 @@ async function refreshFamilies(selected) {
   $('families').replaceChildren(...families.map(f => new Option(f.name, f.id)));
   if (selected) $('families').value = selected;
   $('family-content').hidden = !$('families').value;
-  if ($('families').value) { await refreshMemories(); await refreshInvestigations(); }
+  if ($('families').value) { await refreshMemories(); await refreshInvestigations(); await connectLive(); }
 }
 async function refreshMemories() {
   clearMemories();
   const requestVersion = memoryVersion, familyId = $('families').value, currentUser = user?.id;
   const rows = checked(await client.from('virasat_family_memories').select('id,author_id,content,audience,created_at').eq('family_id', familyId).order('created_at', { ascending: false }));
   if (memoryVersion !== requestVersion || !user || user.id !== currentUser || $('families').value !== familyId) return;
+  const ids = rows.slice(0, 6).map(row => row.id);
+  const discoveries = ids.length ? checked(await client.from('virasat_family_discoveries').select('memory_id').in('memory_id', ids)) : [];
+  if (memoryVersion !== requestVersion || !user || user.id !== currentUser || $('families').value !== familyId) return;
   accessibleMemories = rows;
-  worldState.saved = familyMarkers(rows);
+  worldState.saved = familyMarkers(rows, new Set(discoveries.map(item => item.memory_id)));
   $('memories').replaceChildren(...rows.map(row => {
     const article = document.createElement('article'); article.className = 'memory';
     const pickLabel = document.createElement('label');
@@ -131,7 +180,7 @@ $('signup').onclick = run(async () => { if (!$('auth-form').reportValidity()) re
 $('signout').onclick = run(async () => { checked(await client.auth.signOut()); await showSession(null); status('Signed out.'); });
 $('create-family').onsubmit = run(async () => { const id = checked(await client.rpc('virasat_create_family', { family_name: $('family-name').value })); $('family-name').value = ''; await refreshFamilies(id); status('Family created.'); });
 $('join-family').onsubmit = run(async () => { const id = checked(await client.rpc('virasat_accept_invitation', { invite_token: $('invite-code').value.trim() })); $('invite-code').value = ''; await refreshFamilies(id); status('You joined the family.'); });
-$('families').onchange = run(async () => { clearRecording(); $('invite-result').textContent = ''; await refreshMemories(); await refreshInvestigations(); });
+$('families').onchange = run(async () => { live.stop(); clearRecording(); $('memory').value = ''; $('investigation-title').value = ''; $('invite-result').textContent = ''; await refreshMemories(); await refreshInvestigations(); await connectLive(); });
 $('refresh-memories').onclick = run(async () => { await refreshMemories(); status('Family memories refreshed.'); });
 $('compare-family').onclick = run(async () => {
   const memoryIds = [...document.querySelectorAll('.investigation-source:checked')].map(input => input.value);
@@ -148,10 +197,16 @@ $('compare-family').onclick = run(async () => {
   $('family-comparison').textContent = `${data.comparison}\n\nQuestion to explore: ${data.neutralQuestion}`;
 });
 async function refreshInvestigations() {
+  const requestVersion = ++investigationVersion;
   $('investigations').replaceChildren();
+  $('shared-investigations').replaceChildren();
   const familyId = $('families').value, currentUser = user?.id;
-  const rows = checked(await client.from('virasat_investigations').select('id,title,memory_ids,comparison,neutral_question').eq('family_id', familyId).order('created_at', { ascending: false }));
-  if (!user || user.id !== currentUser || $('families').value !== familyId) return;
+  const [ownResult, sharedResult] = await Promise.all([
+    client.from('virasat_investigations').select('id,title,memory_ids,comparison,neutral_question').eq('family_id', familyId).order('created_at', { ascending: false }),
+    client.from('virasat_shared_investigations').select('investigation_id,owner_id,title,memory_ids').eq('family_id', familyId).order('created_at', { ascending: false }),
+  ]);
+  const rows = checked(ownResult), shared = checked(sharedResult);
+  if (requestVersion !== investigationVersion || !user || user.id !== currentUser || $('families').value !== familyId) return;
   for (const investigation of rows) {
     const item = document.createElement('div');
     const title = document.createElement('span'); title.textContent = investigation.title + ' ';
@@ -168,7 +223,26 @@ async function refreshInvestigations() {
     if (investigation.comparison) resultText.textContent = `${investigation.comparison}\n\nQuestion to explore: ${investigation.neutral_question || ''}`;
     const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Delete investigation';
     remove.onclick = run(async () => { if (!confirm('Delete this saved investigation?')) return; checked(await client.from('virasat_investigations').delete().eq('id', investigation.id)); await refreshInvestigations(); });
-    item.append(title, open, saveResult, remove, resultText); $('investigations').append(item);
+    const share = document.createElement('button'); share.type = 'button'; share.textContent = 'Share sources with family';
+    share.onclick = run(async () => {
+      if (!confirm('Share this investigation title and source selection with your family? Every source must already be shared with the family. The AI result is not shared.')) return;
+      checked(await client.from('virasat_shared_investigations').insert({ investigation_id: investigation.id, owner_id: user.id, family_id: familyId, title: investigation.title, memory_ids: investigation.memory_ids }));
+      await refreshInvestigations(); status('Investigation sources shared with your family.');
+    });
+    item.append(title, open, saveResult, share, remove, resultText); $('investigations').append(item);
+  }
+  for (const investigation of shared) {
+    const item = document.createElement('div');
+    const title = document.createElement('span'); title.textContent = investigation.title + ' ';
+    const open = document.createElement('button'); open.type = 'button'; open.textContent = 'Select shared sources';
+    open.onclick = () => { for (const input of document.querySelectorAll('.investigation-source')) input.checked = investigation.memory_ids.includes(input.value); status('Shared sources selected. Compare them when ready.'); };
+    item.append(title, open);
+    if (investigation.owner_id === user.id) {
+      const unshare = document.createElement('button'); unshare.type = 'button'; unshare.textContent = 'Stop sharing';
+      unshare.onclick = run(async () => { checked(await client.from('virasat_shared_investigations').delete().eq('investigation_id', investigation.investigation_id)); await refreshInvestigations(); status('Investigation no longer shared.'); });
+      item.append(unshare);
+    }
+    $('shared-investigations').append(item);
   }
 }
 $('save-investigation').onclick = run(async () => {
