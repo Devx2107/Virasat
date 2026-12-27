@@ -594,8 +594,21 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
       }
     }
     ctx.drawImage(bgs[scene]||bgs.courtyard,0,0);
-    const now=reduced?0:time;
+    const isReduced = reduced || Boolean(state.reducedMotion);
+    const now=isReduced?0:time;
     if(scene==='courtyard') {
+      // Dynamic veranda shutter color restored from accessible memory versions (e.g. blue vs green shutters)
+      if(state.shutterColor && colors[state.shutterColor]){
+        const sc=colors[state.shutterColor];
+        ctx.save();
+        ctx.globalAlpha=0.58;
+        for(const wx of [104,268]){
+          block(ctx,wx+2,67,26,18,sc);
+          for(let i=4;i<27;i+=6)block(ctx,wx+i,68,1,17,'#2c3546');
+          block(ctx,wx+1,76,28,2,'#1e2636');
+        }
+        ctx.restore();
+      }
       drawTwinkleLights(ctx,now);
       drawClothesline(ctx,now);
       drawBonfire(ctx,242,208,now);
@@ -643,7 +656,7 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
         if(dist<nearestDist){nearestDist=dist;nearestRevealed=item;}
         const revealAge=item.revealedAt?Math.max(0,time-item.revealedAt):Infinity;
         actors.push({y:item.y,draw:()=>{
-          if(!reduced && revealAge<1500){
+          if(!isReduced && revealAge<1500){
             const settle=1-revealAge/1500;
             ctx.save();
             ctx.globalAlpha=settle*.34;
@@ -653,8 +666,11 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
             ctx.fill();
             ctx.restore();
           }
-          object(ctx,item,now,reduced?Infinity:revealAge);
-          if(item.kind==='unknown') drawTag(ctx,item.label,item.x,item.y-catalog.unknown.height-2,'#f6e7c1','#9a8f6e');
+          if(item.replyCount>0){
+            ring(ctx,item.x,item.y,catalog[item.kind].radius+5+(isReduced?0:Math.sin(now/300)*1.5),'#5de0c4');
+          }
+          object(ctx,item,now,isReduced?Infinity:revealAge);
+          if(item.kind==='unknown') drawTag(ctx,item.label+(item.replyCount>0?' ✦':''),item.x,item.y-catalog.unknown.height-2,'#f6e7c1','#9a8f6e');
         }});
       } else {
         const distance=Math.hypot(player.x-item.x,player.y-item.y);

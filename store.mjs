@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
+import { PRESET_SPRITES } from './public/pixel-art.js';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -166,6 +167,114 @@ export function defaultSeed() {
             fixed: true,
             approximate: false,
             revealed: false,
+          },
+        ],
+      },
+      {
+        id: 'seed-sewing-box',
+        scene: 'courtyard',
+        ownerId: 'dadi',
+        audience: 'family',
+        origin: 'Heirloom memory',
+        language: 'en',
+        transcript: 'Inside the carved sewing box we kept the gold zari spools for the 1978 wedding outfit.',
+        recordedTranscript: '',
+        corrected: false,
+        audioId: null,
+        withdrawn: false,
+        createdAt: now,
+        supports: ['courtyard:sewing-box'],
+        objects: [
+          {
+            id: 'obj-sewing-box',
+            kind: 'unknown',
+            label: 'Sewing box',
+            color: 'brown',
+            age: 'old',
+            relation: 'near',
+            target: 'veranda',
+            quote: 'the carved sewing box with gold zari spools for the wedding outfit',
+            customSprite: PRESET_SPRITES.sewing,
+            x: 152,
+            y: 148,
+            fixed: true,
+            approximate: false,
+            revealed: true,
+          },
+        ],
+      },
+      {
+        id: 'seed-vintage-radio',
+        scene: 'courtyard',
+        ownerId: 'chachu',
+        audience: 'family',
+        origin: 'Heirloom memory',
+        language: 'en',
+        transcript: 'Every Sunday morning the old veranda radio played Vividh Bharati and cricket commentary.',
+        recordedTranscript: '',
+        corrected: false,
+        audioId: null,
+        withdrawn: false,
+        createdAt: now,
+        supports: ['courtyard:vintage-radio'],
+        objects: [
+          {
+            id: 'obj-vintage-radio',
+            kind: 'unknown',
+            label: 'Vintage radio',
+            color: 'brown',
+            age: 'old',
+            relation: 'near',
+            target: 'veranda',
+            quote: 'the old veranda radio playing Vividh Bharati and cricket commentary',
+            customSprite: PRESET_SPRITES.radio,
+            x: 264,
+            y: 148,
+            fixed: true,
+            approximate: false,
+            revealed: true,
+          },
+        ],
+      },
+      {
+        id: 'seed-blue-shutters',
+        scene: 'courtyard',
+        ownerId: 'dadi',
+        audience: 'family',
+        origin: 'Courtyard detail',
+        language: 'en',
+        transcript: 'I remember the wooden veranda shutters were painted bright sky blue.',
+        recordedTranscript: '',
+        corrected: false,
+        audioId: null,
+        withdrawn: false,
+        createdAt: now,
+        supports: ['courtyard:shutters'],
+        versions: [
+          {
+            id: 'ver-shutter-dadi',
+            ownerId: 'dadi',
+            ownerName: 'Dadi',
+            color: 'blue',
+            quote: 'I remember the wooden veranda shutters were painted bright sky blue.',
+            createdAt: now,
+          },
+        ],
+        objects: [
+          {
+            id: 'obj-shutters',
+            kind: 'unknown',
+            label: 'Veranda shutters',
+            color: 'blue',
+            age: 'old',
+            relation: 'near',
+            target: 'veranda',
+            quote: 'wooden veranda shutters painted bright sky blue',
+            x: 119,
+            y: 122,
+            fixed: true,
+            approximate: false,
+            revealed: true,
           },
         ],
       },
@@ -396,6 +505,12 @@ export class VirasatStore {
             const wedding = seed.stories.find(s => s.id === 'story-wedding-1978');
             if (wedding) { parsed.stories.push(wedding); migrated = true; }
           }
+          for (const seedMemId of ['seed-sewing-box', 'seed-vintage-radio', 'seed-blue-shutters']) {
+            if (!parsed.memories.some(m => m.id === seedMemId)) {
+              const found = seed.memories.find(m => m.id === seedMemId);
+              if (found) { parsed.memories.push(found); migrated = true; }
+            }
+          }
           this.data = parsed;
           if (migrated) await this.save();
         } else {
@@ -466,7 +581,18 @@ export class VirasatStore {
       const temporaryFile = join(dataDir, `store-${randomUUID()}.tmp`);
       try {
         await writeFile(temporaryFile, snapshot, 'utf8');
-        await rename(temporaryFile, storeFile);
+        for (let attempt = 0; attempt < 4; attempt++) {
+          try {
+            await rename(temporaryFile, storeFile);
+            break;
+          } catch (err) {
+            if ((err?.code === 'EPERM' || err?.code === 'EBUSY') && attempt < 3) {
+              await new Promise(r => setTimeout(r, 20 * (attempt + 1)));
+              continue;
+            }
+            throw err;
+          }
+        }
       } finally {
         await unlink(temporaryFile).catch(() => {});
       }
@@ -565,7 +691,13 @@ export class VirasatStore {
     const destinationSet = new Set(['courtyard', 'station']);
     for (const m of visibleMemories) {
       if (m.scene === 'lahore') destinationSet.add('lahore');
+      const memVersions = Array.isArray(m.versions)
+        ? m.versions.filter(v => !v.audience || canAccessAudience(v.ownerId, v.audience, viewerId))
+        : [];
       for (const obj of m.objects || []) {
+        const linkedReplies = this.data.invitations
+          .filter(inv => inv.question?.toLowerCase().includes(String(obj.label || '').toLowerCase()) && obj.label)
+          .reduce((sum, inv) => sum + inv.replies.filter(r => !r.withdrawn && canAccessAudience(r.ownerId, r.audience, viewerId)).length, 0);
         visibleObjects.push({
           ...obj,
           memoryId: m.id,
@@ -581,6 +713,8 @@ export class VirasatStore {
           audioUrl: m.audioUrl,
           photoUrl: m.photoFileName ? `/api/photo/${m.photoFileName}?as=${viewerId}` : null,
           segments: m.segments || [],
+          versions: memVersions,
+          replyCount: linkedReplies,
           canEditAudience: m.canEditAudience,
           canWithdraw: m.canWithdraw,
         });
@@ -1160,6 +1294,40 @@ export class VirasatStore {
       : Array.isArray(audience) ? audience.filter(isMember) : 'private';
     await this.save();
     return mem;
+  }
+
+  async addMemoryVersion(memoryId, ownerId, { color, quote }) {
+    if (!isMember(ownerId)) throw new Error('Unknown storyteller.');
+    const mem = this.data.memories.find(m => m.id === memoryId && !m.withdrawn);
+    if (!mem) throw new Error('Memory not found.');
+    const allowedColors = ['blue', 'green', 'red', 'brown', 'gold', 'purple'];
+    const safeColor = allowedColors.includes(color) ? color : 'blue';
+    const safeQuote = String(quote || '').trim().slice(0, 400);
+    if (!safeQuote) throw new Error('Describe what you remember about this detail.');
+    mem.versions = Array.isArray(mem.versions) ? mem.versions : [];
+    if (!mem.versions.length) {
+      mem.versions.push({
+        id: `ver-${mem.id}-orig`,
+        ownerId: mem.ownerId,
+        ownerName: MEMBER_MAP[mem.ownerId]?.name || mem.ownerId,
+        color: mem.objects?.[0]?.color || 'blue',
+        quote: mem.transcript,
+        audience: mem.audience,
+        createdAt: mem.createdAt,
+      });
+    }
+    const ver = {
+      id: `ver-${randomUUID().slice(0, 8)}`,
+      ownerId,
+      ownerName: MEMBER_MAP[ownerId]?.name || ownerId,
+      color: safeColor,
+      quote: safeQuote,
+      audience: 'family',
+      createdAt: new Date().toISOString(),
+    };
+    mem.versions.push(ver);
+    await this.save();
+    return ver;
   }
 
   async withdrawMemory(memoryId, actorId) {

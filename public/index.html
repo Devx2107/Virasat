@@ -72,6 +72,8 @@
           <div class="controls">
             <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>↑↓←→</kbd> Walk</span>
             <span><kbd>E</kbd> Listen</span>
+            <button type="button" id="toggle-motion" class="mini" aria-pressed="false" title="Reduce animations">Still mode</button>
+            <button type="button" id="toggle-sound" class="mini" aria-pressed="false" title="Mute spoken playback">Sound on</button>
             <span id="scene-note" class="scene-note">Walk through the open gate to reach the station.</span>
           </div>
         </section>
@@ -99,6 +101,7 @@
               </div>
               <button type="button" id="interpret" class="outline">Preview from text</button>
               <p id="feedback" class="feedback" role="status">Set up Sarvam to record live.</p>
+              <button type="button" id="retry-preview" class="mini" hidden>Retry preview</button>
               <p id="question" class="question" hidden></p>
               <div id="suggestion-box" class="suggestion" hidden role="status">
                 <span id="suggestion-text"></span>
@@ -158,9 +161,27 @@
                   <button type="button" class="mini" id="ev-speak">Listen (Bulbul)</button>
                   <button type="button" class="mini" id="ev-prism">Check claim (Prism)</button>
                   <button type="button" class="mini" id="ev-ask">Ask about this</button>
+                  <button type="button" class="mini" id="ev-replay">Replay reveal</button>
+                  <button type="button" class="mini" id="ev-close">Close</button>
                 </div>
                 <p id="ev-translation" class="evidence-sub" hidden></p>
                 <p id="ev-prism-out" class="evidence-sub" hidden></p>
+                <div id="ev-versions-box" class="card-box mt-6" hidden>
+                  <small><strong>Remembered versions</strong> (each account stays preserved)</small>
+                  <div id="ev-versions-list" class="chip-row mt-6"></div>
+                  <div class="owner-row mt-6" style="flex-wrap:wrap">
+                    <select id="ev-ver-color" aria-label="Alternate colour">
+                      <option value="blue">Blue</option>
+                      <option value="green">Green</option>
+                      <option value="red">Red</option>
+                      <option value="brown">Brown</option>
+                      <option value="gold">Gold</option>
+                      <option value="purple">Purple</option>
+                    </select>
+                    <input id="ev-ver-quote" maxlength="200" placeholder="e.g. Painted green in 1982…" style="flex:1;min-width:130px">
+                    <button type="button" class="mini" id="ev-ver-add">Add version</button>
+                  </div>
+                </div>
                 <div id="ev-owner-controls" class="owner-box" hidden>
                   <label for="ev-audience">Audience (owner only)</label>
                   <div class="owner-row">

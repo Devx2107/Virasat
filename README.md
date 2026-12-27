@@ -69,7 +69,7 @@ Ready-to-use deployment files are included: `render.yaml` (Render Web Service bl
 npm test
 ```
 
-Runs **50 passing unit tests** across 17 test files covering placement, store permissions, onboarding/curation (including trim & crosstalk rebuilds), photos & age capsules, scoped search & partial withdrawal, guest receipt self-withdrawal, group-safe gathering intersection, rejected-theory dismissal & separate stories, languages (`10 Indian languages + English`), Document AI, hybrid pixel art, hosting guards, Supabase identity/source loaders, and live family revocation.
+Runs **53 passing unit tests** across 18 test files covering placement, store permissions, onboarding/curation (including trim & crosstalk rebuilds), photos & age capsules, scoped search & partial withdrawal, guest receipt self-withdrawal, group-safe gathering intersection, rejected-theory dismissal & separate stories, heirloom sprites & multi-version shutter colours, languages (`10 Indian languages + English`), Document AI, hybrid pixel art, hosting guards, Supabase identity/source loaders, and live family revocation.
 
 ## Demo walkthroughs
 

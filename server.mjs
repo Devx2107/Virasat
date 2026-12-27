@@ -510,6 +510,15 @@ const server = createServer(async (request, response) => {
         return send(response, 403, { error: error.message });
       }
     }
+    if (url.pathname === '/api/memories/version') {
+      try {
+        const version = await store.addMemoryVersion(body.memoryId, viewerId, { color: body.color, quote: body.quote });
+        broadcastWorld();
+        return send(response, 201, { version, world: store.snapshotFor(viewerId) });
+      } catch (error) {
+        return send(response, 400, { error: error.message });
+      }
+    }
     if (url.pathname === '/api/memories/withdraw') {
       try {
         await store.withdrawMemory(body.memoryId, viewerId);

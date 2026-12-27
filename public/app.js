@@ -10,6 +10,7 @@ let viewerId=urlParams.get('as')||'ananya';
 const state={
   mode:'explore',scene:'courtyard',era:'twilight',viewerColor:'#607e72',
   draft:[],saved:[],peers:[],destinations:[],selected:null,suggestion:null,
+  reducedMotion:false,soundOff:false,shutterColor:'',
 };
 let snapshot=null,worldSocket=null,inspectedItem=null;
 let evidenceTranslation=null, translationRevision=0;
@@ -238,6 +239,14 @@ function applySnapshot(data){
     $('scene-note').textContent=sceneNotes.courtyard;
   }
   state.saved=data.objects||[];
+  // Apply accessible veranda shutter colour if present (e.g. Dadi's blue shutters vs green version)
+  const shutterObj=state.saved.find(o=>/shutter/i.test(o.label||''));
+  if(shutterObj){
+    const activeVer=shutterObj.versions?.find(v=>v.id===selectedShutterVersionId) || shutterObj.versions?.[shutterObj.versions.length-1];
+    state.shutterColor=activeVer?.color||shutterObj.color||'';
+  } else {
+    state.shutterColor='';
+  }
   if(inspectedItem){
     const stillThere=state.saved.find(o=>o.id===inspectedItem.id);
     if(!stillThere){inspectedItem=null;$('evidence').hidden=true;}
@@ -434,6 +443,36 @@ function renderEvidence(item){
     $('evidence-transcript').hidden=false;
   } else $('evidence-transcript').hidden=true;
   if($('ev-prism-out')){$('ev-prism-out').hidden=true;$('ev-prism-out').textContent='';}
+  // Multi-version colour recollections (preserves every speaker's version side-by-side)
+  const vBox=$('ev-versions-box'), vList=$('ev-versions-list');
+  if(vBox && vList){
+    const isDetail=Boolean(item.versions?.length || /shutter/i.test(item.label||''));
+    vBox.hidden=!isDetail;
+    if(isDetail){
+      const vers=item.versions?.length?item.versions:[{id:'orig',ownerName:item.ownerName,color:item.color||'blue',quote:item.quote||item.transcript}];
+      vList.replaceChildren(...vers.map(v=>{
+        const b=document.createElement('button');b.type='button';b.className='chip';
+        b.title=v.quote||'';
+        b.textContent=`${v.ownerName}: ${v.color}`;
+        if(/shutter/i.test(item.label||'') && (v.id===selectedShutterVersionId || (!selectedShutterVersionId && v===vers[vers.length-1]))) b.style.borderColor='var(--gold)';
+        b.addEventListener('click',()=>{
+          if(/shutter/i.test(item.label||'')){
+            selectedShutterVersionId=v.id;
+            state.shutterColor=v.color;
+          }
+          showEvidence(item);
+          $('evidence-quote').hidden=false;
+          $('evidence-quote').textContent=`“${v.quote}” — ${v.ownerName} (${v.color})`;
+        });
+        return b;
+      }));
+    }
+  }
+  if(item.replyCount>0){
+    const badge=document.createElement('span');badge.className='tag';badge.dataset.kind='speech';
+    badge.textContent=`✦ ${item.replyCount} new repl${item.replyCount===1?'y':'ies'}`;
+    $('evidence-tags').appendChild(badge);
+  }
   // Owner-only audience & withdraw controls
   $('ev-owner-controls').hidden=!item.canWithdraw;
   if(item.canWithdraw){
@@ -481,6 +520,55 @@ $('ev-prism')?.addEventListener('click',async()=>{
     const place=typeof d.hasSpecificPlace==='number'?` · Specific place: ${Math.round(d.hasSpecificPlace*100)}%`:'';
     out.textContent=`Sarvam Prism (${d.elapsedMs}ms): ${kind}${conf?` (${conf})`:''}${place}`;
   }catch(err){out.textContent=err.message;}
+});
+
+let selectedShutterVersionId=null;
+$('ev-ver-add')?.addEventListener('click',async()=>{
+  if(!inspectedItem)return;
+  const quote=$('ev-ver-quote').value.trim();
+  const color=$('ev-ver-color').value;
+  if(!quote){toast('Add a short note describing the colour you remember.');return;}
+  const r=await fetch(`/api/memories/version?as=${encodeURIComponent(viewerId)}`,{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({memoryId:inspectedItem.memoryId,color,quote}),
+  });
+  if(r.ok){
+    const d=await r.json();
+    $('ev-ver-quote').value='';
+    selectedShutterVersionId=d.version?.id||null;
+    if(/shutter/i.test(inspectedItem.label||'')) state.shutterColor=color;
+    toast(`Saved ${color} version alongside earlier accounts.`);
+  } else toast((await r.json()).error);
+});
+
+$('ev-replay')?.addEventListener('click',()=>{
+  if(!inspectedItem)return;
+  inspectedItem.revealedAt=performance.now();
+  toast(`Replaying reveal for ${inspectedItem.label}.`);
+});
+
+$('ev-close')?.addEventListener('click',()=>{
+  $('evidence').hidden=true;
+  inspectedItem=null;
+  $('map').focus();
+});
+
+$('toggle-motion')?.addEventListener('click',()=>{
+  state.reducedMotion=!state.reducedMotion;
+  $('toggle-motion').setAttribute('aria-pressed',String(state.reducedMotion));
+  $('toggle-motion').textContent=state.reducedMotion?'Still mode ON':'Still mode';
+});
+
+$('toggle-sound')?.addEventListener('click',()=>{
+  state.soundOff=!state.soundOff;
+  $('toggle-sound').setAttribute('aria-pressed',String(state.soundOff));
+  $('toggle-sound').textContent=state.soundOff?'Sound off':'Sound on';
+  if(state.soundOff){$('audio').pause();$('draft-audio').pause();}
+});
+
+$('retry-preview')?.addEventListener('click',()=>{
+  $('retry-preview').hidden=true;
+  interpret($('transcript').value);
 });
 
 $('ev-ask')?.addEventListener('click',async()=>{
@@ -1217,6 +1305,7 @@ $('investigation-form').addEventListener('submit',async event=>{
 });
 
 async function speakText(text,language='en-IN',btn=null){
+  if(state.soundOff){toast('Sound is off — click Sound off toggle to enable playback.');return;}
   if(!keyReady){$('api-dialog').showModal();return;}
   const orig=btn?.textContent;
   if(btn){btn.disabled=true;btn.textContent='Speaking…';}
@@ -1488,13 +1577,17 @@ async function interpret(transcript,{quiet=false}={}){
     if(revision!==version)return;
     if(!response.ok)throw new Error(result.error);
     lastTimingMs=Math.round(result.elapsedMs??(performance.now()-started));
+    if($('retry-preview'))$('retry-preview').hidden=true;
     preview(result.objects,'Sarvam 105B',transcript,result.question||'');
     const timing=lastTimingMs?` · ${(lastTimingMs/1000).toFixed(1)}s`:'';
     feedback(result.objects.length
       ? `${result.objects.length} ${result.objects.length===1?'object':'objects'} • ${language?'Saaras '+language+' · ':''}Sarvam 105B${timing}`
       : 'No placeable objects found. Try adding a detail about what was there.');
   }catch(error){
-    if(revision===version&&error.name!=='AbortError')feedback(error.message,true);
+    if(revision===version&&error.name!=='AbortError'){
+      feedback(error.message,true);
+      if($('retry-preview'))$('retry-preview').hidden=false;
+    }
   }finally{
     if(revision===version){pending=false;controls();}
   }
