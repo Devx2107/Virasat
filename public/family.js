@@ -14,10 +14,21 @@ let investigationVersion = 0;
 const pendingDiscoveries = new Set();
 let accessibleMemories = [];
 let accessibleArtwork = [];
+let accessiblePhotos = new Map();
 let nearbyMemoryId = null;
 let activeEvidenceId = null;
 let currentComparison = null;
 let audioDraft = null, audioUrl = '', recorder = null, recorderStream = null, recordTimer = null, recordingGeneration = 0;
+let photoDraft = null, photoUrl = '';
+function clearPhotoDraft() {
+  photoDraft = null;
+  if (photoUrl) URL.revokeObjectURL(photoUrl);
+  photoUrl = '';
+  if ($('photo-file')) $('photo-file').value = '';
+  if ($('photo-caption')) $('photo-caption').value = '';
+  if ($('photo-preview')) { $('photo-preview').removeAttribute('src'); }
+  if ($('photo-preview-wrap')) $('photo-preview-wrap').hidden = true;
+}
 let questionVoice = null, questionVoiceGeneration = 0;
 function clearQuestionVoice() {
   questionVoiceGeneration++;
@@ -47,6 +58,8 @@ function closeEvidence() {
   activeEvidenceId = null;
   $('evidence-card').hidden = true;
   $('evidence-title').textContent = ''; $('evidence-meta').textContent = ''; $('evidence-text').textContent = ''; $('evidence-audio-status').textContent = '';
+  if ($('evidence-photo')) { $('evidence-photo').removeAttribute('src'); $('evidence-photo').hidden = true; }
+  if ($('evidence-photo-caption')) { $('evidence-photo-caption').textContent = ''; $('evidence-photo-caption').hidden = true; }
   const audio = $('nearby-audio'); audio.pause(); audio.removeAttribute('src'); audio.hidden = true;
 }
 let discoveryRefresh = 0;
@@ -100,6 +113,7 @@ function clearMemories() {
   memoryVersion++;
   accessibleMemories = [];
   accessibleArtwork = [];
+  accessiblePhotos = new Map();
   nearbyMemoryId = null;
   closeEvidence();
   $('nearby-memory').disabled = true;
@@ -151,6 +165,19 @@ $('nearby-memory').onclick = run(async () => {
   $('evidence-text').textContent = memory.content;
   $('evidence-audio-status').textContent = 'Loading recording…';
   $('evidence-card').hidden = false;
+  const photoMeta = accessiblePhotos.get(id);
+  if (photoMeta && $('evidence-photo')) {
+    client.from('virasat_family_memory_photos').select('photo_base64,mime_type,caption').eq('memory_id', id).maybeSingle()
+      .then(({ data: photo }) => {
+        if (version !== memoryVersion || nearbyMemoryId !== id || activeEvidenceId !== id || !photo) return;
+        $('evidence-photo').src = `data:${photo.mime_type};base64,${photo.photo_base64}`;
+        $('evidence-photo').hidden = false;
+        if (photo.caption && $('evidence-photo-caption')) {
+          $('evidence-photo-caption').textContent = photo.caption;
+          $('evidence-photo-caption').hidden = false;
+        }
+      }).catch(() => {});
+  }
   try {
     const recording = checked(await client.from('virasat_voice_recordings').select('audio_base64,mime_type').eq('memory_id', id).maybeSingle());
     if (version !== memoryVersion || nearbyMemoryId !== id || activeEvidenceId !== id) return;
@@ -190,6 +217,7 @@ async function showSession(session) {
   if (user?.id !== nextUserId) {
     clearQuestionVoice();
     clearRecording();
+    clearPhotoDraft();
     $('memory').value = '';
     $('investigation-title').value = '';
   }
@@ -275,9 +303,17 @@ async function refreshMemories(preserveSelection = false) {
   const discoveries = ids.length ? checked(await client.from('virasat_family_discoveries').select('memory_id').in('memory_id', ids)) : [];
   const allIds = rows.map(row => row.id);
   const artwork = allIds.length ? checked(await client.from('virasat_family_memory_art').select('memory_id,kind,label,color,slot').in('memory_id', allIds)) : [];
+  let photoMetaRows = [];
+  if (allIds.length) {
+    try {
+      const { data: pm, error: pe } = await client.from('virasat_family_memory_photos').select('memory_id,mime_type,caption').in('memory_id', allIds);
+      if (!pe && Array.isArray(pm)) photoMetaRows = pm;
+    } catch { /* Gracefully degrade if migration 0012 is not applied yet. */ }
+  }
   if (memoryVersion !== requestVersion || !user || user.id !== currentUser || $('families').value !== familyId) return;
   accessibleMemories = rows;
   accessibleArtwork = artwork;
+  accessiblePhotos = new Map(photoMetaRows.map(p => [p.memory_id, p]));
   worldState.saved = familyMarkers(rows, new Set(discoveries.map(item => item.memory_id)), artwork);
   $('memories').replaceChildren(...rows.map(row => {
     const article = document.createElement('article'); article.className = 'memory'; article.id = `memory-${row.id}`; article.tabIndex = -1;
@@ -304,6 +340,32 @@ async function refreshMemories(preserveSelection = false) {
       await player.play();
     });
     article.append(listen);
+    const photoMeta = accessiblePhotos.get(row.id);
+    if (photoMeta) {
+      const viewPhoto = document.createElement('button'); viewPhoto.type = 'button'; viewPhoto.textContent = 'View photo';
+      viewPhoto.onclick = run(async () => {
+        const version = memoryVersion;
+        const photo = checked(await client.from('virasat_family_memory_photos').select('photo_base64,mime_type,caption').eq('memory_id', row.id).maybeSingle());
+        if (version !== memoryVersion) return;
+        if (!photo) { status('This photo is no longer available.'); return; }
+        let img = article.querySelector('.memory-photo');
+        if (!img) { img = document.createElement('img'); img.className = 'memory-photo'; img.alt = photo.caption || 'Attached family memory photo'; article.append(img); }
+        img.src = `data:${photo.mime_type};base64,${photo.photo_base64}`;
+        if (photo.caption && !article.querySelector('.photo-cap')) {
+          const cap = document.createElement('small'); cap.className = 'photo-cap'; cap.textContent = photo.caption; article.append(cap);
+        }
+      });
+      article.append(viewPhoto);
+      if (row.author_id === user.id) {
+        const delPhoto = document.createElement('button'); delPhoto.type = 'button'; delPhoto.textContent = 'Remove photo';
+        delPhoto.onclick = run(async () => {
+          if (!confirm('Remove the attached photo from this memory?')) return;
+          checked(await client.from('virasat_family_memory_photos').delete().eq('memory_id', row.id));
+          await refreshMemories(true); status('Photo removed.');
+        });
+        article.append(delPhoto);
+      }
+    }
     if (row.author_id === user.id) {
       const createArt = document.createElement('button'); createArt.type = 'button'; createArt.textContent = approvedArt ? 'Change courtyard object' : 'Preview and approve courtyard object';
       createArt.onclick = run(async () => {
@@ -690,9 +752,26 @@ $('voice-transcribe').onclick = run(async () => {
   if (!response.ok) throw new Error(data.error || 'Transcription failed.');
   $('memory').value = data.transcript; status(data.transcript ? 'Review and correct the transcript before saving.' : 'No speech detected; you can enter the transcript yourself.');
 });
+$('photo-file')?.addEventListener('change', () => {
+  const file = $('photo-file').files?.[0];
+  if (!file) { clearPhotoDraft(); return; }
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    clearPhotoDraft(); status('Choose a JPEG, PNG, or WebP photo.'); return;
+  }
+  if (!file.size || file.size > 2_000_000) {
+    clearPhotoDraft(); status('Photo must be 2 MB or smaller.'); return;
+  }
+  if (photoUrl) URL.revokeObjectURL(photoUrl);
+  photoDraft = file;
+  photoUrl = URL.createObjectURL(file);
+  $('photo-preview').src = photoUrl;
+  $('photo-preview-wrap').hidden = false;
+  status('Photo ready. It will inherit this memory’s privacy setting.');
+});
+$('photo-discard')?.addEventListener('click', clearPhotoDraft);
 $('create-memory').onsubmit = run(async () => {
   if (recorder) throw new Error('Stop recording before saving.');
-  const familyId = $('families').value, authorId = user.id, draft = audioDraft;
+  const familyId = $('families').value, authorId = user.id, draft = audioDraft, selectedPhoto = photoDraft, caption = ($('photo-caption')?.value || '').trim().slice(0, 200);
   const memory = checked(await client.from('virasat_family_memories').insert({ family_id: familyId, author_id: authorId, content: $('memory').value, audience: $('audience').value }).select('id').single());
   if (draft) {
     try {
@@ -700,7 +779,13 @@ $('create-memory').onsubmit = run(async () => {
       checked(await client.from('virasat_voice_recordings').insert({ memory_id: memory.id, audio_base64: base64, mime_type: draft.type }));
     } catch (error) { status(`Text saved, but audio did not: ${error.message}. Please try a new recording.`); await refreshMemories(); return; }
   }
-  $('memory').value = ''; clearRecording(); await refreshMemories(); status('Memory saved.');
+  if (selectedPhoto) {
+    try {
+      const photoBase64 = await blobBase64(selectedPhoto);
+      checked(await client.from('virasat_family_memory_photos').insert({ memory_id: memory.id, photo_base64: photoBase64, mime_type: selectedPhoto.type, caption }));
+    } catch (error) { status(`Memory saved, but photo did not: ${error.message}.`); clearPhotoDraft(); await refreshMemories(); return; }
+  }
+  $('memory').value = ''; clearRecording(); clearPhotoDraft(); await refreshMemories(); status('Memory saved.');
 });
 client.auth.getSession().then(({ data, error }) => { if (error) throw error; return showSession(data.session); }).catch(error => status(error.message));
 client.auth.onAuthStateChange((_event, session) => { setTimeout(() => showSession(session).catch(error => status(error.message)), 0); });
