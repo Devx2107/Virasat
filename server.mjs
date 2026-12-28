@@ -301,6 +301,11 @@ const server = createServer(async (request, response) => {
         return send(response, 503, { error: 'Identity verification is temporarily unavailable.' });
       }
     }
+    if (request.method === 'GET' && url.pathname === '/favicon.ico') {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0b1126"/><path d="M16 5 25 16 16 27 7 16Z" fill="#ffaf32" fill-opacity=".22" stroke="#ffd36e" stroke-width="2"/><circle cx="16" cy="16" r="4" fill="#ffd36e"/></svg>`;
+      response.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' });
+      return response.end(svg);
+    }
     if (request.method === 'GET' && url.pathname === '/api/health') {
       return send(response, 200, { ok: true, sarvamConfigured: Boolean(key), uptimeS: Math.floor(process.uptime()) });
     }

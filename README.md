@@ -74,14 +74,14 @@ Runs **59 passing unit tests** across 21 test files covering placement, store pe
 ## Demo walkthroughs
 
 ### 1. Voice-to-world (Checkpoint 2)
-1. Click **Record a memory** (or **Try the sample memory ↗** without a key).
+1. Click **Try sample** below the courtyard (or **Record memory** inside **Open Studio → Journal**).
 2. Say `"आँगन में नीम का पेड़ था। उसके नीचे एक पुरानी लाल चारपाई थी।"` — watch the transcript and translucent labeled preview appear over the clouds.
 3. Try dragging an object (including toward the doorway/gate to see the clear-spot suggestion), recolouring it, using **Undo**, replaying draft audio, and clicking **Confirm**.
-4. Walk with `WASD` / arrow keys to the gold clue markers. Local clouds part with a warm settle glow. Press **`E`** near a revealed object to open its **Evidence card** (exact quote, speech vs storyteller edit tags, Mayura translate, Bulbul listen, owner-only audience & withdraw).
+4. Walk with `WASD` / arrow keys (or touch D-pad / tap on mobile) to the gold clue markers. Local clouds part with a warm settle glow. Press **`E`** (`Inspect nearby`) near a revealed object to open **Active Evidence** (exact quote, speech vs storyteller edit tags, **Translate**, **Listen**, **Check certainty**, owner-only audience & withdraw).
 
 ### 2. Persistent multiplayer & permissions
-- Open a second tab at `http://127.0.0.1:8784/?as=dadi` (or switch **As** in the header) to see both relatives walking in the courtyard with live proximity awareness.
-- Switch to **Mausi (guest)** to verify private memories (`Nana’s brass lantern`) and family-only destinations (`Lahore`) disappear completely with no leaked clues or cloud gaps.
+- Open a second tab at `https://virasat-23pt.onrender.com/?as=dadi` (or switch **Viewing as** in the header) to see both relatives walking in the courtyard with live proximity awareness.
+- Switch to **Mausi · Invited guest** to verify private memories (`Nana’s brass lantern`), family heirlooms, and family-only destinations (`Lahore`) disappear completely with no leaked clues or cloud gaps.
 - Confirm or withdraw a memory as its owner to watch connected browsers rebuild live and restore clouds where the last evidence disappears.
 
 ### 3. The Ancestral Home journey
