@@ -24,10 +24,10 @@
           <div id="search-results" class="search-pop" hidden role="listbox"></div>
         </div>
         <label class="viewer-pick" for="viewer">
-          <span>Demo as</span>
+          <span>Viewing as</span>
           <select id="viewer" aria-label="Active family member"></select>
         </label>
-        <span class="live" id="connection">Checking Sarvam…</span>
+        <span class="live" id="connection" title="Live voice &amp; AI status">Connecting…</span>
         <button class="outline icon-btn" id="settings" title="Sarvam connection" aria-label="Sarvam connection">⚙</button>
       </div>
     </header>
@@ -36,7 +36,7 @@
         <section class="game" aria-label="World view">
           <div class="stage-head">
             <div>
-              <p class="overline">THE FAMILY MUSEUM</p>
+              <p class="overline">A SAMPLE FAMILY HOME · FICTIONAL</p>
               <h1 id="scene-title">The ancestral home</h1>
             </div>
             <div class="stage-meta">
@@ -50,17 +50,17 @@
           </div>
           <div class="journey-bar" id="journey-bar" aria-label="Guided first journey">
             <div class="journey-top">
-              <span class="journey-mode"><strong>Demo museum</strong> · fictional identities</span>
-              <a class="journey-switch" href="/family">Use real Family space ↗</a>
+              <span class="journey-mode"><strong>Sample courtyard</strong> · fictional family stories to explore</span>
+              <a class="journey-switch" href="/family">Open your family space ↗</a>
             </div>
             <div class="journey-steps" id="journey-steps">
-              <button type="button" class="j-step" data-jstep="sample"><span>1</span> Try sample</button>
-              <button type="button" class="j-step" data-jstep="explore"><span>2</span> Explore</button>
-              <button type="button" class="j-step" data-jstep="question"><span>3</span> Find question</button>
-              <button type="button" class="j-step" data-jstep="invite"><span>4</span> Invite relative</button>
-              <button type="button" class="j-step" data-jstep="reply"><span>5</span> See reply</button>
+              <button type="button" class="j-step" data-jstep="sample"><span>1</span> Place a memory</button>
+              <button type="button" class="j-step" data-jstep="explore"><span>2</span> Walk &amp; reveal</button>
+              <button type="button" class="j-step" data-jstep="question"><span>3</span> Follow a clue</button>
+              <button type="button" class="j-step" data-jstep="invite"><span>4</span> Ask a relative</button>
+              <button type="button" class="j-step" data-jstep="reply"><span>5</span> Read reply</button>
             </div>
-            <p class="journey-next" id="journey-next">Start here: click <strong>1 · Try sample</strong> to place a memory in the courtyard.</p>
+            <p class="journey-next" id="journey-next">New here? Click <strong>1 · Place a memory</strong> to watch Dadi’s neem tree appear in the courtyard.</p>
           </div>
           <div class="frame">
             <canvas id="map" width="400" height="272" tabindex="0" aria-label="Walk with arrow keys or WASD. Approach a clue to reveal a memory. Press E to replay a nearby memory."></canvas>
@@ -88,15 +88,15 @@
           </div>
 
           <div class="tab-panel" id="panel-journal" role="tabpanel">
-            <p class="intro">Describe something you remember. It takes shape in the shared courtyard.</p>
+            <p class="intro">Speak or type a memory — watch it take shape in the courtyard.</p>
             <button id="record" class="primary"><span class="mic-dot"></span> Record a memory</button>
-            <button id="example" class="text-button">Try the sample memory ↗</button>
+            <button id="example" class="text-button">Try Dadi’s neem tree memory ↗</button>
             <form id="editor">
               <label for="transcript">Transcript</label>
               <textarea id="transcript" maxlength="4000" rows="3" placeholder="Listen to a recording or paste a memory…"></textarea>
               <audio id="draft-audio" controls hidden aria-label="Draft recording playback"></audio>
               <div id="dictate-row" class="vote-row" hidden>
-                <button type="button" id="dictate-btn" class="mini">Clean with Dictate</button>
+                <button type="button" id="dictate-btn" class="mini" title="Refine family names &amp; Hindi words via Sarvam Dictate">Clean names &amp; words</button>
                 <small id="dictate-status"></small>
               </div>
               <button type="button" id="interpret" class="outline">Preview from text</button>
@@ -157,9 +157,9 @@
                 <div class="evidence-tools">
                   <label for="ev-language">Read in</label>
                   <select id="ev-language" aria-label="Translation language"></select>
-                  <button type="button" class="mini" id="ev-translate">Translate (Mayura)</button>
-                  <button type="button" class="mini" id="ev-speak">Listen (Bulbul)</button>
-                  <button type="button" class="mini" id="ev-prism">Claim check (Prism)</button>
+                  <button type="button" class="mini" id="ev-translate" title="Translate across 10 Indian languages via Mayura v1">Translate</button>
+                  <button type="button" class="mini" id="ev-speak" title="Read aloud via Bulbul v3">Listen</button>
+                  <button type="button" class="mini" id="ev-prism" title="Score recall certainty via Sarvam Prism">Check certainty</button>
                 </div>
                 <div class="ev-sub-actions">
                   <button type="button" class="mini" id="ev-ask">Ask about this</button>
@@ -350,7 +350,7 @@
           </div>
         </aside>
       </div>
-      <footer><span>Virasat · Call Family More</span><span>Sarvam Saaras · 105B · Prism · Dictate · Embeddings · Mayura · Bulbul · Document AI</span></footer>
+      <footer><span>Virasat · Call Family More</span><span>Powered by Sarvam AI · Saaras · 105B · Prism · Dictate · Embeddings · Mayura · Bulbul · Document AI</span></footer>
     </main>
   </div>
   <dialog id="api-dialog">

@@ -44,12 +44,12 @@ const sceneNotes={
 // Guided 5-step stranger-ready journey state
 const journey={sample:false,explore:false,question:false,invite:false,reply:false};
 const journeyHints={
-  sample:'Start here: click <strong>1 · Try sample</strong> to place a memory in the courtyard.',
-  explore:'Walk with <strong>WASD / Arrows</strong> to a gold marker (or click a revealed discovery) and press <strong>E</strong>.',
-  question:'Click <strong>3 · Find question</strong> to infer a source, subject & question in Guide.',
-  invite:'Open the invite link via <strong>4 · Invite relative</strong> in a second tab and send a reply.',
-  reply:'Waiting for your relative’s perspective — reply in the invite tab to see it land here live.',
-  complete:'<strong>Journey complete!</strong> Try switching <strong>Demo as</strong> to Mausi (guest) to check privacy, or open <a href="/family">Family space ↗</a>.',
+  sample:'New here? Click <strong>1 · Place a memory</strong> to watch Dadi’s neem tree appear in the courtyard.',
+  explore:'Walk with <strong>WASD / Arrows</strong> to a glowing gold clue (or pick a memory on the right) and press <strong>E</strong>.',
+  question:'Click <strong>3 · Follow a clue</strong> to see how Virasat turns a hearsay story into a gentle question.',
+  invite:'Open the private link in <strong>4 · Ask a relative</strong> in a second tab and send a reply.',
+  reply:'Waiting for your relative’s words — reply in the invite tab to watch it arrive here.',
+  complete:'<strong>You’ve walked the whole path!</strong> Switch <strong>Viewing as</strong> to Mausi to see private memories stay hidden, or visit <a href="/family">Family space ↗</a>.',
 };
 function updateJourney(){
   if(!document.getElementById('journey-steps'))return;
@@ -221,7 +221,7 @@ function applySnapshot(data){
   state.destinations=data.destinations;
   // Populate viewer & capsule dropdowns once or keep selection synced
   if(!$('viewer').options.length){
-    $('viewer').replaceChildren(...data.members.map(m=>new Option(`${m.name} (${m.role==='organizer'?'org':m.role})`,m.id)));
+    $('viewer').replaceChildren(...data.members.map(m=>new Option(`${m.name} · ${m.relation}`,m.id)));
   }
   $('viewer').value=viewerId;
   if(!$('cap-recipient').options.length){
@@ -428,11 +428,11 @@ function renderEvidence(item){
   const addTag=(text,kind='speech')=>{
     const s=document.createElement('span');s.className='tag';s.dataset.kind=kind;s.textContent=text;tags.push(s);
   };
-  if(item.kind==='unknown')addTag('Memory marker · custom object','speech');
-  if(item.age)addTag(`Age: ${item.age}`,'speech');
+  if(item.kind==='unknown')addTag('Custom keepsake','speech');
+  if(item.age)addTag(item.age==='old'?'Older piece':'Newer piece','speech');
   if(item.manualColor)addTag(`Edited colour: ${item.inferredColor||'natural'} → ${item.color||'natural'}`,'edit');
   else if(item.color)addTag(`Colour: ${item.color}`,'speech');
-  if(item.fixed)addTag('Moved by storyteller','edit');
+  if(item.fixed)addTag('Placed by hand','edit');
   else if(item.approximate)addTag('Approximate spot','speech');
   if(item.corrected)addTag('Transcript edited','edit');
   if(item.audience==='private')addTag('Private','edit');
@@ -1122,9 +1122,9 @@ function renderStories(){
     box.innerHTML=`<h4>${escapeHtml(s.title)}</h4>
       <div class="neutral-q"><strong>Question first:</strong> ${escapeHtml(s.neutralQuestion)}</div>`;
     const qRow=document.createElement('div');qRow.className='vote-row';
-    const speakQ=document.createElement('button');speakQ.type='button';speakQ.className='mini';speakQ.textContent='Listen (Bulbul)';
+    const speakQ=document.createElement('button');speakQ.type='button';speakQ.className='mini';speakQ.textContent='Listen';speakQ.title='Read question aloud via Bulbul v3';
     speakQ.addEventListener('click',()=>speakText(s.neutralQuestion,'en-IN',speakQ));
-    const askLink=document.createElement('button');askLink.type='button';askLink.className='mini';askLink.textContent='Ask via invite';
+    const askLink=document.createElement('button');askLink.type='button';askLink.className='mini';askLink.textContent='Ask a relative';
     askLink.addEventListener('click',async()=>{
       const r=await fetch(`/api/invitations?as=${encodeURIComponent(viewerId)}`,{
         method:'POST',headers:{'Content-Type':'application/json'},
@@ -1136,7 +1136,7 @@ function renderStories(){
         document.querySelector('[data-tab="invite"]').click();
       }
     });
-    const cmpBtn=document.createElement('button');cmpBtn.type='button';cmpBtn.className='mini';cmpBtn.textContent='Compare (105B + Prism)';
+    const cmpBtn=document.createElement('button');cmpBtn.type='button';cmpBtn.className='mini';cmpBtn.textContent='Compare accounts';cmpBtn.title='Compare accessible accounts via Sarvam 105B + Prism';
     const cmpBox=document.createElement('p');cmpBox.className='evidence-sub';cmpBox.hidden=true;
     const prismBox=document.createElement('div');prismBox.className='prism-bars';prismBox.hidden=true;
     cmpBtn.addEventListener('click',async()=>{
@@ -1169,7 +1169,7 @@ function renderStories(){
         <p>“${escapeHtml(acc.quote)}”</p>
         ${acc.translation?`<small>${escapeHtml(acc.translation)}</small>`:''}`;
       const tools=document.createElement('div');tools.className='vote-row';
-      const trBtn=document.createElement('button');trBtn.type='button';trBtn.className='mini';trBtn.textContent='Translate (Mayura)';
+      const trBtn=document.createElement('button');trBtn.type='button';trBtn.className='mini';trBtn.textContent='Translate';trBtn.title='Translate via Mayura v1';
       const trOut=document.createElement('small');trOut.hidden=true;
       trBtn.addEventListener('click',async()=>{
         trOut.hidden=false;trOut.textContent='Translating…';
@@ -1180,7 +1180,7 @@ function renderStories(){
           trOut.textContent=`Mayura: ${d.translatedText}`;
         }catch(err){trOut.textContent=err.message;}
       });
-      const spBtn=document.createElement('button');spBtn.type='button';spBtn.className='mini';spBtn.textContent='Play (Bulbul)';
+      const spBtn=document.createElement('button');spBtn.type='button';spBtn.className='mini';spBtn.textContent='Listen';spBtn.title='Read aloud via Bulbul v3';
       spBtn.addEventListener('click',()=>speakText(acc.quote,acc.language||'en-IN',spBtn));
       tools.append(trBtn,spBtn);
       if(acc.audioUrl){
@@ -1751,7 +1751,10 @@ canvas.addEventListener('pointercancel',()=>{if(drag)state.draft=drag.before;dra
 
 function connection(configured){
   keyReady=configured;
-  $('connection').textContent=configured?'Sarvam key set':'Sarvam not connected';
+  $('connection').textContent=configured?'Voice ready':'Offline mode';
+  $('connection').title=configured
+    ?'Sarvam AI connected (Saaras · 105B · Prism · Dictate · Embeddings · Mayura · Bulbul · Document AI)'
+    :'Connect a Sarvam API key to enable live voice and AI';
   $('connection').dataset.ready=String(configured);
 }
 async function updateKey(key){

@@ -69,7 +69,7 @@ Ready-to-use deployment files are included: `render.yaml` (Render Web Service bl
 npm test
 ```
 
-Runs **54 passing unit tests** across 18 test files covering placement, store permissions, onboarding/curation (including trim & crosstalk rebuilds), photos & age capsules, scoped search & partial withdrawal, guest receipt self-withdrawal, group-safe gathering intersection, rejected-theory dismissal & separate stories, heirloom sprites & multi-version shutter colours, languages (`10 Indian languages + English`), Document AI, hybrid pixel art, hosting guards, Supabase identity/source loaders, and live family revocation.
+Runs **55 passing unit tests** across 19 test files covering placement, store permissions, onboarding/curation (including trim & crosstalk rebuilds), photos & age capsules, scoped search & partial withdrawal, guest receipt self-withdrawal, group-safe gathering intersection, rejected-theory dismissal & separate stories, heirloom sprites & multi-version shutter colours, languages (`10 Indian languages + English`), Document AI, hybrid pixel art, hosting guards, Supabase identity/source loaders, and live family revocation.
 
 ## Demo walkthroughs
 
@@ -101,3 +101,13 @@ Runs **54 passing unit tests** across 18 test files covering placement, store pe
 - `public/app.js` — UI state, voice capture integration, live WebSocket sync, and all 6 museum tabs.
 - `public/mic.js` & `public/pcm.js` — AudioWorklet 16 kHz PCM streaming capture with WAV replay buffer and mic recovery.
 - `public/invite.html` & `public/invite.js` — standalone private voice-invitation reply page.
+
+## Family question invitations
+
+Apply migrations through 202612270008_family_questions.sql. From an owned investigation choose **Ask family a question**, review it, and explicitly share it with the family. Copy the question link to a relative who has signed in and joined that family. Their text reply is saved as their family-visible memory. The asker can add it to the investigation and compare again; this clears the old AI result and stops any previously shared source selection so it can be reviewed again. Closing a question leaves the replies as memories. Question links are not family membership invitations. For a voice reply, record and review a local draft, optionally transcribe it with Saaras, then explicitly share the recording and transcript with the family. Playback uses the same memory access rules; audio and transcript are saved together by migration 202612280009_family_voice_replies.sql. Questions can be read aloud with Bulbul in the chosen voice language (this does not translate them). Two-account end-to-end verification remains outstanding.
+
+An author can also attach an existing voice memory to a family question. Confirming shares both its audio and transcript with the family; migration 202612280010_attach_voice_reply.sql applies that visibility change and the link atomically.
+
+## Real voice discoveries
+
+Apply `202612280011_family_memory_art.sql`. On one of your saved voice memories, choose **Create courtyard discovery**. This sends its transcript to Sarvam only after confirmation. Review the suggested object, label, colour and position in the courtyard preview; **Approve discovery** saves one object with the memory's existing audience. Walk to its marker to reveal it, then use **Hear the nearby memory** for its original audio. The courtyard currently displays up to six accessible memories and one approved object per memory; the layout is illustrative, not a historical claim. Editing the transcript or deleting its recording removes the approval. Changes to the memory's audience also control visibility of its object. A real two-account walkthrough still needs verification.
