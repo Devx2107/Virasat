@@ -198,6 +198,19 @@ button[type="button"]:not(#save-memory):not(#compare-family):hover:not(:disabled
   color: #f9ebd0;
 }
 
+.evidence-card {
+  margin: 12px 0 18px;
+  padding: 16px;
+  border: 1px solid var(--line-gold);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.evidence-card h3 { margin: 0 0 4px; }
+.evidence-card p { margin: 6px 0; overflow-wrap: anywhere; }
+.evidence-card #evidence-meta, .evidence-card .evidence-label, .evidence-card #evidence-audio-status { color: var(--muted); font-size: 12px; }
+.evidence-card button { margin: 8px 8px 0 0; }
+.memory:focus { outline: 2px solid var(--gold); outline-offset: 4px; }
+
 .memory {
   border-top: 1px solid var(--line);
   padding: 14px 0;

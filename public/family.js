@@ -15,6 +15,7 @@ const pendingDiscoveries = new Set();
 let accessibleMemories = [];
 let accessibleArtwork = [];
 let nearbyMemoryId = null;
+let activeEvidenceId = null;
 let currentComparison = null;
 let audioDraft = null, audioUrl = '', recorder = null, recorderStream = null, recordTimer = null, recordingGeneration = 0;
 let questionVoice = null, questionVoiceGeneration = 0;
@@ -42,6 +43,12 @@ function clearRecording() {
   $('voice-discard').hidden = true; $('voice-transcribe').hidden = true; $('voice-record').textContent = 'Record audio';
 }
 const worldState = { mode: 'explore', scene: 'courtyard', era: 'twilight', viewerColor: '#607e72', draft: [], saved: [], peers: [], destinations: [], selected: null, suggestion: null };
+function closeEvidence() {
+  activeEvidenceId = null;
+  $('evidence-card').hidden = true;
+  $('evidence-title').textContent = ''; $('evidence-meta').textContent = ''; $('evidence-text').textContent = ''; $('evidence-audio-status').textContent = '';
+  const audio = $('nearby-audio'); audio.pause(); audio.removeAttribute('src'); audio.hidden = true;
+}
 let discoveryRefresh = 0;
 let memoryUpdateTimer = null, memoryUpdatePending = false;
 const live = createFamilyLive({
@@ -94,9 +101,9 @@ function clearMemories() {
   accessibleMemories = [];
   accessibleArtwork = [];
   nearbyMemoryId = null;
+  closeEvidence();
   $('nearby-memory').disabled = true;
   $('nearby-memory').textContent = 'Walk near a discovery to open its memory';
-  $('nearby-audio').pause(); $('nearby-audio').removeAttribute('src'); $('nearby-audio').hidden = true;
   worldState.saved = [];
   worldState.draft = [];
   $('memories').replaceChildren();
@@ -124,7 +131,7 @@ createWorld($('family-map'), () => ({ ...worldState, mode: $('family-content').h
   if (nearbyMemoryId === nextId) return;
   nearbyMemoryId = nextId;
   $('discovered').textContent = '';
-  $('nearby-audio').pause(); $('nearby-audio').removeAttribute('src'); $('nearby-audio').hidden = true;
+  closeEvidence();
   $('nearby-memory').disabled = !nextId;
   $('nearby-memory').textContent = nextId ? 'Open nearby memory' : 'Walk near a discovery to open its memory';
 }, position => live.move(position), () => {}, () => !$('family-content').hidden);
@@ -135,12 +142,44 @@ $('nearby-memory').onclick = run(async () => {
   const id = nearbyMemoryId, version = memoryVersion;
   const memory = accessibleMemories.find(item => item.id === id);
   if (!memory) throw new Error('This memory is no longer available.');
-  const recording = checked(await client.from('virasat_voice_recordings').select('audio_base64,mime_type').eq('memory_id', id).maybeSingle());
-  if (version !== memoryVersion || nearbyMemoryId !== id) return;
-  $('discovered').textContent = memory.content;
-  if (!recording) { status('This memory has text but no voice recording.'); return; }
-  const audio = $('nearby-audio'); audio.src = `data:${recording.mime_type};base64,${recording.audio_base64}`; audio.hidden = false; await audio.play();
+  closeEvidence();
+  activeEvidenceId = id;
+  $('discovered').textContent = '';
+  const artwork = accessibleArtwork.find(item => item.memory_id === id);
+  $('evidence-title').textContent = artwork ? artwork.label : 'Memory';
+  $('evidence-meta').textContent = `${memory.author_id === user?.id ? 'Your memory' : 'Family member’s memory'} · ${memory.audience === 'family' ? 'Shared with this family' : 'Private to you'}`;
+  $('evidence-text').textContent = memory.content;
+  $('evidence-audio-status').textContent = 'Loading recording…';
+  $('evidence-card').hidden = false;
+  try {
+    const recording = checked(await client.from('virasat_voice_recordings').select('audio_base64,mime_type').eq('memory_id', id).maybeSingle());
+    if (version !== memoryVersion || nearbyMemoryId !== id || activeEvidenceId !== id) return;
+    if (!recording) { $('evidence-audio-status').textContent = 'This memory has no voice recording.'; return; }
+    $('evidence-audio-status').textContent = 'Original voice recording';
+    const audio = $('nearby-audio'); audio.src = `data:${recording.mime_type};base64,${recording.audio_base64}`; audio.hidden = false;
+    try { await audio.play(); }
+    catch {
+      if (version === memoryVersion && activeEvidenceId === id) {
+        $('evidence-audio-status').textContent = 'Original voice recording — press play to listen.';
+      }
+    }
+  } catch (error) {
+    if (version === memoryVersion && activeEvidenceId === id) {
+      $('evidence-audio-status').textContent = error.message || 'Could not load the voice recording.';
+    }
+  }
 });
+$('evidence-close').onclick = () => { closeEvidence(); $('family-map').focus(); };
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || $('evidence-card').hidden) return;
+  if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+  closeEvidence(); $('family-map').focus();
+});
+$('evidence-source').onclick = () => {
+  const article = activeEvidenceId && document.getElementById(`memory-${activeEvidenceId}`);
+  if (!article) { status('This source is no longer available. Refresh the family memories.'); return; }
+  article.scrollIntoView({ behavior:'smooth', block:'center' }); article.focus({ preventScroll:true });
+};
 
 async function showSession(session) {
   live.stop();
@@ -241,7 +280,7 @@ async function refreshMemories(preserveSelection = false) {
   accessibleArtwork = artwork;
   worldState.saved = familyMarkers(rows, new Set(discoveries.map(item => item.memory_id)), artwork);
   $('memories').replaceChildren(...rows.map(row => {
-    const article = document.createElement('article'); article.className = 'memory';
+    const article = document.createElement('article'); article.className = 'memory'; article.id = `memory-${row.id}`; article.tabIndex = -1;
     const pickLabel = document.createElement('label');
     const pick = document.createElement('input'); pick.type = 'checkbox'; pick.className = 'investigation-source'; pick.value = row.id;
     pick.checked = selected.has(row.id);
