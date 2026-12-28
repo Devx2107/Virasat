@@ -1,6 +1,15 @@
 const $=id=>document.getElementById(id);
 const token=location.pathname.split('/').pop();
 const qs=new URLSearchParams(location.search);
+const ERA_THEME_COLORS={twilight:'#101420','1940s':'#1c1510',afternoon:'#f5efe3'};
+try{
+  const savedEra=localStorage.getItem('virasat_era');
+  if(savedEra && Object.hasOwn(ERA_THEME_COLORS,savedEra)){
+    document.documentElement.dataset.era=savedEra;
+    const themeMeta=document.querySelector('meta[name="theme-color"]');
+    if(themeMeta)themeMeta.setAttribute('content',ERA_THEME_COLORS[savedEra]);
+  }
+}catch{}
 let recordedBlob=null,recorder=null,chunks=[];
 let savedSpeaker='',savedAudience='private',interviewStep=1,lastAnswer='';
 let activeReceiptUrl='',activeReplyId='',activeReceipt='';

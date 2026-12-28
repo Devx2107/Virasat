@@ -6,11 +6,11 @@ Virasat helps families discover stories in each other’s voices and find a reas
 
 The local prototype turns spoken memories into a multiplayer pixel-art museum: an ancestral courtyard, a neighbourhood station, and destinations from the family’s history (starting with a fabric shop in Lahore).
 
-**Demo privacy:** The family members in the `As` selector are simulated identities. Anyone with access to this server can select any of them, including the owner of a private memory. Permission filtering demonstrates the intended experience but does not authenticate real people. Keep the server on your own computer and use fictional or consented demo material in the demo. The separate /family space provides real accounts.
+**Demo privacy:** The family members in the `Viewing as` selector (inside the left `☰ Menu` drawer) are simulated identities. Anyone with access to the demo server can select any of them, including the owner of a private memory. Permission filtering demonstrates the intended experience using fictional or consented demo material and does not authenticate real people. The separate [`/family`](https://virasat-23pt.onrender.com/family) space provides real Supabase Auth accounts.
 
 ## Real-account family space
 
-Open `/family` for the separate Supabase-backed family space. It supports email/password accounts, creating or joining a family using a single-use code that expires after seven days, and writing text memories visible either only to the author or to that family. Its courtyard draws neutral discovery markers for up to six memories the signed-in user can read; it does not invent visual details. Anyone who obtains a code can join the family, so share it privately. Family members can create invitations. Short voice recordings and editable transcripts follow the visibility of the parent memory; transcription sends audio to Sarvam. Investigations can save sources and AI comparisons privately, and share source selections only when every source is family-visible. Saved comparisons are not shared. The family owner can remove members, and signed-in members can see live courtyard movement and memory updates. Invitation revocation RPCs are included in `supabase/migrations/202612270007_family_invite_revocation.sql` (apply in Supabase SQL editor to activate the pending-code revoke UI in `/family`). Family question invitations, voice replies, owner-approved courtyard objects, and RLS-protected photo attachments (≤ 2 MB JPEG/PNG/WebP) are supported by migrations `202612270008` through `202612280012`. The original museum and its voice invitations remain a local demo, not secure family storage. Do not enter private family content there.
+Open `/family` for the separate Supabase-backed family space. It supports email/password accounts, creating or joining a family using a single-use code that expires after seven days, and writing text memories visible either only to the author or to that family. Its courtyard draws neutral discovery markers for up to six memories the signed-in user can read; it does not invent visual details. Anyone who obtains a code can join the family, so share it privately. Family members can create invitations. Short voice recordings and editable transcripts follow the visibility of the parent memory; transcription sends audio to Sarvam. Investigations can save sources and AI comparisons privately, and share source selections only when every source is family-visible. Saved comparisons are not shared. The family owner can remove members, and signed-in members can see live courtyard movement and memory updates. All migrations `202612260001` through `202612280013` are applied on the hosted Virasat Supabase project (covering invite revocation, family question invitations, voice replies, atomic voice-reply attachment, owner-approved courtyard objects, RLS-protected photo attachments ≤ 2 MB JPEG/PNG/WebP, and FK indexes/function hardening). The original museum and its voice invitations remain a fictional demo, not secure family storage. Do not enter private family content there.
 
 The database setup is in `supabase/migrations/202612260001_family_space.sql`. It was applied to the Virasat Supabase project through the SQL editor; this does not automatically register the migration in the Supabase CLI migration history. It creates new tables with row-level security and never migrates local demo data. The browser uses the project's publishable key, not a secret key. The project URL and publishable key are currently configured in `public/family.js`.
 
@@ -32,7 +32,7 @@ Memories are stored in `data/` on the machine running the server. The server is 
 
 ### Live family courtyard
 
-Apply the Supabase migrations through `202612280012_family_memory_photos.sql` before using the full authenticated family courtyard (including invite revocation, questions, voice replies, approved memory objects, and photo attachments). Members see anonymous avatars and receive changes through database events checked against current membership and memory visibility. Family-visible memory changes trigger a content-free revision, followed by an access-checked reload; edits in progress defer the reload. The family creator can remove members by member ID. Removal blocks new database reads and change events once committed; the removed person's UI checks its membership every three seconds. Previously seen data cannot be recalled. Old private-presence connections must be disconnected or expire before claiming immediate live revocation across all clients, because their earlier channel authorization may be cached. Real two-account live testing and a hosted deployment remain to be verified.
+Apply the Supabase migrations through `202612280013` when self-hosting your own Supabase project (already applied on the hosted Virasat project). Members see anonymous avatars and receive changes through database events checked against current membership and memory visibility. Family-visible memory changes trigger a content-free revision, followed by an access-checked reload; edits in progress defer the reload. The family creator can remove members by member ID. Removal blocks new database reads and change events once committed; the removed person's UI checks its membership every three seconds. Previously seen data cannot be recalled. Old private-presence connections must be disconnected or expire before claiming immediate live revocation across all clients, because their earlier channel authorization may be cached. The hosted demo and `/family` space are live on Render.
 
 Requires Node.js 18+ and the dependencies in package.json.
 
@@ -46,7 +46,7 @@ Open `http://127.0.0.1:8784/` in a desktop browser.
 ### Connect your Sarvam API key
 
 Either:
-- Click **⚙ Connection** in the top bar, paste your key, and click **Connect** (kept in memory on the local server only), then **Test key** to verify live access to `sarvam-105b`; or
+- Open the left **`☰ Menu`** drawer, click **⚙ Sarvam API key**, paste your key, and click **Connect** (kept in memory on the local server only), then **Test key** to verify live access to `sarvam-105b-conversations`; or
 - Copy `.env.example` to `.env`, set `SARVAM_API_KEY=...`, and restart `npm start`.
 
 ## Hosting safely
@@ -69,7 +69,7 @@ Ready-to-use deployment files are included: `render.yaml` (Render Web Service bl
 npm test
 ```
 
-Runs **59 passing unit tests** across 21 test files covering placement, store permissions, onboarding/curation (including trim & crosstalk rebuilds), photos & age capsules, scoped search & partial withdrawal, guest receipt self-withdrawal, group-safe gathering intersection, rejected-theory dismissal & separate stories, heirloom sprites & multi-version shutter colours, languages (`10 Indian languages + English`), Document AI, hybrid pixel art, hosting guards, Supabase identity/source loaders, and live family revocation.
+Runs **68 passing unit tests** across **24 test files** covering placement, store permissions, backend hardening (validation, status codes, path traversal, orphan cleanup, WebSocket rate limits), theme tokens & WCAG AA contrast across all 3 eras, nav-drawer keyboard guards, onboarding/curation (including trim & crosstalk rebuilds), photos & age capsules, scoped search & partial withdrawal, guest receipt self-withdrawal, group-safe gathering intersection, rejected-theory dismissal & separate stories, heirloom sprites & multi-version shutter colours, languages (`10 Indian languages + English`), Document AI, hybrid pixel art, hosting guards, Supabase identity/source loaders, and live family revocation.
 
 ## Demo walkthroughs
 
@@ -80,7 +80,7 @@ Runs **59 passing unit tests** across 21 test files covering placement, store pe
 4. Walk with `WASD` / arrow keys (or touch D-pad / tap on mobile) to the gold clue markers. Local clouds part with a warm settle glow. Press **`E`** (`Inspect nearby`) near a revealed object to open **Active Evidence** (exact quote, speech vs storyteller edit tags, **Translate**, **Listen**, **Check certainty**, owner-only audience & withdraw).
 
 ### 2. Persistent multiplayer & permissions
-- Open a second tab at `https://virasat-23pt.onrender.com/?as=dadi` (or switch **Viewing as** in the header) to see both relatives walking in the courtyard with live proximity awareness.
+- Open a second tab at `https://virasat-23pt.onrender.com/?as=dadi` (or switch **Viewing as** inside the left **`☰ Menu`** drawer) to see both relatives walking in the courtyard with live proximity awareness.
 - Switch to **Mausi · Invited guest** to verify private memories (`Nana’s brass lantern`), family heirlooms, and family-only destinations (`Lahore`) disappear completely with no leaked clues or cloud gaps.
 - Confirm or withdraw a memory as its owner to watch connected browsers rebuild live and restore clouds where the last evidence disappears.
 
@@ -98,7 +98,8 @@ Runs **59 passing unit tests** across 21 test files covering placement, store pe
 - `store.mjs` — persistent local JSON store (`data/`, gitignored) with permission filtering, migrations, capsules, stories, onboarding, gathering, and 7-day curation drafts.
 - `public/model.js` — object catalog, placement, doorway/gate protection, clear-spot search, relation resolution.
 - `public/world.js` — pixel-art renderer for **Courtyard**, **Station**, and **Lahore**, animated clouds/reveal/bonfire/clothesline, and remote multiplayer avatars.
-- `public/app.js` — UI state, voice capture integration, live WebSocket sync, and all 6 museum tabs.
+- `public/shell.css` & `public/shell.js` — shared heritage navbar, left **`☰ Menu`** drawer, semantic color tokens across 3 WCAG AA era themes (`Twilight`, `1940s`, true light `Sunlit`), typography (`Newsreader`, `Instrument Sans`, `Tiro Devanagari Hindi`, `Noto Sans Devanagari`, `IBM Plex Mono`), semantic search, and footer.
+- `public/app.js`, `public/gather.js`, `public/stories.js`, `public/capsules.js` — courtyard state & 3-tab Studio (`Journal`, `Guide`, `Invite`), plus dedicated `/gather`, `/stories`, and `/capsules` pages.
 - `public/mic.js` & `public/pcm.js` — AudioWorklet 16 kHz PCM streaming capture with WAV replay buffer and mic recovery.
 - `public/invite.html` & `public/invite.js` — standalone private voice-invitation reply page.
 

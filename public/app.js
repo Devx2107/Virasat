@@ -212,11 +212,17 @@ function setDrawerOpen(open) {
   const layout = $('app-layout');
   const drawer = $('workspace-drawer');
   const btn = $('drawer-toggle');
+  const quickBtn = $('quick-tools');
   if (layout) layout.dataset.drawerOpen = String(drawerOpen);
   if (drawer) drawer.hidden = !drawerOpen;
+  const label = drawerOpen ? 'Close Studio' : 'Open Studio';
   if (btn) {
     btn.setAttribute('aria-expanded', String(drawerOpen));
-    btn.textContent = drawerOpen ? 'Close Studio' : 'Open Studio';
+    btn.textContent = label;
+  }
+  if (quickBtn) {
+    quickBtn.setAttribute('aria-expanded', String(drawerOpen));
+    quickBtn.textContent = label;
   }
   if (!drawerOpen) $('map')?.focus();
 }
