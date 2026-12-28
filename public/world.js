@@ -761,6 +761,7 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
   requestAnimationFrame(render);
   window.addEventListener('keydown',event=>{
     if(!isActive())return;
+    if(document.querySelector?.('#nav-menu-drawer:not([hidden]), dialog[open]')) return;
     if(event.target?.closest?.('textarea,input,button,dialog,select,[data-drawer],.journal,.family-drawer')) return;
     const key=typeof event.key==='string'?event.key.toLowerCase():'';
     if(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright'].includes(key)){

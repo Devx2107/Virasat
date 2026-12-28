@@ -277,10 +277,11 @@ a:hover { text-decoration: underline; }
   align-items: center;
   gap: 4px;
   min-width: 0;
+  flex-shrink: 0;
 }
 #global-search {
-  width: 170px;
-  max-width: min(170px, 38vw);
+  width: 190px;
+  max-width: min(190px, 38vw);
   padding: 6px 12px;
   border-radius: 999px;
   font-size: 12px;
@@ -289,8 +290,6 @@ a:hover { text-decoration: underline; }
   border: 1px solid var(--line);
 }
 #global-search:focus {
-  width: 220px;
-  max-width: min(220px, 46vw);
   border-color: var(--gold);
   box-shadow: 0 0 0 3px rgba(255, 175, 50, 0.14);
   outline: none;
@@ -885,13 +884,9 @@ dialog .actions {
     gap: 6px;
   }
   #global-search {
-    width: 145px;
-    max-width: min(170px, 38vw);
+    width: min(168px, 42vw);
+    max-width: min(168px, 42vw);
     padding: 5px 10px;
-  }
-  #global-search:focus {
-    width: 185px;
-    max-width: min(210px, 46vw);
   }
   .search-pop {
     left: 0;

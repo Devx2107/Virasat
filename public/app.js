@@ -459,6 +459,7 @@ function applySnapshot(data) {
     fallbackUrl.searchParams.delete('scene');
     fallbackUrl.searchParams.set('as', viewerId);
     history.replaceState(null, '', fallbackUrl);
+    worldConn?.send?.({ event: 'move', scene: 'courtyard', x: 200, y: 210, facing: 'down' });
   }
 
   state.saved = data.objects || [];
@@ -1284,7 +1285,12 @@ function triggerInspectNearest() {
 }
 
 window.addEventListener('keydown', event => {
-  if (event.key.toLowerCase() !== 'e' || event.repeat || event.target.closest('input,textarea,button,dialog,select,[data-drawer]')) return;
+  if (
+    event.key.toLowerCase() !== 'e'
+    || event.repeat
+    || document.querySelector?.('#nav-menu-drawer:not([hidden]), dialog[open]')
+    || event.target?.closest?.('input,textarea,button,dialog,select,[data-drawer]')
+  ) return;
   triggerInspectNearest();
 });
 

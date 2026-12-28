@@ -175,6 +175,7 @@ export function initShell(options = {}) {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && navDrawer && !navDrawer.hidden) {
       e.stopPropagation();
+      e.stopImmediatePropagation();
       closeNavMenu({ restoreFocus: true });
     }
   });

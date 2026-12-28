@@ -37,12 +37,20 @@ const shell = initShell({
     }
   },
   onViewerChange(nextViewerId) {
+    micMuted = true;
+    stopLocalMic();
     clearRewindBuffer(false);
     resetRewindReview();
+    const promptOut = $('gather-prompt-out');
+    if (promptOut) {
+      promptOut.hidden = true;
+      promptOut.textContent = '';
+    }
     for (const entry of peerConns.values()) {
       try { entry.pc.close(); } catch {}
     }
     peerConns.clear();
+    renderGather();
     worldConn.switchViewer(nextViewerId);
   },
 });
