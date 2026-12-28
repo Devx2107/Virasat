@@ -29,10 +29,11 @@
         </label>
         <span class="live" id="connection" title="Live voice &amp; AI status">Connecting…</span>
         <button class="outline icon-btn" id="settings" title="Sarvam connection" aria-label="Sarvam connection">⚙</button>
+        <button type="button" class="primary drawer-toggle-btn" id="drawer-toggle" aria-expanded="false" aria-controls="workspace-drawer">Open Studio</button>
       </div>
     </header>
     <main>
-      <div class="layout">
+      <div class="layout" id="app-layout" data-drawer-open="false">
         <section class="game" aria-label="World view">
           <div class="stage-head">
             <div>
@@ -50,24 +51,44 @@
           </div>
           <div class="journey-bar" id="journey-bar" aria-label="Guided first journey">
             <div class="journey-top">
-              <span class="journey-mode"><strong>Sample courtyard</strong> · fictional family stories to explore</span>
-              <a class="journey-switch" href="/family">Open your family space ↗</a>
+              <span class="journey-mode"><strong>3-step flow:</strong> Walk &amp; discover → Place a memory → Ask, compare &amp; share</span>
+              <div class="journey-top-actions">
+                <a class="journey-switch" href="/family">Open your family space ↗</a>
+                <button type="button" class="mini" id="journey-minimize" aria-expanded="true" title="Hide or show guide">Hide</button>
+              </div>
             </div>
-            <div class="journey-steps" id="journey-steps">
-              <button type="button" class="j-step" data-jstep="sample"><span>1</span> Place a memory</button>
-              <button type="button" class="j-step" data-jstep="explore"><span>2</span> Walk &amp; reveal</button>
-              <button type="button" class="j-step" data-jstep="question"><span>3</span> Follow a clue</button>
-              <button type="button" class="j-step" data-jstep="invite"><span>4</span> Ask a relative</button>
-              <button type="button" class="j-step" data-jstep="reply"><span>5</span> Read reply</button>
+            <div id="journey-body">
+              <div class="journey-steps" id="journey-steps">
+                <button type="button" class="j-step" data-jstep="sample"><span>1</span> Place a memory</button>
+                <button type="button" class="j-step" data-jstep="explore"><span>2</span> Walk &amp; reveal</button>
+                <button type="button" class="j-step" data-jstep="question"><span>3</span> Follow a clue</button>
+                <button type="button" class="j-step" data-jstep="invite"><span>4</span> Ask a relative</button>
+                <button type="button" class="j-step" data-jstep="reply"><span>5</span> Read reply</button>
+              </div>
+              <p class="journey-next" id="journey-next">New here? Click <strong>1 · Place a memory</strong> to watch Dadi’s neem tree appear in the courtyard.</p>
             </div>
-            <p class="journey-next" id="journey-next">New here? Click <strong>1 · Place a memory</strong> to watch Dadi’s neem tree appear in the courtyard.</p>
           </div>
           <div class="frame">
-            <canvas id="map" width="400" height="272" tabindex="0" aria-label="Walk with arrow keys or WASD. Approach a clue to reveal a memory. Press E to replay a nearby memory."></canvas>
+            <canvas id="map" width="400" height="272" tabindex="0" aria-label="Walk with arrow keys, WASD, or tap. Approach a clue to reveal a memory. Press E to replay a nearby memory."></canvas>
             <span class="map-label"><span class="diamond"></span><span id="mapmode">Explore</span></span>
             <button type="button" id="portal-btn" class="portal-pill" hidden></button>
             <span id="listen-hint" class="notice" hidden></span>
             <span id="notice" class="notice" hidden></span>
+          </div>
+          <div class="stage-quick-actions" aria-label="Quick actions">
+            <button type="button" class="outline" id="quick-inspect" disabled>Inspect nearby (E)</button>
+            <button type="button" class="primary" id="quick-record"><span class="mic-dot"></span> Record memory</button>
+            <button type="button" class="outline" id="quick-sample">Try sample</button>
+            <button type="button" class="outline" id="quick-tools">Explore Tools</button>
+          </div>
+          <div id="mobile-dpad" class="mobile-dpad" aria-label="Touch movement controls">
+            <div class="dpad-grid">
+              <button type="button" class="dpad-btn" data-dx="0" data-dy="-1" aria-label="Walk up">▲</button>
+              <button type="button" class="dpad-btn" data-dx="-1" data-dy="0" aria-label="Walk left">◀</button>
+              <button type="button" class="dpad-btn dpad-inspect" id="dpad-inspect" aria-label="Inspect nearby">E</button>
+              <button type="button" class="dpad-btn" data-dx="1" data-dy="0" aria-label="Walk right">▶</button>
+              <button type="button" class="dpad-btn" data-dx="0" data-dy="1" aria-label="Walk down">▼</button>
+            </div>
           </div>
           <div class="controls">
             <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>↑↓←→</kbd> Walk</span>
@@ -77,76 +98,107 @@
             <span id="scene-note" class="scene-note">Walk through the open gate to reach the station.</span>
           </div>
         </section>
-        <aside class="journal">
-          <div class="tabs" role="tablist" aria-label="Museum panels">
-            <button type="button" role="tab" class="tab" data-tab="journal" aria-selected="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2a2 2 0 0 1 2 2v4a2 2 0 0 1-4 0V4a2 2 0 0 1 2-2Z"/><path d="M4 8a4 4 0 0 0 8 0M8 12v2"/></svg><span>Journal</span></button>
-            <button type="button" role="tab" class="tab" data-tab="guide" aria-selected="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="m10.5 5.5-1.6 3.4-3.4 1.6 1.6-3.4 3.4-1.6Z"/></svg><span>Guide</span></button>
-            <button type="button" role="tab" class="tab" data-tab="gather" aria-selected="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2c2 2.5 3.5 4.2 3.5 6.5a3.5 3.5 0 0 1-7 0c0-1.6.9-2.9 1.6-3.8.2 1 .8 1.5 1.2 1.5C7.9 6.2 8 4.4 8 2Z"/></svg><span>Gather</span></button>
-            <button type="button" role="tab" class="tab" data-tab="stories" aria-selected="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 3.5h4a1.5 1.5 0 0 1 1.5 1.5v8a1.2 1.2 0 0 0-1.2-1.2H2.5V3.5Zm11 0h-4A1.5 1.5 0 0 0 8 5v8a1.2 1.2 0 0 1 1.2-1.2h4.3V3.5Z"/></svg><span>Stories</span></button>
-            <button type="button" role="tab" class="tab" data-tab="capsules" aria-selected="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="4" width="11" height="8.5" rx="1.5"/><path d="m2.8 5 5.2 3.8L13.2 5"/></svg><span>Capsules</span></button>
-            <button type="button" role="tab" class="tab" data-tab="invite" aria-selected="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13.5 2.5 7 9m6.5-6.5-4 11-2.5-4.5L2.5 6.5l11-4Z"/></svg><span>Invite</span></button>
+        <aside class="journal" id="workspace-drawer" data-drawer aria-label="Studio drawer" hidden>
+          <div class="drawer-head">
+            <strong>Courtyard Studio</strong>
+            <button type="button" class="mini" id="drawer-close" aria-label="Close studio drawer">Close</button>
+          </div>
+          <div class="tab-groups" role="tablist" aria-label="Museum panels">
+            <div class="tab-group">
+              <span class="tab-group-label">Create &amp; Discover</span>
+              <div class="tabs tabs-2">
+                <button type="button" role="tab" class="tab" data-tab="journal" aria-selected="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2a2 2 0 0 1 2 2v4a2 2 0 0 1-4 0V4a2 2 0 0 1 2-2Z"/><path d="M4 8a4 4 0 0 0 8 0M8 12v2"/></svg><span>Journal</span></button>
+                <button type="button" role="tab" class="tab" data-tab="guide" aria-selected="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="m10.5 5.5-1.6 3.4-3.4 1.6 1.6-3.4 3.4-1.6Z"/></svg><span>Guide</span></button>
+              </div>
+            </div>
+            <div class="tab-group">
+              <span class="tab-group-label">Family &amp; Time</span>
+              <div class="tabs tabs-4">
+                <button type="button" role="tab" class="tab" data-tab="gather" aria-selected="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2c2 2.5 3.5 4.2 3.5 6.5a3.5 3.5 0 0 1-7 0c0-1.6.9-2.9 1.6-3.8.2 1 .8 1.5 1.2 1.5C7.9 6.2 8 4.4 8 2Z"/></svg><span>Gather</span></button>
+                <button type="button" role="tab" class="tab" data-tab="stories" aria-selected="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 3.5h4a1.5 1.5 0 0 1 1.5 1.5v8a1.2 1.2 0 0 0-1.2-1.2H2.5V3.5Zm11 0h-4A1.5 1.5 0 0 0 8 5v8a1.2 1.2 0 0 1 1.2-1.2h4.3V3.5Z"/></svg><span>Stories</span></button>
+                <button type="button" role="tab" class="tab" data-tab="capsules" aria-selected="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="4" width="11" height="8.5" rx="1.5"/><path d="m2.8 5 5.2 3.8L13.2 5"/></svg><span>Capsules</span></button>
+                <button type="button" role="tab" class="tab" data-tab="invite" aria-selected="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13.5 2.5 7 9m6.5-6.5-4 11-2.5-4.5L2.5 6.5l11-4Z"/></svg><span>Invite</span></button>
+              </div>
+            </div>
           </div>
 
-          <div class="tab-panel" id="panel-journal" role="tabpanel">
-            <p class="intro">Speak or type a memory — watch it take shape in the courtyard.</p>
-            <button id="record" class="primary"><span class="mic-dot"></span> Record a memory</button>
-            <button id="example" class="text-button">Try Dadi’s neem tree memory ↗</button>
-            <form id="editor">
-              <label for="transcript">Transcript</label>
-              <textarea id="transcript" maxlength="4000" rows="3" placeholder="Listen to a recording or paste a memory…"></textarea>
-              <audio id="draft-audio" controls hidden aria-label="Draft recording playback"></audio>
-              <div id="dictate-row" class="vote-row" hidden>
-                <button type="button" id="dictate-btn" class="mini" title="Refine family names &amp; Hindi words via Sarvam Dictate">Clean names &amp; words</button>
-                <small id="dictate-status"></small>
-              </div>
-              <button type="button" id="interpret" class="outline">Preview from text</button>
+          <div class="tab-panel" id="panel-journal" role="tabpanel" data-jview="record">
+            <div class="journal-subnav" role="group" aria-label="Journal views">
+              <button type="button" class="subnav-btn" data-jview-btn="record" aria-pressed="true">Record &amp; Place</button>
+              <button type="button" class="subnav-btn" data-jview-btn="memories" aria-pressed="false">Memories &amp; Photos</button>
+              <button type="button" class="subnav-btn" data-jview-btn="evidence" aria-pressed="false">Active Evidence</button>
+            </div>
+            <div class="journal-shared-strip">
               <p id="feedback" class="feedback" role="status">Set up Sarvam to record live.</p>
               <button type="button" id="retry-preview" class="mini" hidden>Retry preview</button>
-              <p id="question" class="question" hidden></p>
-              <div id="suggestion-box" class="suggestion" hidden role="status">
-                <span id="suggestion-text"></span>
-                <div class="suggestion-actions">
-                  <button type="button" class="outline" id="dismiss-suggestion">Keep spot</button>
-                  <button type="button" class="primary" id="apply-suggestion">Move there</button>
+              <audio id="audio" controls hidden aria-label="Saved memory playback"></audio>
+            </div>
+            <div class="jview-pane" data-jview-pane="record">
+              <p class="intro">Speak or type a memory — watch it take shape in the courtyard.</p>
+              <button id="record" class="primary"><span class="mic-dot"></span> Record a memory</button>
+              <button id="example" class="text-button">Try Dadi’s neem tree memory ↗</button>
+              <form id="editor">
+                <label for="transcript">Transcript</label>
+                <textarea id="transcript" maxlength="4000" rows="3" placeholder="Listen to a recording or paste a memory…"></textarea>
+                <audio id="draft-audio" controls hidden aria-label="Draft recording playback"></audio>
+                <div id="dictate-row" class="vote-row" hidden>
+                  <button type="button" id="dictate-btn" class="mini" title="Refine family names &amp; Hindi words via Sarvam Dictate">Clean names &amp; words</button>
+                  <small id="dictate-status"></small>
                 </div>
-              </div>
-              <div id="draft-controls" hidden>
-                <div id="objects"></div>
-                <div id="properties" hidden>
-                  <label for="color">Colour</label>
-                  <select id="color"></select>
-                  <small id="prop-note">Drag the selected object on the map to move it.</small>
-                  <div id="art-box" class="art-box" hidden>
-                    <button type="button" class="mini" id="propose-art">Propose pixel art</button>
-                    <div id="art-preview" class="art-preview" hidden>
-                      <img id="art-img" alt="Proposed 12x12 pixel art preview" width="48" height="48">
-                      <div class="art-meta">
-                        <small id="art-source"></small>
-                        <div class="vote-row">
-                          <button type="button" class="mini" id="accept-art">Accept sprite</button>
-                          <button type="button" class="mini" id="reject-art">Keep marker</button>
+                <button type="button" id="interpret" class="outline">Preview from text</button>
+                <p id="question" class="question" hidden></p>
+                <div id="suggestion-box" class="suggestion" hidden role="status">
+                  <span id="suggestion-text"></span>
+                  <div class="suggestion-actions">
+                    <button type="button" class="outline" id="dismiss-suggestion">Keep spot</button>
+                    <button type="button" class="primary" id="apply-suggestion">Move there</button>
+                  </div>
+                </div>
+                <div id="draft-controls" hidden>
+                  <div id="objects"></div>
+                  <div id="properties" hidden>
+                    <label for="color">Colour</label>
+                    <select id="color"></select>
+                    <small id="prop-note">Drag the selected object on the map to move it.</small>
+                    <div id="art-box" class="art-box" hidden>
+                      <button type="button" class="mini" id="propose-art">Propose pixel art</button>
+                      <div id="art-preview" class="art-preview" hidden>
+                        <img id="art-img" alt="Proposed 12x12 pixel art preview" width="48" height="48">
+                        <div class="art-meta">
+                          <small id="art-source"></small>
+                          <div class="vote-row">
+                            <button type="button" class="mini" id="accept-art">Accept sprite</button>
+                            <button type="button" class="mini" id="reject-art">Keep marker</button>
+                          </div>
                         </div>
                       </div>
                     </div>
                   </div>
+                  <label for="draft-photo" class="mt-6">Attach a family photo (optional)</label>
+                  <input id="draft-photo" type="file" accept="image/png,image/jpeg,image/webp">
+                  <label for="draft-audience" class="mt-6">Who can see this memory?</label>
+                  <select id="draft-audience">
+                    <option value="family">Family circle (excluding guests)</option>
+                    <option value="private">Only me (private draft)</option>
+                  </select>
+                  <div class="actions">
+                    <button type="button" class="outline" id="undo">Undo</button>
+                    <button type="button" class="outline" id="discard">Discard</button>
+                    <button type="button" class="primary" id="confirm">Confirm</button>
+                  </div>
                 </div>
-                <label for="draft-photo" class="mt-6">Attach a family photo (optional)</label>
-                <input id="draft-photo" type="file" accept="image/png,image/jpeg,image/webp">
-                <label for="draft-audience" class="mt-6">Who can see this memory?</label>
-                <select id="draft-audience">
-                  <option value="family">Family circle (excluding guests)</option>
-                  <option value="private">Only me (private draft)</option>
-                </select>
-                <div class="actions">
-                  <button type="button" class="outline" id="undo">Undo</button>
-                  <button type="button" class="outline" id="discard">Discard</button>
-                  <button type="button" class="primary" id="confirm">Confirm</button>
-                </div>
-              </div>
-            </form>
-            <div class="saved">
+              </form>
+            </div>
+            <div class="jview-pane saved" data-jview-pane="memories" hidden>
               <h3>Discoveries <span id="count">0</span></h3>
               <div id="discoveries"><p>Confirmed memories will appear here.</p></div>
+              <div id="photos-section" class="photos-sec" hidden>
+                <h4>Family photos</h4>
+                <div id="photos-grid" class="photos-grid"></div>
+              </div>
+            </div>
+            <div class="jview-pane" data-jview-pane="evidence" hidden>
+              <p id="evidence-empty" class="intro">Walk up to a revealed memory and press <strong>E</strong> (or pick one in <strong>Memories &amp; Photos</strong>) to read, translate, listen, or check certainty.</p>
               <div id="evidence" class="evidence" hidden>
                 <div class="evidence-head"><strong id="evidence-title"></strong><span id="evidence-origin"></span></div>
                 <img id="evidence-photo" class="ev-photo" alt="Attached family memory photo" hidden>
@@ -194,11 +246,6 @@
                     <button type="button" class="mini danger" id="ev-withdraw">Withdraw</button>
                   </div>
                 </div>
-              </div>
-              <audio id="audio" controls hidden aria-label="Saved memory playback"></audio>
-              <div id="photos-section" class="photos-sec" hidden>
-                <h4>Family photos</h4>
-                <div id="photos-grid" class="photos-grid"></div>
               </div>
             </div>
           </div>

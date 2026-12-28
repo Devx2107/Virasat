@@ -4,6 +4,12 @@ const qs=new URLSearchParams(location.search);
 let recordedBlob=null,recorder=null,chunks=[];
 let savedSpeaker='',savedAudience='private',interviewStep=1,lastAnswer='';
 let activeReceiptUrl='',activeReplyId='',activeReceipt='';
+function setInviteStep(step){
+  document.querySelectorAll('.inv-step').forEach(el=>{
+    const n=Number(el.dataset.istep);
+    el.dataset.state=n<step?'done':n===step?'active':'';
+  });
+}
 
 function blobToBase64(blob){
   return new Promise((resolve,reject)=>{
@@ -20,6 +26,7 @@ function showReceipt({ replyId, receipt, manageLink, summary }){
   $('receipt-summary').textContent=summary||'Save this private link if you ever want to return, review, or withdraw your reply.';
   $('receipt-link-text').textContent=activeReceiptUrl;
   $('receipt-panel').hidden=false;
+  setInviteStep(3);
   $('receipt-withdraw').disabled=false;
   $('receipt-withdraw').textContent='Withdraw my reply';
   try{localStorage.setItem(`virasat_receipt_${token}`,JSON.stringify({replyId,receipt,manageLink:activeReceiptUrl}));}catch{}
@@ -67,6 +74,7 @@ async function load(){
     $('reply-audience').replaceChildren(...sorted.map(opt=>new Option(opt.label,opt.id)));
     $('reply-audience').value='private';
     $('reply-form').hidden=false;
+    setInviteStep(2);
     try{
       const saved=JSON.parse(localStorage.getItem(`virasat_receipt_${token}`)||'null');
       if(saved?.replyId && saved?.receipt){

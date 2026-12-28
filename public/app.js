@@ -69,21 +69,21 @@ document.querySelectorAll('.j-step').forEach(btn=>{
   btn.addEventListener('click',()=>{
     const k=btn.dataset.jstep;
     if(k==='sample'){
-      document.querySelector('[data-tab="journal"]')?.click();
+      selectTab('journal');setJournalView('record');
       $('example')?.click();
     } else if(k==='explore'){
-      document.querySelector('[data-tab="journal"]')?.click();
+      setDrawerOpen(false);
       $('map')?.focus();
-      toast('Use WASD or Arrow keys to reach a gold marker, then press E.');
+      toast('Use WASD, Arrow keys, or tap to reach a gold marker, then press E.');
     } else if(k==='question'){
-      document.querySelector('[data-tab="guide"]')?.click();
+      selectTab('guide');
       $('guide-example')?.click();
       journey.question=true;updateJourney();
     } else if(k==='invite'){
-      document.querySelector('[data-tab="invite"]')?.click();
+      selectTab('invite');
       journey.invite=true;updateJourney();
     } else if(k==='reply'){
-      document.querySelector('[data-tab="invite"]')?.click();
+      selectTab('invite');
     }
   });
 });
@@ -129,12 +129,72 @@ function blobToBase64(blob){
 }
 
 // Tabs
+// Docked Studio drawer & Journal sub-view state
+let drawerOpen=false, journalView='record', activeTab='journal';
+function setDrawerOpen(open){
+  drawerOpen=Boolean(open);
+  const layout=$('app-layout'), drawer=$('workspace-drawer'), btn=$('drawer-toggle');
+  if(layout) layout.dataset.drawerOpen=String(drawerOpen);
+  if(drawer) drawer.hidden=!drawerOpen;
+  if(btn){
+    btn.setAttribute('aria-expanded',String(drawerOpen));
+    btn.textContent=drawerOpen?'Close Studio':'Open Studio';
+  }
+  if(!drawerOpen) $('map')?.focus();
+}
+function setJournalView(view){
+  journalView=['record','memories','evidence'].includes(view)?view:'record';
+  const panel=$('panel-journal');
+  if(panel) panel.dataset.jview=journalView;
+  document.querySelectorAll('.subnav-btn').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.jviewBtn===journalView)));
+  document.querySelectorAll('.jview-pane').forEach(p=>p.hidden=p.dataset.jviewPane!==journalView);
+  if($('evidence-empty')) $('evidence-empty').hidden=Boolean(inspectedItem);
+}
+function selectTab(target,{openDrawer=true}={}){
+  if(openDrawer) setDrawerOpen(true);
+  activeTab=target;
+  document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===target)));
+  document.querySelectorAll('.tab-panel').forEach(p=>p.hidden=p.id!==`panel-${target}`);
+}
+$('drawer-toggle')?.addEventListener('click',()=>setDrawerOpen(!drawerOpen));
+$('drawer-close')?.addEventListener('click',()=>setDrawerOpen(false));
+$('quick-tools')?.addEventListener('click',()=>setDrawerOpen(!drawerOpen));
+$('quick-record')?.addEventListener('click',()=>{selectTab('journal');setJournalView('record');$('record')?.click();});
+$('quick-sample')?.addEventListener('click',()=>{selectTab('journal');setJournalView('record');$('example')?.click();});
+$('quick-inspect')?.addEventListener('click',()=>triggerInspectNearest());
+$('journey-minimize')?.addEventListener('click',()=>{
+  const body=$('journey-body'), btn=$('journey-minimize');
+  const nextHidden=!body.hidden;
+  body.hidden=nextHidden;
+  btn.setAttribute('aria-expanded',String(!nextHidden));
+  btn.textContent=nextHidden?'Show guide':'Hide';
+});
+document.querySelectorAll('.subnav-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>setJournalView(btn.dataset.jviewBtn));
+});
+// Touch D-pad controls
+document.querySelectorAll('#mobile-dpad [data-dx]').forEach(btn=>{
+  const dx=Number(btn.dataset.dx), dy=Number(btn.dataset.dy);
+  const start=e=>{e.preventDefault();world.setDirection(dx,dy);};
+  const stop=()=>world.setDirection(0,0);
+  btn.addEventListener('pointerdown',start);
+  btn.addEventListener('pointerup',stop);
+  btn.addEventListener('pointerleave',stop);
+  btn.addEventListener('pointercancel',stop);
+});
+$('dpad-inspect')?.addEventListener('click',()=>triggerInspectNearest());
+// Tap-to-walk on courtyard canvas in Explore mode (never interferes with refine dragging)
+$('map')?.addEventListener('pointerup',e=>{
+  if(state.mode!=='explore'||drag)return;
+  const rect=$('map').getBoundingClientRect();
+  if(!rect.width||!rect.height)return;
+  const tx=(e.clientX-rect.left)*(WIDTH/rect.width);
+  const ty=(e.clientY-rect.top)*(HEIGHT/rect.height);
+  world.stepTo(tx,ty);
+});
+
 document.querySelectorAll('.tab').forEach(btn=>{
-  btn.addEventListener('click',()=>{
-    const target=btn.dataset.tab;
-    document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',String(b===btn)));
-    document.querySelectorAll('.tab-panel').forEach(p=>p.hidden=p.id!==`panel-${target}`);
-  });
+  btn.addEventListener('click',()=>selectTab(btn.dataset.tab,{openDrawer:true}));
 });
 
 // Era lighting toggle (preserves selected tab/story when switching eras or travelling)
@@ -173,7 +233,7 @@ async function runSearch(){
     b.innerHTML=`<strong>${escapeHtml(hit.title)}</strong><small>${escapeHtml(hit.type.toUpperCase())}${scoreTxt} · ${escapeHtml(hit.subtitle)}${escapeHtml(badge)}</small>`;
     b.addEventListener('click',()=>{
       if(hit.scene&&state.destinations.some(d=>d.id===hit.scene))setScene(hit.scene);
-      if(hit.tab)document.querySelector(`[data-tab="${hit.tab}"]`)?.click();
+      if(hit.tab){selectTab(hit.tab);if(hit.tab==='journal')setJournalView(hit.type==='photo'?'memories':'evidence');}
       pop.hidden=true;$('global-search').value='';
     });
     return b;
@@ -249,7 +309,7 @@ function applySnapshot(data){
   }
   if(inspectedItem){
     const stillThere=state.saved.find(o=>o.id===inspectedItem.id);
-    if(!stillThere){inspectedItem=null;state.inspectedId=null;$('evidence').hidden=true;}
+    if(!stillThere){inspectedItem=null;state.inspectedId=null;$('evidence').hidden=true;if($('evidence-empty'))$('evidence-empty').hidden=false;}
     else inspectedItem=stillThere;
   }
   renderDestinations();
@@ -308,6 +368,7 @@ $('viewer').addEventListener('change',()=>{
 
 function controls(){
   $('mapmode').textContent={explore:'Explore',remember:'Remember',refine:'Refine'}[state.mode];
+  if($('app-layout')) $('app-layout').dataset.mode=state.mode;
   $('record').disabled=connecting||finishing;
   $('record').lastChild.textContent=connecting?' Opening microphone…':finishing?' Finishing transcript…':recording?' Stop recording':' Record a memory';
   $('interpret').disabled=pending||connecting||Boolean(recording)||finishing;
@@ -390,6 +451,7 @@ function renderEvidence(item){
   evidenceTranslation=null;
   inspectedItem=item;
   state.inspectedId=item.id;
+  if($('evidence-empty')) $('evidence-empty').hidden=true;
   $('evidence').hidden=false;
   $('ev-translation').hidden=true;
   $('evidence-title').textContent=item.label;
@@ -461,7 +523,7 @@ function renderEvidence(item){
             selectedShutterVersionId=v.id;
             state.shutterColor=v.color;
           }
-          showEvidence(item);
+          renderEvidence(item);
           $('evidence-quote').hidden=false;
           $('evidence-quote').textContent=`“${v.quote}” — ${v.ownerName} (${v.color})`;
         });
@@ -552,19 +614,25 @@ $('ev-close')?.addEventListener('click',()=>{
   $('evidence').hidden=true;
   inspectedItem=null;
   state.inspectedId=null;
+  setJournalView('memories');
   $('map').focus();
 });
 
 document.addEventListener('keydown',e=>{
   if(e.key!=='Escape')return;
-  if(!$('search-results').hidden)return;
+  if(!$('search-results').hidden){$('search-results').hidden=true;return;}
   if($('api-dialog')?.open)return;
   if(document.activeElement && ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))return;
-  if(!$('evidence').hidden){
+  if(!$('evidence').hidden && drawerOpen){
     $('evidence').hidden=true;
     inspectedItem=null;
     state.inspectedId=null;
+    setJournalView('memories');
     $('map').focus();
+    return;
+  }
+  if(drawerOpen){
+    setDrawerOpen(false);
   }
 });
 
@@ -598,7 +666,7 @@ $('ev-ask')?.addEventListener('click',async()=>{
     const d=await r.json();
     journey.question=true;journey.invite=true;updateJourney();
     toast(`Invite link ready: ${d.link}`);
-    document.querySelector('[data-tab="invite"]')?.click();
+    selectTab('invite');
   }
 });
 
@@ -652,6 +720,8 @@ $('ev-withdraw').addEventListener('click',async()=>{
 function inspect(item){
   if(!item)return;
   journey.explore=true;updateJourney();
+  selectTab('journal');
+  setJournalView('evidence');
   renderEvidence(item);
   const note=item.quote||item.transcript;
   feedback(`${item.label} · ${note}${item.approximate?' · Approximate placement.':''}`);
@@ -736,7 +806,7 @@ $('guide-ask').addEventListener('click',async()=>{
     const d=await r.json();
     journey.question=true;journey.invite=true;updateJourney();
     toast(`Invite link ready in Invite tab: ${d.link}`);
-    document.querySelector('[data-tab="invite"]').click();
+    selectTab('invite');
   }
 });
 
@@ -939,7 +1009,7 @@ $('rewind-save')?.addEventListener('click',()=>{
   const clip=new Blob(rewindChunks.map(c=>c.blob),{type:mime});
   sourceAudio=clip;
   setDraftAudio(clip);
-  document.querySelector('[data-tab="journal"]')?.click();
+  selectTab('journal');setJournalView('record');
   toast('Saved last post-consent buffer to Journal for review.');
 });
 $('rewind-clear')?.addEventListener('click',()=>clearRewindBuffer(true));
@@ -1133,7 +1203,7 @@ function renderStories(){
       if(r.ok){
         const d=await r.json();
         toast(`Invite link ready: ${d.link}`);
-        document.querySelector('[data-tab="invite"]').click();
+        selectTab('invite');
       }
     });
     const cmpBtn=document.createElement('button');cmpBtn.type='button';cmpBtn.className='mini';cmpBtn.textContent='Compare accounts';cmpBtn.title='Compare accessible accounts via Sarvam 105B + Prism';
@@ -1520,6 +1590,10 @@ const world=createWorld(
     const hint=$('listen-hint');
     if(item && $('notice').hidden){hint.textContent=`Press E · Listen to ${item.label}`;hint.hidden=false;}
     else hint.hidden=true;
+    if($('quick-inspect')){
+      $('quick-inspect').disabled=!item;
+      $('quick-inspect').textContent=item?`Inspect ${item.label} (E)`:'Inspect nearby (E)';
+    }
   },
   sendMove,
   portal=>{
@@ -1535,12 +1609,16 @@ const world=createWorld(
   }
 );
 
-window.addEventListener('keydown',event=>{
-  if(event.key.toLowerCase()!=='e'||event.repeat||event.target.closest('input,textarea,button,dialog,select'))return;
+function triggerInspectNearest(){
   const closest=state.saved.filter(x=>(x.scene||'courtyard')===state.scene&&x.revealed&&!x.offMap)
     .map(item=>({item,distance:Math.hypot(item.x-world.x,item.y-world.y)}))
     .sort((a,b)=>a.distance-b.distance)[0];
-  if(closest?.distance<43)inspect(closest.item);
+  if(closest?.distance<46)inspect(closest.item);
+  else toast('Walk closer to a revealed memory to inspect it.');
+}
+window.addEventListener('keydown',event=>{
+  if(event.key.toLowerCase()!=='e'||event.repeat||event.target.closest('input,textarea,button,dialog,select,[data-drawer]'))return;
+  triggerInspectNearest();
 });
 
 for(const [value,label] of [['','Natural'],...Object.keys(colors).map(value=>[value,value[0].toUpperCase()+value.slice(1)])]){
@@ -1617,6 +1695,7 @@ $('transcript').addEventListener('input',()=>{
 });
 $('interpret').addEventListener('click',()=>interpret($('transcript').value));
 $('example').addEventListener('click',()=>{
+  selectTab('journal');setJournalView('record');
   resetDraft();$('transcript').value=exampleText;
   preview(exampleObjects,'Sample',exampleText);
   journey.sample=true;updateJourney();

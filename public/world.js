@@ -550,7 +550,20 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
     const c=document.createElement('canvas');c.width=WIDTH;c.height=HEIGHT;draw(c.getContext('2d'));bgs[name]=c;
   }
   const keys=new Set();
-  const player={x:204,y:188,facing:'down'};
+  const touchDir={x:0,y:0};
+  let moveTarget=null;
+  const player={
+    x:204,y:188,facing:'down',
+    setDirection(dx=0,dy=0){
+      touchDir.x=Math.max(-1,Math.min(1,Number(dx)||0));
+      touchDir.y=Math.max(-1,Math.min(1,Number(dy)||0));
+      if(touchDir.x||touchDir.y) moveTarget=null;
+    },
+    stepTo(tx,ty){
+      const sx=Number(tx), sy=Number(ty);
+      if(Number.isFinite(sx)&&Number.isFinite(sy)) moveTarget={x:sx,y:sy};
+    },
+  };
   let last=0,lastScene='courtyard',lastSend=0;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Clouds sit over discovery zones per scene, keeping central paths clear.
@@ -565,15 +578,22 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
     const scene=state.scene||'courtyard';
     if(scene!==lastScene){
       lastScene=scene;
+      moveTarget=null;
       cloudClearTime.clear();
       player.x=scene==='station'?60:scene==='lahore'?200:204;
       player.y=scene==='station'?154:scene==='lahore'?196:188;
       player.facing=scene==='station'?'right':'up';
     }
     const delta=Math.min(32,time-last||16);last=time;
-    let dx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
-    let dy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));
-    if(state.mode==='refine')dx=dy=0;
+    let dx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'))+touchDir.x;
+    let dy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'))+touchDir.y;
+    if(dx||dy) moveTarget=null;
+    else if(moveTarget){
+      const mdx=moveTarget.x-player.x, mdy=moveTarget.y-player.y;
+      if(Math.hypot(mdx,mdy)<5) moveTarget=null;
+      else { dx=mdx; dy=mdy; }
+    }
+    if(state.mode==='refine'){ dx=dy=0; moveTarget=null; }
     const savedInScene=state.saved.filter(i=>(i.scene||'courtyard')===scene);
     if(dx||dy){
       player.facing=dx?(dx<0?'left':'right'):(dy<0?'up':'down');
@@ -741,7 +761,7 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
   requestAnimationFrame(render);
   window.addEventListener('keydown',event=>{
     if(!isActive())return;
-    if(event.target?.closest?.('textarea,input,button,dialog,select')) return;
+    if(event.target?.closest?.('textarea,input,button,dialog,select,[data-drawer],.journal,.family-drawer')) return;
     const key=typeof event.key==='string'?event.key.toLowerCase():'';
     if(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright'].includes(key)){
       event.preventDefault();
@@ -749,7 +769,7 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
     }
   });
   window.addEventListener('keyup',event=>{if(typeof event.key==='string')keys.delete(event.key.toLowerCase());});
-  window.addEventListener('blur',()=>keys.clear());
-  for(const name of ['focusin','pointerdown'])window.addEventListener(name,()=>keys.clear());
+  window.addEventListener('blur',()=>{keys.clear();touchDir.x=0;touchDir.y=0;moveTarget=null;});
+  for(const name of ['focusin','pointerdown'])window.addEventListener(name,()=>{keys.clear();});
   return player;
 }

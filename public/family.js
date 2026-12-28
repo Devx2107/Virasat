@@ -125,7 +125,7 @@ function clearMemories() {
   $('family-comparison').textContent = '';
   currentComparison = null;
 }
-createWorld($('family-map'), () => ({ ...worldState, mode: $('family-content').hidden ? 'refine' : 'explore' }), async id => {
+const familyWorld = createWorld($('family-map'), () => ({ ...worldState, mode: $('family-content').hidden ? 'refine' : 'explore' }), async id => {
   const marker = worldState.saved.find(item => item.id === id);
   const memory = accessibleMemories.find(item => item.id === id);
   if (!marker || !memory || !user || pendingDiscoveries.has(id)) return;
@@ -202,7 +202,51 @@ document.addEventListener('keydown', event => {
   if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
   closeEvidence(); $('family-map').focus();
 });
+// Family drawer state & 4-tab navigation
+let famDrawerOpen = false;
+function setFamilyDrawerOpen(open) {
+  famDrawerOpen = Boolean(open);
+  const layout = $('family-layout'), drawer = $('family-drawer'), toggle = $('fam-drawer-toggle');
+  if (layout) layout.dataset.drawerOpen = String(famDrawerOpen);
+  if (drawer) drawer.hidden = !famDrawerOpen;
+  if (toggle) {
+    toggle.setAttribute('aria-expanded', String(famDrawerOpen));
+    toggle.textContent = famDrawerOpen ? 'Close Tools' : 'Open Family Tools';
+  }
+}
+function selectFamilyTab(tab, openDrawer = true) {
+  if (openDrawer) setFamilyDrawerOpen(true);
+  document.querySelectorAll('.fam-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.ftab === tab)));
+  document.querySelectorAll('.fam-panel').forEach(p => p.hidden = p.id !== `fpanel-${tab}`);
+  if (tab === 'investigate') updateSelectedSourcesSummary();
+}
+function updateSelectedSourcesSummary() {
+  const n = document.querySelectorAll('.investigation-source:checked').length;
+  if ($('selected-sources-summary')) {
+    $('selected-sources-summary').textContent = `${n} memor${n === 1 ? 'y' : 'ies'} selected for comparison`;
+  }
+}
+$('fam-drawer-toggle')?.addEventListener('click', () => setFamilyDrawerOpen(!famDrawerOpen));
+$('fam-drawer-close')?.addEventListener('click', () => { worldState.draft = []; setFamilyDrawerOpen(false); $('family-map')?.focus(); });
+document.querySelectorAll('.fam-tab').forEach(btn => btn.addEventListener('click', () => selectFamilyTab(btn.dataset.ftab)));
+document.querySelectorAll('[data-ftab-jump]').forEach(btn => btn.addEventListener('click', () => selectFamilyTab(btn.dataset.ftabJump)));
+$('memories').addEventListener('change', event => { if (event.target.classList?.contains('investigation-source')) updateSelectedSourcesSummary(); });
+// Touch D-pad + tap-to-walk on /family courtyard
+document.querySelectorAll('#fam-dpad [data-dx]').forEach(btn => {
+  const dx = Number(btn.dataset.dx), dy = Number(btn.dataset.dy);
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); familyWorld.setDirection(dx, dy); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(ev, () => familyWorld.setDirection(0, 0));
+});
+$('fam-dpad-open')?.addEventListener('click', () => { if (!$('nearby-memory').disabled) $('nearby-memory').click(); });
+$('family-map')?.addEventListener('pointerup', e => {
+  if ($('family-content').hidden) return;
+  const r = $('family-map').getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  familyWorld.stepTo((e.clientX - r.left) * (400 / r.width), (e.clientY - r.top) * (272 / r.height));
+});
+
 $('evidence-source').onclick = () => {
+  selectFamilyTab('memories', true);
   const article = activeEvidenceId && document.getElementById(`memory-${activeEvidenceId}`);
   if (!article) { status('This source is no longer available. Refresh the family memories.'); return; }
   article.scrollIntoView({ behavior:'smooth', block:'center' }); article.focus({ preventScroll:true });
@@ -224,7 +268,8 @@ async function showSession(session) {
   clearMemories();
   user = session?.user || null;
   $('auth').hidden = !!user; $('space').hidden = !user;
-  $('account').textContent = user ? `Signed in as ${user.email} · Member ID: ${user.id}` : '';
+  if ($('fam-top-controls')) $('fam-top-controls').hidden = !user;
+  $('account').textContent = user ? `Signed in as ${user.email}` : '';
   $('invite-result').textContent = ''; $('password').value = '';
   if (user) await refreshFamilies();
   else { $('families').replaceChildren(); $('family-content').hidden = true; }
@@ -245,6 +290,8 @@ async function refreshFamilies(selected) {
     }
   }
   $('family-content').hidden = !$('families').value;
+  if ($('fam-empty-setup')) $('fam-empty-setup').hidden = Boolean($('families').value);
+  if (!$('families').value) { setFamilyDrawerOpen(true); selectFamilyTab('circle', true); }
   if ($('families').value) { await refreshMemories(); await refreshInvestigations(); await refreshQuestions(); await refreshMembers(); await refreshPendingInvites(); await connectLive(); }
 }
 async function refreshPendingInvites() {
@@ -703,7 +750,7 @@ async function refreshQuestions() {
     return article;
   }));
   const linked = new URLSearchParams(location.hash.slice(1)).get('question');
-  if (linked) document.getElementById(`question-${linked}`)?.scrollIntoView({ block: 'center' });
+  if (linked) { selectFamilyTab('investigate', true); document.getElementById(`question-${linked}`)?.scrollIntoView({ block: 'center' }); }
 }
 $('refresh-questions').onclick = run(async () => { await refreshMemories(true); await refreshQuestions(); status('Family questions refreshed.'); });
 $('save-investigation').onclick = run(async () => {
