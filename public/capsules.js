@@ -118,12 +118,20 @@ function renderCapsules() {
       b.style.padding = '5px 10px';
       b.textContent = `Confirm ${c.milestone}`;
       b.addEventListener('click', async () => {
-        const r = await fetch(`/api/capsules/confirm?as=${encodeURIComponent(viewerId)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ capsuleId: c.id, token: c.guardianToken }),
-        });
-        showToast(r.ok ? 'Event confirmed — capsule released once.' : (await r.json()).error);
+        b.disabled = true;
+        try {
+          const r = await fetch(`/api/capsules/confirm?as=${encodeURIComponent(viewerId)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ capsuleId: c.id, token: c.guardianToken }),
+          });
+          const d = r.ok ? null : await r.json().catch(() => ({}));
+          showToast(r.ok ? 'Event confirmed — capsule released once.' : (d?.error || 'Could not confirm event.'));
+          if (!r.ok) b.disabled = false;
+        } catch {
+          b.disabled = false;
+          showToast('Network error while confirming event.');
+        }
       });
       row.appendChild(b);
     }
@@ -133,12 +141,20 @@ function renderCapsules() {
       cancelBtn.className = 'mini danger';
       cancelBtn.textContent = 'Cancel release';
       cancelBtn.addEventListener('click', async () => {
-        const r = await fetch(`/api/capsules/modify?as=${encodeURIComponent(viewerId)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ capsuleId: c.id, action: 'cancel' }),
-        });
-        showToast(r.ok ? 'Capsule cancelled. Any old confirmation link is now invalid.' : (await r.json()).error);
+        cancelBtn.disabled = true;
+        try {
+          const r = await fetch(`/api/capsules/modify?as=${encodeURIComponent(viewerId)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ capsuleId: c.id, action: 'cancel' }),
+          });
+          const d = r.ok ? null : await r.json().catch(() => ({}));
+          showToast(r.ok ? 'Capsule cancelled. Any old confirmation link is now invalid.' : (d?.error || 'Could not cancel capsule.'));
+          if (!r.ok) cancelBtn.disabled = false;
+        } catch {
+          cancelBtn.disabled = false;
+          showToast('Network error while cancelling capsule.');
+        }
       });
       row.appendChild(cancelBtn);
     }
@@ -159,12 +175,18 @@ function updateCapFields() {
   if (t === 'age') {
     const dob = $('cap-dob').value;
     const age = Number($('cap-age').value || 0);
-    if (dob && age >= 1 && age <= 120) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dob) && age >= 1 && age <= 120) {
       const [y, m, d] = dob.split('-').map(Number);
-      const dt = new Date(Date.UTC(y + Math.floor(age), m - 1, d));
-      const label = dt.toUTCString().slice(0, 16);
-      $('cap-age-preview').textContent = `Opens on birthday: ${label}`;
-      triggerSummary = `on birthday (${label})`;
+      const checkDob = new Date(Date.UTC(y, m - 1, d));
+      if (checkDob.getUTCFullYear() === y && checkDob.getUTCMonth() === m - 1 && checkDob.getUTCDate() === d) {
+        const dt = new Date(Date.UTC(y + Math.floor(age), m - 1, d));
+        const label = dt.toUTCString().slice(0, 16);
+        $('cap-age-preview').textContent = `Opens on birthday: ${label}`;
+        triggerSummary = `on birthday (${label})`;
+      } else {
+        $('cap-age-preview').textContent = 'Enter a valid calendar date of birth.';
+        triggerSummary = 'on recipient’s birthday (invalid date)';
+      }
     } else {
       $('cap-age-preview').textContent = 'Enter recipient date of birth and target age to preview release date.';
       triggerSummary = 'on recipient’s birthday (date missing)';
@@ -214,34 +236,50 @@ $('capsule-form')?.addEventListener('submit', async e => {
   const delaySec = Number($('cap-delay').value || 0);
   let releaseAt = delaySec > 0 ? new Date(Date.now() + delaySec * 1000).toISOString() : null;
   if (triggerType === 'date' && $('cap-date').value) {
-    releaseAt = new Date($('cap-date').value).toISOString();
+    const parsedMs = Date.parse($('cap-date').value);
+    if (!Number.isFinite(parsedMs)) {
+      statusEl.textContent = 'Choose a valid release date.';
+      statusEl.dataset.error = 'true';
+      return;
+    }
+    releaseAt = new Date(parsedMs).toISOString();
   }
-  const r = await fetch(`/api/capsules?as=${encodeURIComponent(viewerId)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      title,
-      recipientIds: [$('cap-recipient').value],
-      visibility: $('cap-visibility').value,
-      triggerType,
-      milestone: 'Graduation',
-      guardianId: $('cap-guardian').value,
-      releaseAt,
-      timezone: $('cap-tz').value || 'Asia/Kolkata',
-      recipientDob: $('cap-dob').value,
-      targetAge: $('cap-age').value,
-      contentText,
-    }),
-  });
-  if (r.ok) {
-    statusEl.dataset.error = 'false';
-    statusEl.textContent = delaySec > 0 ? `Sealed! Fallback opens in ${delaySec}s.` : 'Sealed.';
-    $('cap-title').value = '';
-    $('cap-content').value = '';
-    $('cap-delay').value = '';
-    updateCapFields();
-  } else {
+  const submitBtn = e.currentTarget.querySelector('button[type="submit"]');
+  if (submitBtn) submitBtn.disabled = true;
+  try {
+    const r = await fetch(`/api/capsules?as=${encodeURIComponent(viewerId)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title,
+        recipientIds: [$('cap-recipient').value],
+        visibility: $('cap-visibility').value,
+        triggerType,
+        milestone: 'Graduation',
+        guardianId: $('cap-guardian').value,
+        releaseAt,
+        timezone: $('cap-tz').value || 'Asia/Kolkata',
+        recipientDob: $('cap-dob').value,
+        targetAge: $('cap-age').value,
+        contentText,
+      }),
+    });
+    if (r.ok) {
+      statusEl.dataset.error = 'false';
+      statusEl.textContent = delaySec > 0 ? `Sealed! Fallback opens in ${delaySec}s.` : 'Sealed.';
+      $('cap-title').value = '';
+      $('cap-content').value = '';
+      $('cap-delay').value = '';
+      updateCapFields();
+    } else {
+      const err = await r.json().catch(() => ({}));
+      statusEl.dataset.error = 'true';
+      statusEl.textContent = err.error || 'Could not seal capsule.';
+    }
+  } catch {
     statusEl.dataset.error = 'true';
-    statusEl.textContent = (await r.json()).error;
+    statusEl.textContent = 'Network error. Your draft is still here.';
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
   }
 });

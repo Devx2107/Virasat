@@ -151,6 +151,7 @@ function renderStories() {
         shell.openKeyDialog();
         return;
       }
+      cmpBtn.disabled = true;
       cmpBox.hidden = false;
       prismBox.hidden = true;
       cmpBox.textContent = 'Comparing accessible accounts with Sarvam 105B & Prism…';
@@ -160,15 +161,15 @@ function renderStories() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ storyId: s.id }),
         });
-        const d = await r.json();
+        const d = await r.json().catch(() => ({}));
         if (!r.ok) {
           if (r.status === 409) shell.openKeyDialog();
-          throw new Error(d.error);
+          throw new Error(d.error || 'Could not compare accounts.');
         }
         cmpBox.textContent = `${d.comparison}${d.neutralQuestion ? ' · Ask: ' + d.neutralQuestion : ''}${d.elapsedMs ? ` (${d.elapsedMs}ms)` : ''}`;
         if (d.prism?.probabilities) {
           const p = d.prism.probabilities;
-          const pct = v => `${Math.round((v || 0) * 100)}%`;
+          const pct = v => `${Math.max(0, Math.min(100, Math.round((Number(v) || 0) * 100)))}%`;
           const settles = typeof d.prism.settlesFact === 'number' ? `Settles fact: ${pct(d.prism.settlesFact)}` : '';
           prismBox.innerHTML = `<div class="prism-head"><span>Sarvam Prism · ${escapeHtml(String(d.prism.choice || '').replace('_', ' '))}</span><span>${escapeHtml(settles)}</span></div>
             <div class="prism-row"><span>Open question</span><div class="prism-track"><div class="prism-fill" data-k="open" style="width:${pct(p.open_question)}"></div></div><span>${pct(p.open_question)}</span></div>
@@ -178,6 +179,8 @@ function renderStories() {
         }
       } catch (err) {
         cmpBox.textContent = err.message;
+      } finally {
+        cmpBtn.disabled = false;
       }
     });
 
@@ -326,18 +329,26 @@ function renderStories() {
         e.preventDefault();
         const q = form.quote.value.trim();
         if (!q) return;
-        const r = await fetch(`/api/stories/account?as=${encodeURIComponent(viewerId)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            storyId: s.id,
-            quote: q,
-            dateLabel: form.date.value.trim(),
-            place: form.place.value.trim(),
-          }),
-        });
-        if (r.ok) form.reset();
-        else showToast((await r.json().catch(() => ({}))).error || 'Could not add perspective.');
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+          const r = await fetch(`/api/stories/account?as=${encodeURIComponent(viewerId)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              storyId: s.id,
+              quote: q,
+              dateLabel: form.date.value.trim(),
+              place: form.place.value.trim(),
+            }),
+          });
+          if (r.ok) form.reset();
+          else showToast((await r.json().catch(() => ({}))).error || 'Could not add perspective.');
+        } catch {
+          showToast('Network error. Your draft is still here.');
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
+        }
       });
       box.appendChild(form);
 
@@ -399,21 +410,30 @@ function renderStories() {
 
       docSave?.addEventListener('click', async () => {
         if (!scannedDoc?.text) return;
-        const r = await fetch(`/api/stories/account?as=${encodeURIComponent(viewerId)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            storyId: s.id,
-            quote: `[Document · ${scannedDoc.fileName}] ${scannedDoc.text.replace(/\s+/g, ' ').slice(0, 420)}`,
-            dateLabel: scannedDoc.plannedDate ? `Planned: ${scannedDoc.plannedDate}` : 'Document',
-            place: '',
-          }),
-        });
-        if (r.ok) {
-          scannedDoc = null;
-          docSave.hidden = true;
-          if (docInput) docInput.value = '';
-          showToast('Added as a document source (kept separate from spoken memories).');
+        docSave.disabled = true;
+        try {
+          const r = await fetch(`/api/stories/account?as=${encodeURIComponent(viewerId)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              storyId: s.id,
+              quote: `[Document · ${scannedDoc.fileName}] ${scannedDoc.text.replace(/\s+/g, ' ').slice(0, 420)}`,
+              dateLabel: scannedDoc.plannedDate ? `Planned: ${scannedDoc.plannedDate}` : 'Document',
+              place: '',
+            }),
+          });
+          if (r.ok) {
+            scannedDoc = null;
+            docSave.hidden = true;
+            if (docInput) docInput.value = '';
+            showToast('Added as a document source (kept separate from spoken memories).');
+          } else {
+            showToast((await r.json().catch(() => ({}))).error || 'Could not save document source.');
+          }
+        } catch {
+          showToast('Network error while saving document source.');
+        } finally {
+          docSave.disabled = false;
         }
       });
 

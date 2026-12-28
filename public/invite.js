@@ -10,7 +10,7 @@ try{
     if(themeMeta)themeMeta.setAttribute('content',ERA_THEME_COLORS[savedEra]);
   }
 }catch{}
-let recordedBlob=null,recorder=null,chunks=[];
+let recordedBlob=null,recordedUrl='',recorder=null,chunks=[];
 let savedSpeaker='',savedAudience='private',interviewStep=1,lastAnswer='';
 let activeReceiptUrl='',activeReplyId='',activeReceipt='';
 function setInviteStep(step){
@@ -107,7 +107,7 @@ $('receipt-withdraw')?.addEventListener('click',async()=>{
   $('receipt-withdraw').disabled=true;$('receipt-status').textContent='Withdrawing…';
   try{
     const res=await fetch(`/api/invite/${encodeURIComponent(token)}/reply/${encodeURIComponent(activeReplyId)}?receipt=${encodeURIComponent(activeReceipt)}`,{method:'DELETE'});
-    if(!res.ok)throw new Error((await res.json()).error||'Could not withdraw reply.');
+    if(!res.ok)throw new Error((await res.json().catch(()=>({}))).error||'Could not withdraw reply.');
     $('receipt-summary').textContent='Your reply has been withdrawn. Its text and audio are no longer visible or playable in the family museum.';
     $('receipt-withdraw').textContent='Withdrawn';
     $('receipt-status').textContent='Withdrawn successfully.';
@@ -123,6 +123,10 @@ $('reply-rec').addEventListener('click',async()=>{
     $('reply-rec').textContent='Record voice reply (optional)';
     return;
   }
+  if(typeof MediaRecorder==='undefined'||!navigator.mediaDevices?.getUserMedia){
+    $('reply-status').textContent='Voice recording is unavailable in this browser. You can still type your reply below.';
+    return;
+  }
   try{
     const stream=await navigator.mediaDevices.getUserMedia({audio:true});
     chunks=[];
@@ -131,8 +135,11 @@ $('reply-rec').addEventListener('click',async()=>{
     recorder.onstop=()=>{
       stream.getTracks().forEach(t=>t.stop());
       recordedBlob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});
-      $('reply-audio').src=URL.createObjectURL(recordedBlob);
+      if(recordedUrl)URL.revokeObjectURL(recordedUrl);
+      recordedUrl=URL.createObjectURL(recordedBlob);
+      $('reply-audio').src=recordedUrl;
       $('reply-audio').hidden=false;
+      $('reply-status').textContent='Voice reply attached. Add a note or click Send reply.';
       recorder=null;
     };
     recorder.start();
@@ -165,6 +172,8 @@ $('reply-form').addEventListener('submit',async e=>{
   e.preventDefault();
   const text=$('reply-text').value.trim();
   if(!text&&!recordedBlob){$('reply-status').textContent='Please write or record a reply first.';return;}
+  const submitBtn=$('reply-form').querySelector('button[type="submit"]');
+  if(submitBtn)submitBtn.disabled=true;
   $('reply-status').textContent='Sending…';
   try{
     savedSpeaker=$('speaker').value.trim()||'Invited relative';
@@ -178,7 +187,7 @@ $('reply-form').addEventListener('submit',async e=>{
     const res=await fetch(`/api/invite/${encodeURIComponent(token)}/reply`,{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),
     });
-    const data=await res.json();
+    const data=await res.json().catch(()=>({}));
     if(!res.ok)throw new Error(data.error||'Could not send reply.');
     $('reply-form').hidden=true;
     if(data.receipt && data.manageLink && data.reply?.id){
@@ -187,27 +196,41 @@ $('reply-form').addEventListener('submit',async e=>{
     await offerFollowUp(lastAnswer);
   }catch(err){
     $('reply-status').textContent=err.message;
+  }finally{
+    if(submitBtn)submitBtn.disabled=false;
   }
 });
 
 $('interview-send').addEventListener('click',async()=>{
   const ans=$('interview-answer').value.trim();
   if(!ans){$('interview-status').textContent='Type a short answer or click Skip / Stop.';return;}
+  const sendBtn=$('interview-send');
+  sendBtn.disabled=true;
   $('interview-status').textContent='Saving your follow-up…';
-  const res=await fetch(`/api/invite/${encodeURIComponent(token)}/reply`,{
-    method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({speakerName:savedSpeaker,text:ans,audience:savedAudience}),
-  });
-  if(!res.ok){$('interview-status').textContent='Could not save answer.';return;}
-  $('interview-answer').value='';
-  $('interview-status').textContent='Follow-up saved with the same audience.';
-  if(interviewStep>2){
-    const p=document.createElement('p');
-    p.className='cap-secret';
-    p.textContent=`Thank you, ${savedSpeaker}! All of your answers are saved solely with the audience you chose. Keep your private receipt link above to withdraw at any time.`;
-    $('interview-panel').replaceChildren(p);
-  } else {
-    await offerFollowUp(ans);
+  try{
+    const res=await fetch(`/api/invite/${encodeURIComponent(token)}/reply`,{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({speakerName:savedSpeaker,text:ans,audience:savedAudience}),
+    });
+    if(!res.ok){
+      const err=await res.json().catch(()=>({}));
+      $('interview-status').textContent=err.error||'Could not save answer.';
+      return;
+    }
+    $('interview-answer').value='';
+    $('interview-status').textContent='Follow-up saved with the same audience.';
+    if(interviewStep>2){
+      const p=document.createElement('p');
+      p.className='cap-secret';
+      p.textContent=`Thank you, ${savedSpeaker}! All of your answers are saved solely with the audience you chose. Keep your private receipt link above to withdraw at any time.`;
+      $('interview-panel').replaceChildren(p);
+    } else {
+      await offerFollowUp(ans);
+    }
+  }catch{
+    $('interview-status').textContent='Network error. Your answer is still in the box.';
+  }finally{
+    sendBtn.disabled=false;
   }
 });
 

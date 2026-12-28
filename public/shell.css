@@ -291,6 +291,7 @@ a:hover { text-decoration: underline; }
   border: 1px solid var(--line);
   box-shadow: var(--shadow-card);
 }
+#destinations:empty { display: none; }
 
 .dest-btn {
   display: inline-flex;
