@@ -1,5 +1,5 @@
-import { randomBytes, randomUUID, createHash } from 'node:crypto';
-import { PRESET_SPRITES } from './public/pixel-art.js';
+import { randomBytes, randomUUID, createHash, timingSafeEqual } from 'node:crypto';
+import { PRESET_SPRITES, sanitizeSprite } from './public/pixel-art.js';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -24,6 +24,54 @@ export const MEMBER_MAP = Object.fromEntries(MEMBERS.map(m => [m.id, m]));
 
 export function isMember(id) {
   return Boolean(id && Object.hasOwn(MEMBER_MAP, id));
+}
+
+const AUDIO_FILE_RE = /^[a-f0-9-]+\.(wav|webm|mp3|mp4|ogg)$/i;
+const PHOTO_FILE_RE = /^[a-f0-9-]+\.(jpg|png|webp)$/i;
+const AUDIO_MIME_EXT = {
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/wave': 'wav',
+  'audio/webm': 'webm',
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  'audio/mp4': 'mp4',
+  'audio/ogg': 'ogg',
+};
+const AUDIO_EXT_MIME = {
+  wav: 'audio/wav',
+  webm: 'audio/webm',
+  mp3: 'audio/mpeg',
+  mp4: 'audio/mp4',
+  ogg: 'audio/ogg',
+};
+const PHOTO_MIME_EXT = {
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
+const VALID_OBJECT_KINDS = new Set(['mango', 'neem', 'bicycle', 'charpai', 'swing', 'matka', 'lantern', 'unknown']);
+
+function tokensEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
+}
+
+function parseIsoDate(value, label = 'Invalid release date.') {
+  if (typeof value !== 'string' && !(value instanceof Date)) throw new Error(label);
+  const ms = value instanceof Date ? value.getTime() : Date.parse(value);
+  if (!Number.isFinite(ms)) throw new Error(label);
+  return new Date(ms).toISOString();
+}
+
+function isValidCalendarDate(ymd) {
+  if (typeof ymd !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return false;
+  const [y, m, d] = ymd.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
 export function evidenceFingerprint(accounts) {
@@ -528,11 +576,16 @@ export class VirasatStore {
   }
 
   async savePhoto(base64OrBuffer, mimeType = 'image/jpeg') {
-    const buffer = Buffer.isBuffer(base64OrBuffer)
-      ? base64OrBuffer
-      : Buffer.from(String(base64OrBuffer).replace(/^data:[^;]+;base64,/, ''), 'base64');
+    const cleanMime = String(mimeType || '').split(';')[0].trim().toLowerCase();
+    const ext = PHOTO_MIME_EXT[cleanMime];
+    if (!ext) throw new Error('Upload a JPEG, PNG, or WebP photo.');
+    if (!Buffer.isBuffer(base64OrBuffer)) {
+      const raw = String(base64OrBuffer ?? '').replace(/^data:[^;]+;base64,/, '');
+      if (!raw || raw.length > 7_000_000) throw new Error('Photo must be under 5 MB.');
+      base64OrBuffer = Buffer.from(raw, 'base64');
+    }
+    const buffer = base64OrBuffer;
     if (!buffer.length || buffer.length > 5_000_000) throw new Error('Photo must be under 5 MB.');
-    const ext = mimeType.includes('png') ? 'png' : mimeType.includes('webp') ? 'webp' : 'jpg';
     const id = `${randomUUID()}.${ext}`;
     await mkdir(photoDir, { recursive: true });
     await writeFile(join(photoDir, id), buffer);
@@ -540,12 +593,29 @@ export class VirasatStore {
   }
 
   async readPhoto(photoId) {
-    if (!/^[a-f0-9-]+\.(jpg|png|webp)$/i.test(photoId || '')) return null;
+    if (!PHOTO_FILE_RE.test(photoId || '')) return null;
     const p = join(photoDir, photoId);
     if (!existsSync(p)) return null;
     const buffer = await readFile(p);
     const mime = photoId.endsWith('.png') ? 'image/png' : photoId.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
     return { buffer, mime };
+  }
+
+  async deleteMedia(kind, fileName) {
+    if (kind === 'photo' && PHOTO_FILE_RE.test(fileName || '')) {
+      await unlink(join(photoDir, fileName)).catch(() => {});
+    } else if (kind === 'audio' && AUDIO_FILE_RE.test(fileName || '')) {
+      await unlink(join(audioDir, fileName)).catch(() => {});
+    }
+  }
+
+  _isAudioReferenced(audioId) {
+    if (!audioId) return false;
+    if (this.data.memories.some(m => m.audioId === audioId)) return true;
+    if (this.data.stories.some(s => (s.accounts || []).some(a => a.audioId === audioId))) return true;
+    if (this.data.invitations.some(i => (i.replies || []).some(r => r.audioId === audioId))) return true;
+    if (this.data.capsules.some(c => c.audioId === audioId)) return true;
+    return false;
   }
 
   canReadPhoto(photoId, viewerId) {
@@ -602,11 +672,16 @@ export class VirasatStore {
   }
 
   async saveAudio(base64OrBuffer, mimeType = 'audio/wav') {
-    const buffer = Buffer.isBuffer(base64OrBuffer)
-      ? base64OrBuffer
-      : Buffer.from(String(base64OrBuffer).replace(/^data:[^;]+;base64,/, ''), 'base64');
+    const cleanMime = String(mimeType || '').split(';')[0].trim().toLowerCase();
+    const ext = AUDIO_MIME_EXT[cleanMime];
+    if (!ext) throw new Error('Unsupported audio format. Use WAV, WebM, MP3, MP4, or OGG.');
+    if (!Buffer.isBuffer(base64OrBuffer)) {
+      const raw = String(base64OrBuffer ?? '').replace(/^data:[^;]+;base64,/, '');
+      if (!raw || raw.length > 7_000_000) throw new Error('Audio clip must be under 5 MB.');
+      base64OrBuffer = Buffer.from(raw, 'base64');
+    }
+    const buffer = base64OrBuffer;
     if (!buffer.length || buffer.length > 5_000_000) throw new Error('Audio clip must be under 5 MB.');
-    const ext = mimeType.includes('webm') ? 'webm' : mimeType.includes('mpeg') ? 'mp3' : 'wav';
     const id = `${randomUUID()}.${ext}`;
     await mkdir(audioDir, { recursive: true });
     await writeFile(join(audioDir, id), buffer);
@@ -614,11 +689,12 @@ export class VirasatStore {
   }
 
   async readAudio(audioId) {
-    if (!/^[a-f0-9-]+\.(wav|webm|mp3)$/i.test(audioId || '')) return null;
+    if (!AUDIO_FILE_RE.test(audioId || '')) return null;
     const path = join(audioDir, audioId);
     if (!existsSync(path)) return null;
     const buffer = await readFile(path);
-    const mime = audioId.endsWith('.webm') ? 'audio/webm' : audioId.endsWith('.mp3') ? 'audio/mpeg' : 'audio/wav';
+    const ext = audioId.split('.').pop().toLowerCase();
+    const mime = AUDIO_EXT_MIME[ext] || 'audio/wav';
     return { buffer, mime };
   }
 
@@ -684,6 +760,7 @@ export class VirasatStore {
         canEditAudience: m.ownerId === viewerId,
         canWithdraw: m.ownerId === viewerId,
         audioUrl: m.audioId ? `/api/audio/${m.audioId}?as=${viewerId}` : null,
+        photoUrl: m.photoFileName ? `/api/photo/${m.photoFileName}?as=${viewerId}` : null,
       }));
 
     // Build scene objects and determine reachable destinations solely from accessible memories.
@@ -962,6 +1039,16 @@ export class VirasatStore {
 
   async saveDiscovery({ ownerId, rawText, source, person, place, claim, certainty, questionForRelative, people = [], openDetail = '', audience = 'family' }) {
     if (!isMember(ownerId)) throw new Error('Unknown storyteller.');
+    const safePeople = Array.isArray(people)
+      ? people.slice(0, 12).filter(p => p && typeof p === 'object').map((p, idx) => ({
+        id: typeof p.id === 'string' && /^[a-z0-9_-]{1,40}$/i.test(p.id) ? p.id : `p-${idx}`,
+        name: String(p.name || '').trim().slice(0, 48),
+        nickname: String(p.nickname || '').trim().slice(0, 48),
+        roleInStory: p.roleInStory === 'source' ? 'source' : 'subject',
+        relation: String(p.relation || 'Relative').trim().slice(0, 60),
+        unidentified: Boolean(p.unidentified),
+      })).filter(p => p.name)
+      : [];
     const disc = {
       id: `disc-${randomUUID().slice(0, 8)}`,
       ownerId,
@@ -974,13 +1061,13 @@ export class VirasatStore {
       certainty: certainty === 'unconfirmed' || certainty === 'open-question' ? certainty : 'recalled',
       openDetail: String(openDetail || '').trim().slice(0, 160),
       questionForRelative: String(questionForRelative || '').trim().slice(0, 220),
-      people,
+      people: safePeople,
       createdAt: new Date().toISOString(),
     };
     this.data.discoveries = this.data.discoveries || [];
     this.data.discoveries.push(disc);
     this.data.familyNodes = this.data.familyNodes || [];
-    for (const p of people) {
+    for (const p of safePeople) {
       if (!p.name) continue;
       const existing = this.data.familyNodes.find(n => n.name.toLowerCase() === p.name.toLowerCase());
       if (!existing) {
@@ -1073,8 +1160,11 @@ export class VirasatStore {
       rebuildDraft();
     } else if (decision === 'trim') {
       const maxDur = Number(seg.durationSec) || 60;
-      const nextStart = Math.max(0, Math.min(maxDur - 1, Math.round(Number(startSec ?? seg.startSec ?? 0))));
-      const nextEnd = Math.max(nextStart + 1, Math.min(maxDur, Math.round(Number(endSec ?? seg.endSec ?? maxDur))));
+      const rawStart = Number(startSec ?? seg.startSec ?? 0);
+      const rawEnd = Number(endSec ?? seg.endSec ?? maxDur);
+      if (!Number.isFinite(rawStart) || !Number.isFinite(rawEnd)) throw new Error('Trim bounds must be numbers.');
+      const nextStart = Math.max(0, Math.min(maxDur - 1, Math.round(rawStart)));
+      const nextEnd = Math.max(nextStart + 1, Math.min(maxDur, Math.round(rawEnd)));
       seg.startSec = nextStart;
       seg.endSec = nextEnd;
       rebuildDraft();
@@ -1239,13 +1329,39 @@ export class VirasatStore {
         endSec: Math.max(0, Number(s.endSec) || 0),
       }))
       : [];
+    const safeObjects = Array.isArray(objects)
+      ? objects.slice(0, 24).filter(obj => obj && typeof obj === 'object').map((obj, idx) => {
+        const kind = VALID_OBJECT_KINDS.has(obj.kind) ? obj.kind : 'unknown';
+        const sprite = sanitizeSprite(obj.customSprite);
+        const rawX = Number(obj.x);
+        const rawY = Number(obj.y);
+        return {
+          id: `${id}-${idx}`,
+          kind,
+          label: String(obj.label || kind).trim().slice(0, 60),
+          color: typeof obj.color === 'string' ? obj.color.trim().slice(0, 20) : '',
+          age: typeof obj.age === 'string' ? obj.age.trim().slice(0, 16) : '',
+          relation: typeof obj.relation === 'string' ? obj.relation.trim().slice(0, 24) : '',
+          target: typeof obj.target === 'string' ? obj.target.trim().slice(0, 48) : '',
+          quote: typeof obj.quote === 'string' ? obj.quote.trim().slice(0, 240) : '',
+          x: Number.isFinite(rawX) ? Math.max(0, Math.min(400, Math.round(rawX))) : 0,
+          y: Number.isFinite(rawY) ? Math.max(0, Math.min(280, Math.round(rawY))) : 0,
+          fixed: Boolean(obj.fixed),
+          approximate: Boolean(obj.approximate),
+          uncertain: Boolean(obj.uncertain),
+          offMap: Boolean(obj.offMap),
+          ...(sprite ? { customSprite: sprite } : {}),
+          revealed: Boolean(obj.offMap),
+        };
+      })
+      : [];
     const memory = {
       id,
       scene: safeScene,
       ownerId,
       audience: safeAudience,
-      origin,
-      language,
+      origin: String(origin || 'Voice memory').trim().slice(0, 80),
+      language: String(language || '').trim().slice(0, 20),
       transcript: String(transcript || '').trim().slice(0, 4000),
       recordedTranscript: String(recordedTranscript || '').trim().slice(0, 4000),
       corrected: Boolean(corrected),
@@ -1256,11 +1372,7 @@ export class VirasatStore {
       derivedFromMemoryId: derivedFromMemoryId || null,
       withdrawn: false,
       createdAt: new Date().toISOString(),
-      objects: objects.map((obj, idx) => ({
-        ...obj,
-        id: `${id}-${idx}`,
-        revealed: Boolean(obj.offMap),
-      })),
+      objects: safeObjects,
     };
     this.data.memories.push(memory);
     await this.save();
@@ -1348,11 +1460,12 @@ export class VirasatStore {
     if (!isMember(ownerId)) throw new Error('Unknown creator.');
     const recipients = (Array.isArray(recipientIds) ? recipientIds : [recipientIds]).filter(isMember);
     if (!recipients.length) throw new Error('Select at least one recipient.');
-    if (!contentText.trim() && !audioId) throw new Error('Add a message or voice note to seal.');
-    let computedReleaseAt = releaseAt ? new Date(releaseAt).toISOString() : null;
+    const cleanText = String(contentText ?? '').trim();
+    if (!cleanText && !audioId) throw new Error('Add a message or voice note to seal.');
+    let computedReleaseAt = releaseAt ? parseIsoDate(releaseAt, 'Enter a valid release date.') : null;
     if (triggerType === 'age') {
-      if (!recipientDob || !/^\d{4}-\d{2}-\d{2}$/.test(recipientDob)) {
-        throw new Error('Add the recipient’s date of birth before scheduling an age capsule.');
+      if (!isValidCalendarDate(recipientDob)) {
+        throw new Error('Add a valid recipient date of birth before scheduling an age capsule.');
       }
       const ageNum = Number(targetAge);
       if (!Number.isFinite(ageNum) || ageNum < 1 || ageNum > 120) {
@@ -1380,7 +1493,7 @@ export class VirasatStore {
       releasedAt: null,
       releaseReason: null,
       notificationCount: 0,
-      contentText: String(contentText || '').trim().slice(0, 4000),
+      contentText: cleanText.slice(0, 4000),
       audioId,
       version: 1,
       createdAt: new Date().toISOString(),
@@ -1414,7 +1527,7 @@ export class VirasatStore {
       cap.status = 'cancelled';
       cap.guardianToken = randomBytes(12).toString('hex'); // Invalidate old link
     } else {
-      if (releaseAt !== undefined) cap.releaseAt = releaseAt ? new Date(releaseAt).toISOString() : null;
+      if (releaseAt !== undefined) cap.releaseAt = releaseAt ? parseIsoDate(releaseAt, 'Enter a valid release date.') : null;
       if (visibility === 'hidden' || visibility === 'envelope') cap.visibility = visibility;
       cap.version = (cap.version || 1) + 1;
       cap.guardianToken = randomBytes(12).toString('hex'); // Invalidate old confirmation link
@@ -1426,13 +1539,16 @@ export class VirasatStore {
   async addStoryAccount(storyId, { ownerId, audience = 'family', quote, place = '', dateLabel = '', language = 'en', audioId = null }) {
     const story = this.data.stories.find(s => s.id === storyId);
     if (!story) throw new Error('Story not found.');
+    if (story.memoryIds) throw new Error('Add a new memory or invitation reply instead of an account on a linked investigation.');
     if (!isMember(ownerId)) throw new Error('Unknown speaker.');
+    const cleanQuote = String(quote || '').trim().slice(0, 1000);
+    if (!cleanQuote && !audioId) throw new Error('Add a recollection or audio clip.');
     const account = {
       id: `acc-${randomUUID().slice(0, 8)}`,
       ownerId,
       audience: audience === 'private' || audience === 'family' ? audience : Array.isArray(audience) ? audience.filter(isMember) : 'family',
-      language,
-      quote: String(quote || '').trim().slice(0, 1000),
+      language: String(language || 'en').trim().slice(0, 20),
+      quote: cleanQuote,
       translation: '',
       dateLabel: String(dateLabel || '').trim().slice(0, 40),
       place: String(place || '').trim().slice(0, 60),
@@ -1499,6 +1615,11 @@ export class VirasatStore {
     return story;
   }
 
+  isInvestigationRejected(storyId, fingerprint) {
+    const story = this.data.stories.find(s => s.id === storyId && s.memoryIds);
+    return Boolean(story && story.theoryState === 'rejected' && story.rejectedFingerprint === fingerprint);
+  }
+
   async saveInvestigationFinding(storyId, viewerId, fingerprint, comparison, neutralQuestion) {
     const story = this.data.stories.find(s => s.id === storyId && s.memoryIds);
     const visible = this.snapshotFor(viewerId).stories.find(s => s.id === storyId);
@@ -1518,6 +1639,7 @@ export class VirasatStore {
   }
 
   async voteStoryTheory(storyId, memberId, vote) {
+    if (!isMember(memberId)) throw new Error('Unknown family member.');
     const story = this.data.stories.find(s => s.id === storyId);
     if (!story) throw new Error('Story not found.');
     const visible = this.snapshotFor(memberId).stories.find(s => s.id === storyId);
@@ -1559,13 +1681,15 @@ export class VirasatStore {
 
   async createInvitation({ ownerId, question, context = '', storyId = null }) {
     if (!isMember(ownerId)) throw new Error('Unknown sender.');
+    const cleanQuestion = String(question || '').trim().slice(0, 300);
+    if (!cleanQuestion) throw new Error('Write a question for your relative first.');
     if (storyId && !this.snapshotFor(ownerId).stories.some(story => story.id === storyId && story.linkedMemories)) throw new Error('Investigation not found.');
     const inv = {
       id: `inv-${randomUUID().slice(0, 8)}`,
       token: randomBytes(6).toString('hex'),
       ownerId,
       storyId,
-      question: String(question || '').trim().slice(0, 300),
+      question: cleanQuestion,
       context: String(context || '').trim().slice(0, 300),
       allowedReplyViewers: [ownerId],
       replies: [],
@@ -1597,6 +1721,8 @@ export class VirasatStore {
   async addInvitationReply(token, { speakerName, text, audience = 'family', audioId = null, scene = 'lahore' }) {
     const inv = this.data.invitations.find(i => i.token === token);
     if (!inv) throw new Error('Invitation not found.');
+    const cleanText = String(text || '').trim().slice(0, 2000);
+    if (!cleanText && !audioId) throw new Error('Write a reply or record a voice answer.');
     const replyAudience = audience === 'private' ? ['guest', inv.ownerId] : 'family';
     const receiptToken = randomBytes(12).toString('hex');
     const reply = {
@@ -1604,7 +1730,7 @@ export class VirasatStore {
       ownerId: 'guest',
       speakerName: String(speakerName || 'Invited relative').trim().slice(0, 60),
       audience: replyAudience,
-      text: String(text || '').trim().slice(0, 2000),
+      text: cleanText,
       audioId,
       receiptToken,
       withdrawn: false,
@@ -1619,7 +1745,7 @@ export class VirasatStore {
     if (!receipt || typeof receipt !== 'string' || receipt.length < 16) return null;
     const inv = this.data.invitations.find(i => i.token === token);
     if (!inv) return null;
-    const reply = inv.replies.find(r => r.id === replyId && r.receiptToken && r.receiptToken === receipt);
+    const reply = inv.replies.find(r => r.id === replyId && r.receiptToken && tokensEqual(r.receiptToken, receipt));
     if (!reply) return null;
     return {
       id: reply.id,
@@ -1639,14 +1765,18 @@ export class VirasatStore {
     if (!receipt || typeof receipt !== 'string' || receipt.length < 16) return null;
     const inv = this.data.invitations.find(i => i.token === token);
     if (!inv) return null;
-    const reply = inv.replies.find(r => r.id === replyId && r.receiptToken && r.receiptToken === receipt);
+    const reply = inv.replies.find(r => r.id === replyId && r.receiptToken && tokensEqual(r.receiptToken, receipt));
     if (!reply) return null;
     if (!reply.withdrawn) {
+      const prevAudioId = reply.audioId;
       reply.withdrawn = true;
       reply.withdrawnAt = new Date().toISOString();
       reply.audioId = null;
       reply.text = '';
       await this.save();
+      if (prevAudioId && !this._isAudioReferenced(prevAudioId)) {
+        await this.deleteMedia('audio', prevAudioId);
+      }
     }
     return { id: reply.id, withdrawn: true, withdrawnAt: reply.withdrawnAt };
   }

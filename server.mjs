@@ -5,7 +5,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { catalog, normalizeObjects } from './public/model.js';
 import { PIXEL_PALETTE, matchPresetSprite, sanitizeSprite } from './public/pixel-art.js';
 import { VirasatStore, isMember, MEMBER_MAP, evidenceFingerprint } from './store.mjs';
-import { translationRequest, speechRequest } from './public/languages.js';
+import { translationRequest, speechRequest, languageCode } from './public/languages.js';
 import { verifyIdentity } from './auth/identity.mjs';
 import { loadFamilySources } from './auth/family-sources.mjs';
 
@@ -41,7 +41,7 @@ const sarvamRoutes = new Set([
   '/api/family/historian',
   '/api/check-sarvam',
 ]);
-const rateBuckets = new Map(); // ip -> number[] (timestamps in ms)
+const rateBuckets = new Map(); // bucket:ip -> number[] (timestamps in ms)
 function clientIp(request) {
   if (trustProxy && typeof request.headers['x-forwarded-for'] === 'string') {
     const first = request.headers['x-forwarded-for'].split(',')[0].trim();
@@ -49,22 +49,22 @@ function clientIp(request) {
   }
   return request.socket?.remoteAddress || 'unknown';
 }
-function checkRateLimit(request) {
-  const ip = clientIp(request);
+function checkRateLimit(request, bucket = 'sarvam', limit = rateLimitPerMin) {
+  const bucketKey = `${bucket}:${clientIp(request)}`;
   const now = Date.now();
   const windowStart = now - 60_000;
-  const recent = (rateBuckets.get(ip) || []).filter(t => t > windowStart);
-  if (recent.length >= rateLimitPerMin) return false;
+  const recent = (rateBuckets.get(bucketKey) || []).filter(t => t > windowStart);
+  if (recent.length >= limit) return false;
   recent.push(now);
-  rateBuckets.set(ip, recent);
+  rateBuckets.set(bucketKey, recent);
   return true;
 }
 setInterval(() => {
   const cutoff = Date.now() - 60_000;
-  for (const [ip, times] of rateBuckets.entries()) {
+  for (const [bucketKey, times] of rateBuckets.entries()) {
     const kept = times.filter(t => t > cutoff);
-    if (kept.length) rateBuckets.set(ip, kept);
-    else rateBuckets.delete(ip);
+    if (kept.length) rateBuckets.set(bucketKey, kept);
+    else rateBuckets.delete(bucketKey);
   }
 }, 60_000).unref();
 
@@ -128,8 +128,39 @@ Rules:
 function parseJsonReply(content) {
   const raw = String(content ?? '').trim();
   const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  return JSON.parse((fenced ? fenced[1] : raw).trim());
+  const candidate = (fenced ? fenced[1] : raw).trim();
+  try {
+    return JSON.parse(candidate);
+  } catch (err) {
+    const start = candidate.indexOf('{');
+    const end = candidate.lastIndexOf('}');
+    if (start !== -1 && end > start) return JSON.parse(candidate.slice(start, end + 1));
+    throw err;
+  }
 }
+
+function httpError(status, message) {
+  const err = new Error(message);
+  err.status = status;
+  return err;
+}
+
+function classifyStoreError(error) {
+  const msg = String(error?.message || '');
+  if (/not found/i.test(msg)) return 404;
+  if (/permission|only the |guardian|cancelled|unavailable/i.test(msg)) return 403;
+  if (/already|expired|rejected|waiting for|changed/i.test(msg)) return 409;
+  return 400;
+}
+
+const securityHeaders = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'DENY',
+};
+
+const AUDIO_FILE_RE = /^[a-f0-9-]+\.(wav|webm|mp3|mp4|ogg)$/i;
+const PHOTO_FILE_RE = /^[a-f0-9-]+\.(jpg|png|webp)$/i;
 
 function httpErrorMessage(service, status) {
   if (status === 401 || status === 403) return `${service} rejected the key (HTTP ${status}). Verify your key and model access.`;
@@ -141,9 +172,7 @@ function send(response, status, data, extraHeaders = {}) {
   response.writeHead(status, {
     'Content-Type': 'application/json',
     'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'no-referrer',
-    'X-Frame-Options': 'DENY',
+    ...securityHeaders,
     ...extraHeaders,
   });
   response.end(JSON.stringify(data));
@@ -154,11 +183,15 @@ async function input(request, maxBytes = 16000) {
   const chunks = [];
   for await (const chunk of request) {
     size += chunk.length;
-    if (size > maxBytes) throw new Error('Request too large.');
+    if (size > maxBytes) throw httpError(413, 'Request too large.');
     chunks.push(chunk);
   }
   const body = Buffer.concat(chunks).toString('utf8');
-  return JSON.parse(body || '{}');
+  try {
+    return JSON.parse(body || '{}');
+  } catch {
+    throw httpError(400, 'Invalid JSON body.');
+  }
 }
 
 function sameOrigin(request) {
@@ -189,19 +222,24 @@ function cosineSimilarity(a, b) {
   return denom ? dot / denom : 0;
 }
 
-async function fetchEmbeddings(inputs) {
+async function fetchEmbeddings(inputs, signal) {
   const res = await fetch(base + '/v2/embeddings', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'api-subscription-key': key },
-    signal: AbortSignal.timeout(10000),
+    signal: signal ? AbortSignal.any([AbortSignal.timeout(10000), signal]) : AbortSignal.timeout(10000),
     body: JSON.stringify({ model: 'embeddinggemma-2', input: inputs }),
   });
   if (!res.ok) throw new Error(httpErrorMessage('Sarvam Embeddings', res.status));
   const json = await res.json();
-  return (json.data || []).sort((a, b) => (a.index || 0) - (b.index || 0)).map(d => d.embedding);
+  const byIndex = new Map();
+  for (const [pos, entry] of (json.data || []).entries()) {
+    const idx = typeof entry?.index === 'number' ? entry.index : pos;
+    if (Array.isArray(entry?.embedding)) byIndex.set(idx, entry.embedding);
+  }
+  return inputs.map((_, i) => byIndex.get(i));
 }
 
-async function semanticSearchFor(viewerId, query) {
+async function semanticSearchFor(viewerId, query, signal) {
   const view = store.snapshotFor(viewerId);
   const docs = [];
   for (const mem of view.memories) {
@@ -224,22 +262,28 @@ async function semanticSearchFor(viewerId, query) {
   if (!docs.length) return [];
 
   const queryInput = `task: search result | query: ${query}`;
-  const missingTexts = [];
-  for (const d of docs) {
-    if (!embeddingCache.has(d.text)) missingTexts.push(d.text);
-  }
+  const missingTexts = [...new Set(docs.filter(d => !embeddingCache.has(d.text)).map(d => d.text))];
   const batchInputs = [queryInput, ...missingTexts];
-  const vecs = await fetchEmbeddings(batchInputs);
+  const vecs = await fetchEmbeddings(batchInputs, signal);
   const qVec = vecs[0];
+  if (!Array.isArray(qVec)) return [];
+  const freshVecs = new Map();
   missingTexts.forEach((txt, i) => {
-    if (embeddingCache.size > 200) embeddingCache.clear();
-    if (Array.isArray(vecs[i + 1])) embeddingCache.set(txt, vecs[i + 1]);
+    const vec = vecs[i + 1];
+    if (!Array.isArray(vec)) return;
+    freshVecs.set(txt, vec);
+    while (embeddingCache.size >= 200) {
+      const oldest = embeddingCache.keys().next().value;
+      if (oldest === undefined) break;
+      embeddingCache.delete(oldest);
+    }
+    embeddingCache.set(txt, vec);
   });
 
   return docs
     .map(d => ({
       type: d.type, id: d.id, title: d.title, subtitle: d.subtitle, scene: d.scene, tab: d.tab,
-      score: Number(cosineSimilarity(qVec, embeddingCache.get(d.text)).toFixed(3)),
+      score: Number(cosineSimilarity(qVec, freshVecs.get(d.text) || embeddingCache.get(d.text)).toFixed(3)),
     }))
     .filter(hit => hit.score >= 0.25)
     .sort((a, b) => b.score - a.score)
@@ -279,32 +323,44 @@ function broadcastWorld() {
 
 // Periodic capsule schedule check (fires fallback/date releases live!)
 setInterval(async () => {
-  if (store.evaluateCapsules()) {
-    await store.save();
-    broadcastWorld();
+  try {
+    if (store.evaluateCapsules()) {
+      await store.save();
+      broadcastWorld();
+    }
+  } catch (err) {
+    console.error('Capsule schedule check failed:', err?.message || err);
   }
 }, 2000).unref();
 
 const server = createServer(async (request, response) => {
-  const url = new URL(request.url, `http://127.0.0.1:${port}`);
+  let url;
+  try {
+    url = new URL(request.url || '/', `http://127.0.0.1:${port}`);
+  } catch {
+    return send(response, 400, { error: 'Malformed request URL.' });
+  }
   try {
     if (request.method === 'GET' && url.pathname === '/supabase.js') {
-      response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+      response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store', ...securityHeaders });
       return response.end(await readFile(new URL('./node_modules/@supabase/supabase-js/dist/umd/supabase.js', import.meta.url)));
     }
     // Static pages
     if (request.method === 'GET' && pages[url.pathname]) {
       const [file, type] = pages[url.pathname];
-      response.writeHead(200, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store' });
+      response.writeHead(200, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store', ...securityHeaders });
       return response.end(await readFile(new URL('./public/' + file, import.meta.url)));
     }
     // Standalone private voice invitation page
     if (request.method === 'GET' && /^\/invite\/[a-z0-9-]+$/i.test(url.pathname)) {
-      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...securityHeaders });
       return response.end(await readFile(new URL('./public/invite.html', import.meta.url)));
     }
     // This identity endpoint is a foundation only: the demo world is not yet protected by it.
     if (request.method === 'GET' && url.pathname === '/api/auth/user') {
+      if (!checkRateLimit(request, 'auth', Math.max(20, rateLimitPerMin * 2))) {
+        return send(response, 429, { error: 'Too many authentication checks. Please wait a minute and try again.' }, { 'Retry-After': '60' });
+      }
       try {
         const user = await verifyIdentity({ authorization: request.headers.authorization, supabaseUrl, publishableKey: supabasePublishableKey });
         return user ? send(response, 200, { user }) : send(response, 401, { error: 'Sign in required.' });
@@ -314,7 +370,7 @@ const server = createServer(async (request, response) => {
     }
     if (request.method === 'GET' && url.pathname === '/favicon.ico') {
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0b1126"/><path d="M16 5 25 16 16 27 7 16Z" fill="#ffaf32" fill-opacity=".22" stroke="#ffd36e" stroke-width="2"/><circle cx="16" cy="16" r="4" fill="#ffd36e"/></svg>`;
-      response.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' });
+      response.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400', ...securityHeaders });
       return response.end(svg);
     }
     if (request.method === 'GET' && url.pathname === '/api/health') {
@@ -336,7 +392,7 @@ const server = createServer(async (request, response) => {
         }
         try {
           const started = Date.now();
-          const semanticResults = await semanticSearchFor(viewerId, q);
+          const semanticResults = await semanticSearchFor(viewerId, q, responseSignal(response));
           return send(response, 200, { results: semanticResults, mode: 'semantic', model: 'embeddinggemma-2', elapsedMs: Date.now() - started });
         } catch {
           return send(response, 200, { results: store.searchFor(viewerId, q), mode: 'keyword', fallback: true });
@@ -366,24 +422,26 @@ const server = createServer(async (request, response) => {
     }
     if (request.method === 'GET' && url.pathname.startsWith('/api/audio/')) {
       const audioId = url.pathname.slice('/api/audio/'.length).trim();
+      if (!AUDIO_FILE_RE.test(audioId)) return send(response, 400, { error: 'Invalid audio ID.' });
       const viewerId = viewerFrom(url);
       if (!store.canReadAudio(audioId, viewerId)) {
         return send(response, 403, { error: 'You do not have permission to listen to this recording.' });
       }
       const audio = await store.readAudio(audioId);
       if (!audio) return send(response, 404, { error: 'Audio not found.' });
-      response.writeHead(200, { 'Content-Type': audio.mime, 'Cache-Control': 'no-store' });
+      response.writeHead(200, { 'Content-Type': audio.mime, 'Cache-Control': 'no-store', ...securityHeaders });
       return response.end(audio.buffer);
     }
     if (request.method === 'GET' && url.pathname.startsWith('/api/photo/')) {
       const photoId = url.pathname.slice('/api/photo/'.length).trim();
+      if (!PHOTO_FILE_RE.test(photoId)) return send(response, 400, { error: 'Invalid photo ID.' });
       const viewerId = viewerFrom(url);
       if (!store.canReadPhoto(photoId, viewerId)) {
         return send(response, 403, { error: 'You do not have permission to view this photo.' });
       }
       const photo = await store.readPhoto(photoId);
       if (!photo) return send(response, 404, { error: 'Photo not found.' });
-      response.writeHead(200, { 'Content-Type': photo.mime, 'Cache-Control': 'no-store' });
+      response.writeHead(200, { 'Content-Type': photo.mime, 'Cache-Control': 'no-store', ...securityHeaders });
       return response.end(photo.buffer);
     }
 
@@ -444,7 +502,7 @@ const server = createServer(async (request, response) => {
       if (!allowRuntimeKeyEdit) {
         return send(response, 403, { error: 'API key editing is disabled on hosted deployments. Configure SARVAM_API_KEY on the server.' });
       }
-      if (typeof body.key !== 'string' || body.key.length > 400) throw new Error('Invalid key.');
+      if (typeof body.key !== 'string' || body.key.length > 400) return send(response, 400, { error: 'Invalid key.' });
       key = body.key.trim();
       return send(response, 200, { configured: Boolean(key) });
     }
@@ -467,49 +525,64 @@ const server = createServer(async (request, response) => {
     // Photo upload route (supports linking to a private or family memory with combined permission gating)
     if (url.pathname === '/api/photos') {
       if (!body.photoBase64) return send(response, 400, { error: 'Select an image file first.' });
-      const fileName = await store.savePhoto(body.photoBase64, body.photoMime || 'image/jpeg');
-      const photo = await store.addPhoto({
-        ownerId: viewerId,
-        caption: body.caption || '',
-        audience: body.audience || 'family',
-        linkedMemoryId: body.linkedMemoryId || null,
-        fileName,
-      });
-      broadcastWorld();
-      return send(response, 201, { photo, world: store.snapshotFor(viewerId) });
+      let fileName = null;
+      try {
+        fileName = await store.savePhoto(body.photoBase64, body.photoMime || 'image/jpeg');
+        const photo = await store.addPhoto({
+          ownerId: viewerId,
+          caption: body.caption || '',
+          audience: body.audience || 'family',
+          linkedMemoryId: body.linkedMemoryId || null,
+          fileName,
+        });
+        broadcastWorld();
+        return send(response, 201, { photo, world: store.snapshotFor(viewerId) });
+      } catch (error) {
+        if (fileName) await store.deleteMedia('photo', fileName);
+        return send(response, classifyStoreError(error), { error: error.message });
+      }
     }
 
     // Persistent memory routes
     if (url.pathname === '/api/memories') {
       let audioId = null;
       let photoFileName = null;
-      if (body.audioBase64) audioId = await store.saveAudio(body.audioBase64, body.audioMime || 'audio/wav');
-      if (body.photoBase64) photoFileName = await store.savePhoto(body.photoBase64, body.photoMime || 'image/jpeg');
-      const mem = await store.addMemory({
-        ownerId: viewerId,
-        scene: body.scene || 'courtyard',
-        audience: body.audience || 'family',
-        origin: body.origin || 'Voice memory',
-        language: body.language || '',
-        transcript: body.transcript,
-        recordedTranscript: body.recordedTranscript || '',
-        corrected: Boolean(body.corrected),
-        audioId,
-        photoFileName,
-        segments: Array.isArray(body.segments) ? body.segments : [],
-        objects: Array.isArray(body.objects) ? body.objects : [],
-      });
-      if (photoFileName) {
-        await store.addPhoto({
+      let mem = null;
+      try {
+        if (body.audioBase64) audioId = await store.saveAudio(body.audioBase64, body.audioMime || 'audio/wav');
+        if (body.photoBase64) photoFileName = await store.savePhoto(body.photoBase64, body.photoMime || 'image/jpeg');
+        mem = await store.addMemory({
           ownerId: viewerId,
-          caption: body.photoCaption || mem.objects?.[0]?.label || 'Family memory photo',
-          audience: body.photoAudience || body.audience || 'family',
-          linkedMemoryId: mem.id,
-          fileName: photoFileName,
+          scene: body.scene || 'courtyard',
+          audience: body.audience || 'family',
+          origin: body.origin || 'Voice memory',
+          language: body.language || '',
+          transcript: body.transcript,
+          recordedTranscript: body.recordedTranscript || '',
+          corrected: Boolean(body.corrected),
+          audioId,
+          photoFileName,
+          segments: Array.isArray(body.segments) ? body.segments : [],
+          objects: Array.isArray(body.objects) ? body.objects : [],
         });
+        if (photoFileName) {
+          await store.addPhoto({
+            ownerId: viewerId,
+            caption: body.photoCaption || mem.objects?.[0]?.label || 'Family memory photo',
+            audience: body.photoAudience || body.audience || 'family',
+            linkedMemoryId: mem.id,
+            fileName: photoFileName,
+          });
+        }
+        broadcastWorld();
+        return send(response, 201, { memory: mem, world: store.snapshotFor(viewerId) });
+      } catch (error) {
+        if (!mem) {
+          if (audioId) await store.deleteMedia('audio', audioId);
+          if (photoFileName) await store.deleteMedia('photo', photoFileName);
+        }
+        return send(response, classifyStoreError(error), { error: error.message });
       }
-      broadcastWorld();
-      return send(response, 201, { memory: mem, world: store.snapshotFor(viewerId) });
     }
     if (url.pathname === '/api/memories/reveal') {
       const obj = await store.revealObject(body.memoryId, body.objectId, viewerId);
@@ -548,8 +621,8 @@ const server = createServer(async (request, response) => {
     // Time capsule & Memory Guardian routes
     if (url.pathname === '/api/capsules') {
       let audioId = null;
-      if (body.audioBase64) audioId = await store.saveAudio(body.audioBase64, body.audioMime || 'audio/wav');
       try {
+        if (body.audioBase64) audioId = await store.saveAudio(body.audioBase64, body.audioMime || 'audio/wav');
         const cap = await store.createCapsule({
           ownerId: viewerId,
           title: body.title,
@@ -568,7 +641,8 @@ const server = createServer(async (request, response) => {
         broadcastWorld();
         return send(response, 201, { capsuleId: cap.id, world: store.snapshotFor(viewerId) });
       } catch (error) {
-        return send(response, /permission/i.test(error.message) ? 403 : 400, { error: error.message });
+        if (audioId) await store.deleteMedia('audio', audioId);
+        return send(response, classifyStoreError(error), { error: error.message });
       }
     }
     if (url.pathname === '/api/capsules/confirm') {
@@ -613,23 +687,32 @@ const server = createServer(async (request, response) => {
     }
     if (url.pathname === '/api/stories/account') {
       let audioId = null;
-      if (body.audioBase64) audioId = await store.saveAudio(body.audioBase64, body.audioMime || 'audio/wav');
-      await store.addStoryAccount(body.storyId, {
-        ownerId: viewerId,
-        audience: body.audience || 'family',
-        quote: body.quote,
-        place: body.place,
-        dateLabel: body.dateLabel,
-        language: body.language || 'en',
-        audioId,
-      });
-      broadcastWorld();
-      return send(response, 201, { world: store.snapshotFor(viewerId) });
+      try {
+        if (body.audioBase64) audioId = await store.saveAudio(body.audioBase64, body.audioMime || 'audio/wav');
+        await store.addStoryAccount(body.storyId, {
+          ownerId: viewerId,
+          audience: body.audience || 'family',
+          quote: body.quote,
+          place: body.place,
+          dateLabel: body.dateLabel,
+          language: body.language || 'en',
+          audioId,
+        });
+        broadcastWorld();
+        return send(response, 201, { world: store.snapshotFor(viewerId) });
+      } catch (error) {
+        if (audioId) await store.deleteMedia('audio', audioId);
+        return send(response, classifyStoreError(error), { error: error.message });
+      }
     }
     if (url.pathname === '/api/stories/vote') {
-      await store.voteStoryTheory(body.storyId, viewerId, body.vote);
-      broadcastWorld();
-      return send(response, 200, { world: store.snapshotFor(viewerId) });
+      try {
+        await store.voteStoryTheory(body.storyId, viewerId, body.vote);
+        broadcastWorld();
+        return send(response, 200, { world: store.snapshotFor(viewerId) });
+      } catch (error) {
+        return send(response, classifyStoreError(error), { error: error.message });
+      }
     }
     if (url.pathname === '/api/stories/compare') {
       if (!key) return send(response, 409, { error: 'Connect your Sarvam API key to compare accounts.' });
@@ -642,6 +725,9 @@ const server = createServer(async (request, response) => {
       }
       const lines = story.accounts.map(a => `- ${a.ownerName}${a.dateLabel ? ` (${a.dateLabel})` : ''}${a.place ? ` [${a.place}]` : ''}: "${a.quote}"`).join('\n');
       const fingerprint = evidenceFingerprint(story.accounts);
+      if (story.linkedMemories && store.isInvestigationRejected(story.id, fingerprint)) {
+        return send(response, 409, { error: 'This theory was rejected on the same evidence. Add fresh evidence before reopening it.' });
+      }
       const cmpPrompt = `You are a careful family historian. Compare these accessible accounts without overwriting any speaker or treating a birthday/visit as proof of permanent residence. Return ONLY valid JSON: { "comparison": "2 short sentences noting what aligns, what differs, and what remains open", "neutralQuestion": "1 short non-leading question to ask on a family call" }.`;
       const started = Date.now();
       const [result, prismResult] = await Promise.all([
@@ -759,9 +845,13 @@ const server = createServer(async (request, response) => {
       return send(response, 200, parsed);
     }
     if (url.pathname === '/api/onboarding/save') {
-      const disc = await store.saveDiscovery({ ...body, ownerId: viewerId });
-      broadcastWorld();
-      return send(response, 201, { discovery: disc, world: store.snapshotFor(viewerId) });
+      try {
+        const disc = await store.saveDiscovery({ ...body, ownerId: viewerId });
+        broadcastWorld();
+        return send(response, 201, { discovery: disc, world: store.snapshotFor(viewerId) });
+      } catch (error) {
+        return send(response, classifyStoreError(error), { error: error.message });
+      }
     }
 
     // Gathering & consent routes
@@ -859,34 +949,44 @@ const server = createServer(async (request, response) => {
 
     // Voice invitations
     if (url.pathname === '/api/invitations') {
-      const inv = await store.createInvitation({ ownerId: viewerId, question: body.question, context: body.context, storyId: body.storyId || null });
-      broadcastWorld();
-      return send(response, 201, { invitation: inv, link: `/invite/${inv.token}`, world: store.snapshotFor(viewerId) });
+      try {
+        const inv = await store.createInvitation({ ownerId: viewerId, question: body.question, context: body.context, storyId: body.storyId || null });
+        broadcastWorld();
+        return send(response, 201, { invitation: inv, link: `/invite/${inv.token}`, world: store.snapshotFor(viewerId) });
+      } catch (error) {
+        return send(response, classifyStoreError(error), { error: error.message });
+      }
     }
     if (/^\/api\/invite\/[a-z0-9-]+\/reply$/i.test(url.pathname)) {
       const token = url.pathname.split('/')[3];
       let audioId = null;
-      if (body.audioBase64) audioId = await store.saveAudio(body.audioBase64, body.audioMime || 'audio/wav');
-      const reply = await store.addInvitationReply(token, {
-        speakerName: body.speakerName,
-        text: body.text,
-        audience: body.audience,
-        audioId,
-      });
-      broadcastWorld();
-      const { receiptToken, ...safeReply } = reply;
-      return send(response, 201, {
-        reply: safeReply,
-        receipt: receiptToken,
-        manageLink: `/invite/${token}?manage=${encodeURIComponent(reply.id)}&receipt=${encodeURIComponent(receiptToken)}`,
-      });
+      try {
+        if (body.audioBase64) audioId = await store.saveAudio(body.audioBase64, body.audioMime || 'audio/wav');
+        const reply = await store.addInvitationReply(token, {
+          speakerName: body.speakerName,
+          text: body.text,
+          audience: body.audience,
+          audioId,
+        });
+        broadcastWorld();
+        const { receiptToken, ...safeReply } = reply;
+        return send(response, 201, {
+          reply: safeReply,
+          receipt: receiptToken,
+          manageLink: `/invite/${token}?manage=${encodeURIComponent(reply.id)}&receipt=${encodeURIComponent(receiptToken)}`,
+        });
+      } catch (error) {
+        if (audioId) await store.deleteMedia('audio', audioId);
+        return send(response, classifyStoreError(error), { error: error.message });
+      }
     }
     if (/^\/api\/invite\/[a-z0-9-]+\/interview$/i.test(url.pathname)) {
       const token = url.pathname.split('/')[3];
       const inv = store.getInvitationByToken(token);
       if (!inv) return send(response, 404, { error: 'Invitation not found.' });
       const answer = String(body.answer || '').trim().slice(0, 1000);
-      const step = Number(body.step || 1);
+      const rawStep = Number(body.step);
+      const step = Number.isFinite(rawStep) ? Math.max(1, Math.min(5, Math.floor(rawStep))) : 1;
       if (!answer) return send(response, 400, { error: 'Share a reply first.' });
       let question = step === 1
         ? 'Thank you for sharing that. Is there one small detail—like a colour, sound, or person nearby—that stands out?'
@@ -965,7 +1065,7 @@ const server = createServer(async (request, response) => {
       const rawB64 = String(body.fileBase64 || '').replace(/^data:[^;]+;base64,/, '');
       if (!rawB64 || rawB64.length > 7_000_000) return send(response, 400, { error: 'Document must be under 5 MB.' });
       const bytes = Buffer.from(rawB64, 'base64');
-      if (!bytes.length) return send(response, 400, { error: 'Empty document.' });
+      if (!bytes.length || bytes.length > 5_000_000) return send(response, 400, { error: 'Document must be non-empty and under 5 MB.' });
       const ext = mime === 'application/pdf' ? 'pdf' : mime === 'image/png' ? 'png' : 'jpg';
       const safeName = String(body.fileName || `document.${ext}`).replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 64);
 
@@ -984,10 +1084,12 @@ const server = createServer(async (request, response) => {
       const job = await submitRes.json();
       if (!job?.job_id) return send(response, 502, { error: 'Document AI did not return a job ID.' });
 
+      const jobPathId = encodeURIComponent(String(job.job_id));
       let status = String(job.status || 'pending').toLowerCase();
-      for (let i = 0; i < 16 && !['completed', 'succeeded', 'failed', 'error'].includes(status); i++) {
+      for (let i = 0; i < 16 && !response.destroyed && !['completed', 'succeeded', 'failed', 'error'].includes(status); i++) {
         await new Promise(r => setTimeout(r, 1200));
-        const stRes = await fetch(`${base}/doc-ai/v1/job/${job.job_id}/status`, {
+        if (response.destroyed) return;
+        const stRes = await fetch(`${base}/doc-ai/v1/job/${jobPathId}/status`, {
           headers: { 'api-subscription-key': key },
           signal: AbortSignal.any([AbortSignal.timeout(8000), responseSignal(response)]),
         });
@@ -995,13 +1097,16 @@ const server = createServer(async (request, response) => {
         const stJson = await stRes.json();
         status = String(stJson.status || '').toLowerCase();
       }
+      if (response.destroyed) return;
       if (!['completed', 'succeeded'].includes(status)) {
         return send(response, 502, { error: `Document AI job ended with status: ${status}.` });
       }
-      const resJson = await (await fetch(`${base}/doc-ai/v1/job/${job.job_id}/results`, {
+      const resultsRes = await fetch(`${base}/doc-ai/v1/job/${jobPathId}/results`, {
         headers: { 'api-subscription-key': key },
         signal: AbortSignal.any([AbortSignal.timeout(10000), responseSignal(response)]),
-      })).json();
+      });
+      if (!resultsRes.ok) return send(response, 502, { error: httpErrorMessage('Sarvam Document AI', resultsRes.status) });
+      const resJson = await resultsRes.json();
       const blocks = (resJson.documents || []).flatMap(doc =>
         (doc.pages || []).flatMap(p => (p.blocks || []).sort((a, b) => (a.reading_order || 0) - (b.reading_order || 0)))
       );
@@ -1065,9 +1170,11 @@ const server = createServer(async (request, response) => {
       if (!key) return send(response, 409, { error: 'Connect your Sarvam API key to use Dictate.' });
       const rawB64 = typeof body.audioBase64 === 'string' ? body.audioBase64.replace(/^data:[^;]+;base64,/, '') : '';
       const mime = ['audio/wav', 'audio/webm', 'audio/mpeg', 'audio/mp4', 'audio/ogg'].includes(body.mime) ? body.mime : 'audio/wav';
-      if (!rawB64) return send(response, 400, { error: 'Attach a recorded audio clip (up to 5 MB).' });
+      if (!rawB64 || rawB64.length > 7_000_000) return send(response, 400, { error: 'Attach a recorded audio clip (up to 5 MB).' });
       const bytes = Buffer.from(rawB64, 'base64');
       if (!bytes.length || bytes.length > 5_000_000) return send(response, 400, { error: 'Audio must be 5 MB or smaller.' });
+      const dictLang = !body.language || body.language === 'auto' ? 'auto' : languageCode(body.language);
+      if (!dictLang) return send(response, 400, { error: 'Choose a supported language for Dictate.' });
       const vocabSet = new Set([
         'Dadi', 'Dada', 'Nana', 'Nani', 'Chachu', 'Mausi', 'Papa', 'Mum', 'Ananya',
         'charpai', 'neem', 'mango', 'matka', 'tulsi', 'veranda', 'sandook',
@@ -1085,7 +1192,7 @@ const server = createServer(async (request, response) => {
       const form = new FormData();
       form.append('file', new Blob([bytes], { type: mime }), `memory.${ext}`);
       form.append('model', 'dictate-v1');
-      form.append('language_code', typeof body.language === 'string' && body.language ? body.language : 'auto');
+      form.append('language_code', dictLang);
       form.append('vocabulary', JSON.stringify([...vocabSet].map(word => ({ word }))));
       const started = Date.now();
       const result = await fetch(base + '/v2/dictate', {
@@ -1119,7 +1226,7 @@ const server = createServer(async (request, response) => {
       }
       const started = Date.now();
       try {
-        const prompt = `Design a cute recognizable 12x12 pixel-art icon for a family courtyard museum object.
+        const artPrompt = `Design a cute recognizable 12x12 pixel-art icon for a family courtyard museum object.
 Allowed single-character palette keys ONLY:
 "." transparent, "k" dark outline, "w" warm wood, "d" dark wood, "b" brass/gold, "r" red/terracotta, "t" teal/blue, "g" sage green, "c" cream/ivory, "s" steel/slate, "p" plum.
 Rules:
@@ -1135,7 +1242,7 @@ Return ONLY valid JSON: { "grid": ["............", ...] }`;
             model: 'sarvam-105b-conversations', max_tokens: 450, temperature: 0.3,
             response_format: { type: 'json_object' },
             messages: [
-              { role: 'system', content: prompt },
+              { role: 'system', content: artPrompt },
               { role: 'user', content: `Object: ${label}${quote ? ` (from quote: "${quote}")` : ''}` },
             ],
           }),
@@ -1176,7 +1283,10 @@ Return ONLY valid JSON: { "grid": ["............", ...] }`;
     return send(response, 404, { error: 'Page not found.' });
   } catch (error) {
     if (!response.headersSent && !response.destroyed) {
-      send(response, 502, {
+      const status = Number.isInteger(error?.status) && error.status >= 400 && error.status < 500
+        ? error.status
+        : error instanceof SyntaxError ? 400 : 502;
+      send(response, status, {
         error: error.name === 'TimeoutError'
           ? 'Request timed out. Your draft is still available.'
           : error.message || 'Could not process this request.',
@@ -1190,12 +1300,22 @@ const listenSockets = new WebSocketServer({ noServer: true, maxPayload: 8192 });
 const worldSockets = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 
 server.on('upgrade', (request, socket, head) => {
-  const url = new URL(request.url, `http://127.0.0.1:${port}`);
+  let url;
+  try {
+    url = new URL(request.url || '/', `http://127.0.0.1:${port}`);
+  } catch {
+    socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+    return;
+  }
   if (!sameOrigin(request)) {
     socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
     return;
   }
   if (url.pathname === '/api/listen') {
+    if (!checkRateLimit(request)) {
+      socket.end('HTTP/1.1 429 Too Many Requests\r\nRetry-After: 60\r\nConnection: close\r\n\r\n');
+      return;
+    }
     if (!key || listenSockets.clients.size >= 3) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
@@ -1231,8 +1351,8 @@ worldSockets.on('connection', (client, viewerId, scene) => {
       const msg = JSON.parse(raw.toString());
       if (msg.event === 'move') {
         meta.scene = ['courtyard', 'station', 'lahore'].includes(msg.scene) ? msg.scene : meta.scene;
-        meta.x = Math.max(0, Math.min(400, Number(msg.x) || 204));
-        meta.y = Math.max(0, Math.min(272, Number(msg.y) || 188));
+        meta.x = Number.isFinite(Number(msg.x)) ? Math.max(0, Math.min(400, Number(msg.x))) : 204;
+        meta.y = Number.isFinite(Number(msg.y)) ? Math.max(0, Math.min(272, Number(msg.y))) : 188;
         meta.facing = ['up', 'down', 'left', 'right'].includes(msg.facing) ? msg.facing : 'down';
         broadcastPresence();
       } else if (msg.event === 'viewer' && isMember(msg.viewerId)) {
@@ -1251,6 +1371,10 @@ worldSockets.on('connection', (client, viewerId, scene) => {
         }
       }
     } catch { /* Ignore invalid frames. */ }
+  });
+  client.on('error', () => {
+    worldClients.delete(client);
+    broadcastPresence();
   });
   client.on('close', () => {
     worldClients.delete(client);
