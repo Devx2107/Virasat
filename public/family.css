@@ -203,8 +203,9 @@
 
 .fam-stage-head h1 {
   margin: 0;
-  font: 500 clamp(24px, 3vw, 34px)/1.08 var(--serif);
-  font-variation-settings: "SOFT" 75, "WONK" 1;
+  font: 500 clamp(26px, 3.2vw, 38px)/1.08 var(--serif);
+  font-optical-sizing: auto;
+  letter-spacing: -0.02em;
 }
 
 .live-pill {
@@ -242,7 +243,7 @@
 #family-comparison {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: italic 14px/1.5 var(--serif);
+  font: italic 15px/1.55 var(--serif);
   color: var(--quote-ink);
   margin: 10px 0 0;
 }

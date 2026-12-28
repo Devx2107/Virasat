@@ -178,9 +178,9 @@ main {
   padding: 0 2px;
 }
 h1 {
-  font: 500 clamp(28px, 3vw, 40px)/1.05 var(--serif);
-  font-variation-settings: "SOFT" 70, "WONK" 1;
-  letter-spacing: -0.025em;
+  font: 500 clamp(30px, 3.2vw, 44px)/1.06 var(--serif);
+  font-optical-sizing: auto;
+  letter-spacing: -0.02em;
   margin: 0;
   color: var(--ink);
 }
@@ -206,6 +206,7 @@ h3 span {
   gap: 6px;
   font-size: 11px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--teal);
   padding: 5px 11px;
   border-radius: 999px;
@@ -518,7 +519,7 @@ small { display: block; margin-top: 5px; font-size: 11px; color: var(--muted); }
   margin: 8px 0;
   padding-left: 11px;
   border-left: 3px solid var(--gold);
-  font: italic 14.5px/1.45 var(--serif);
+  font: italic 15.5px/1.5 var(--serif);
   color: var(--quote-ink);
 }
 .tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
@@ -574,7 +575,7 @@ small { display: block; margin-top: 5px; font-size: 11px; color: var(--muted); }
   color: var(--ink-soft);
 }
 .line-btn:hover { border-color: var(--line-gold); background: var(--gold-soft); color: var(--ink); }
-.line-ts { font: 600 10px var(--mono); color: var(--gold-bright); flex-shrink: 0; }
+.line-ts { font: 500 10.5px var(--mono); font-variant-numeric: tabular-nums; color: var(--gold-bright); flex-shrink: 0; }
 .photos-sec { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .photos-sec h4 { margin: 0 0 8px; font: 500 14px var(--serif); color: var(--ink-soft); }
 .photos-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; }
