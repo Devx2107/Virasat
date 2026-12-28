@@ -71,8 +71,21 @@ setInterval(() => {
 const base = 'https://api.sarvam.ai';
 const pages = {
   '/': ['index.html', 'text/html'],
+  '/courtyard': ['index.html', 'text/html'],
+  '/station': ['index.html', 'text/html'],
+  '/lahore': ['index.html', 'text/html'],
+  '/gather': ['gather.html', 'text/html'],
+  '/stories': ['stories.html', 'text/html'],
+  '/capsules': ['capsules.html', 'text/html'],
+  '/family': ['family.html', 'text/html'],
   '/style.css': ['style.css', 'text/css'],
+  '/shell.css': ['shell.css', 'text/css'],
+  '/family.css': ['family.css', 'text/css'],
   '/app.js': ['app.js', 'text/javascript'],
+  '/shell.js': ['shell.js', 'text/javascript'],
+  '/gather.js': ['gather.js', 'text/javascript'],
+  '/stories.js': ['stories.js', 'text/javascript'],
+  '/capsules.js': ['capsules.js', 'text/javascript'],
   '/model.js': ['model.js', 'text/javascript'],
   '/pixel-art.js': ['pixel-art.js', 'text/javascript'],
   '/world.js': ['world.js', 'text/javascript'],
@@ -80,11 +93,9 @@ const pages = {
   '/pcm.js': ['pcm.js', 'text/javascript'],
   '/invite.js': ['invite.js', 'text/javascript'],
   '/languages.js': ['languages.js', 'text/javascript'],
-  '/family': ['family.html', 'text/html'],
   '/family.js': ['family.js', 'text/javascript'],
   '/family-world.js': ['family-world.js', 'text/javascript'],
   '/family-live.js': ['family-live.js', 'text/javascript'],
-  '/family.css': ['family.css', 'text/css'],
 };
 
 let key = process.env.SARVAM_API_KEY || '';

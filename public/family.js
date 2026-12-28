@@ -1,3 +1,4 @@
+import { initShell, escapeHtml, blobToBase64, showToast } from '/shell.js';
 import { createWorld } from './world.js';
 import { familyMarkers } from './family-world.js';
 import { createFamilyLive } from './family-live.js';
@@ -8,6 +9,32 @@ const projectUrl = 'https://wxvoqcnmgycwrutpkars.supabase.co';
 const publicKey = 'sb_publishable_GNmsDwzMslY3plDYptcjcA_FVrU0PU9';
 const client = window.supabase.createClient(projectUrl, publicKey);
 const $ = id => document.getElementById(id);
+let activeSpokenAudio = null;
+const worldState = { mode: 'explore', scene: 'courtyard', era: 'twilight', reducedMotion: false, viewerColor: '#607e72', draft: [], saved: [], peers: [], destinations: [], selected: null, suggestion: null };
+const shell = initShell({
+  pageId: 'family',
+  isDemo: false,
+  onEraChange: era => { worldState.era = era; },
+  onMotionChange: reduced => { worldState.reducedMotion = reduced; },
+  onSoundChange: soundOff => {
+    if (soundOff) {
+      if (activeSpokenAudio) {
+        try { activeSpokenAudio.pause(); } catch {}
+      }
+      for (const el of document.querySelectorAll('#nearby-audio, #voice-preview, #memories audio, #family-questions audio')) {
+        try { el.pause(); } catch {}
+      }
+    }
+  },
+});
+worldState.era = shell.getEra();
+worldState.reducedMotion = shell.isReducedMotion();
+$('nav-signin-jump')?.addEventListener('click', () => {
+  shell.closeNavMenu({ restoreFocus: false });
+  if (!$('auth').hidden) {
+    setTimeout(() => $('email')?.focus(), 0);
+  }
+});
 let user = null;
 let memoryVersion = 0;
 let investigationVersion = 0;
@@ -40,8 +67,9 @@ function clearQuestionVoice() {
   if (draft.url) URL.revokeObjectURL(draft.url);
   draft.reset?.();
 }
-function blobBase64(blob) {
-  return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onerror = () => reject(new Error('Could not read the recording.')); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.readAsDataURL(blob); });
+async function blobBase64(blob) {
+  const dataUrl = await blobToBase64(blob);
+  return String(dataUrl).split(',')[1];
 }
 function clearRecording() {
   recordingGeneration++;
@@ -53,7 +81,6 @@ function clearRecording() {
   audioUrl = ''; $('voice-preview').removeAttribute('src'); $('voice-preview').hidden = true;
   $('voice-discard').hidden = true; $('voice-transcribe').hidden = true; $('voice-record').textContent = 'Record audio';
 }
-const worldState = { mode: 'explore', scene: 'courtyard', era: 'twilight', viewerColor: '#607e72', draft: [], saved: [], peers: [], destinations: [], selected: null, suggestion: null };
 function closeEvidence() {
   activeEvidenceId = null;
   $('evidence-card').hidden = true;
@@ -184,10 +211,15 @@ $('nearby-memory').onclick = run(async () => {
     if (!recording) { $('evidence-audio-status').textContent = 'This memory has no voice recording.'; return; }
     $('evidence-audio-status').textContent = 'Original voice recording';
     const audio = $('nearby-audio'); audio.src = `data:${recording.mime_type};base64,${recording.audio_base64}`; audio.hidden = false;
-    try { await audio.play(); }
-    catch {
-      if (version === memoryVersion && activeEvidenceId === id) {
-        $('evidence-audio-status').textContent = 'Original voice recording — press play to listen.';
+    if (shell.isSoundOff()) {
+      $('evidence-audio-status').textContent = 'Sound is off — enable Sound on in the top bar to play.';
+      showToast('Sound is off — click Sound off toggle to enable playback.');
+    } else {
+      try { await audio.play(); }
+      catch {
+        if (version === memoryVersion && activeEvidenceId === id) {
+          $('evidence-audio-status').textContent = 'Original voice recording — press play to listen.';
+        }
       }
     }
   } catch (error) {
@@ -269,10 +301,12 @@ async function showSession(session) {
   user = session?.user || null;
   $('auth').hidden = !!user; $('space').hidden = !user;
   if ($('fam-top-controls')) $('fam-top-controls').hidden = !user;
+  if ($('nav-auth-signedin')) $('nav-auth-signedin').hidden = !user;
+  if ($('nav-auth-signedout')) $('nav-auth-signedout').hidden = Boolean(user);
   $('account').textContent = user ? `Signed in as ${user.email}` : '';
   $('invite-result').textContent = ''; $('password').value = '';
   if (user) await refreshFamilies();
-  else { $('families').replaceChildren(); $('family-content').hidden = true; }
+  else { setFamilyDrawerOpen(false); $('families').replaceChildren(); $('family-content').hidden = true; }
 }
 async function refreshFamilies(selected) {
   live.stop();
@@ -292,6 +326,7 @@ async function refreshFamilies(selected) {
   $('family-content').hidden = !$('families').value;
   if ($('fam-empty-setup')) $('fam-empty-setup').hidden = Boolean($('families').value);
   if (!$('families').value) { setFamilyDrawerOpen(true); selectFamilyTab('circle', true); }
+  else setFamilyDrawerOpen(false);
   if ($('families').value) { await refreshMemories(); await refreshInvestigations(); await refreshQuestions(); await refreshMembers(); await refreshPendingInvites(); await connectLive(); }
 }
 async function refreshPendingInvites() {
@@ -377,6 +412,10 @@ async function refreshMemories(preserveSelection = false) {
     article.append(artStatus);
     const listen = document.createElement('button'); listen.type = 'button'; listen.textContent = 'Play recording';
     listen.onclick = run(async () => {
+      if (shell.isSoundOff()) {
+        showToast('Sound is off — click Sound off toggle to enable playback.');
+        return;
+      }
       const version = memoryVersion;
       const recording = checked(await client.from('virasat_voice_recordings').select('audio_base64,mime_type').eq('memory_id', row.id).maybeSingle());
       if (version !== memoryVersion) return;
@@ -384,6 +423,7 @@ async function refreshMemories(preserveSelection = false) {
       let player = article.querySelector('audio');
       if (!player) { player = document.createElement('audio'); player.controls = true; article.append(player); }
       player.src = `data:${recording.mime_type};base64,${recording.audio_base64}`;
+      activeSpokenAudio = player;
       await player.play();
     });
     article.append(listen);
@@ -617,13 +657,27 @@ async function refreshQuestions() {
     const speak = document.createElement('button'); speak.type = 'button'; speak.textContent = 'Listen to question';
     const spokenAudio = document.createElement('audio'); spokenAudio.controls = true; spokenAudio.hidden = true;
     speak.onclick = run(async () => {
+      if (shell.isSoundOff()) {
+        showToast('Sound is off — click Sound off toggle to enable playback.');
+        return;
+      }
       speak.disabled = true;
       try {
         const response = await fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: q.question, language: voiceLanguage.value }) });
         const data = await response.json();
         if (!response.ok || !data.audioBase64) throw new Error(data.error || 'Could not create spoken audio.');
         if (familyId !== $('families').value || user?.id !== userId) return;
-        spokenAudio.src = `data:audio/wav;base64,${data.audioBase64}`; spokenAudio.hidden = false; await spokenAudio.play();
+        if (activeSpokenAudio && activeSpokenAudio !== spokenAudio) {
+          try { activeSpokenAudio.pause(); } catch {}
+        }
+        spokenAudio.src = `data:audio/wav;base64,${data.audioBase64}`;
+        spokenAudio.hidden = false;
+        activeSpokenAudio = spokenAudio;
+        if (shell.isSoundOff()) {
+          showToast('Sound is off — click Sound off toggle to enable playback.');
+          return;
+        }
+        await spokenAudio.play();
       } finally { speak.disabled = false; }
     });
     const spokenNote = document.createElement('small'); spokenNote.textContent = 'Playback sends this question to Sarvam. Choose the language of the question; it is not translated.';
@@ -637,10 +691,16 @@ async function refreshQuestions() {
       const play = document.createElement('button'); play.type = 'button'; play.textContent = 'Play reply recording';
       const replyAudio = document.createElement('audio'); replyAudio.controls = true; replyAudio.hidden = true;
       play.onclick = run(async () => {
+        if (shell.isSoundOff()) {
+          showToast('Sound is off — click Sound off toggle to enable playback.');
+          return;
+        }
         const recording = checked(await client.from('virasat_voice_recordings').select('audio_base64,mime_type').eq('memory_id', r.memory_id).maybeSingle());
         if (familyId !== $('families').value || user?.id !== userId) return;
         if (!recording) throw new Error('This reply has no recording, or it is no longer available.');
-        replyAudio.src = `data:${recording.mime_type};base64,${recording.audio_base64}`; replyAudio.hidden = false; await replyAudio.play();
+        replyAudio.src = `data:${recording.mime_type};base64,${recording.audio_base64}`; replyAudio.hidden = false;
+        activeSpokenAudio = replyAudio;
+        await replyAudio.play();
       });
       article.append(play, replyAudio);
       if (q.asked_by === userId) {
@@ -791,7 +851,7 @@ $('voice-transcribe').onclick = run(async () => {
   if ($('memory').value.trim() && !confirm('Replace the current transcript with Sarvam’s transcription?')) return;
   const session = checked(await client.auth.getSession()).session;
   if (!session) throw new Error('Sign in again to transcribe.');
-  const audioBase64 = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onerror = () => reject(new Error('Could not read the recording.')); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.readAsDataURL(draft); });
+  const audioBase64 = await blobBase64(draft);
   status('Sending recording to Sarvam for transcription…');
   const response = await fetch('/api/family/transcribe', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ audioBase64, mimeType: draft.type }) });
   const data = await response.json();
@@ -822,7 +882,7 @@ $('create-memory').onsubmit = run(async () => {
   const memory = checked(await client.from('virasat_family_memories').insert({ family_id: familyId, author_id: authorId, content: $('memory').value, audience: $('audience').value }).select('id').single());
   if (draft) {
     try {
-      const base64 = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onerror = () => reject(new Error('Could not read the recording.')); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.readAsDataURL(draft); });
+      const base64 = await blobBase64(draft);
       checked(await client.from('virasat_voice_recordings').insert({ memory_id: memory.id, audio_base64: base64, mime_type: draft.type }));
     } catch (error) { status(`Text saved, but audio did not: ${error.message}. Please try a new recording.`); await refreshMemories(); return; }
   }

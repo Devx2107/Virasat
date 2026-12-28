@@ -1,0 +1,454 @@
+import { initShell, connectDemoWorld, escapeHtml, blobToBase64, showToast, speakText } from './shell.js';
+
+const $ = id => document.getElementById(id);
+
+let snapshot = null;
+let lastHighlightedHash = '';
+
+const shell = initShell({
+  pageId: 'stories',
+  isDemo: true,
+  onViewerChange(nextViewerId) {
+    lastHighlightedHash = '';
+    worldConn.switchViewer(nextViewerId);
+  },
+});
+
+const worldConn = connectDemoWorld({
+  getViewerId: () => shell.getViewerId(),
+  scene: 'courtyard',
+  onSnapshot(data) {
+    applySnapshot(data);
+  },
+});
+
+function highlightStoryFromHash() {
+  const hash = location.hash || '';
+  if (!hash.startsWith('#story-')) return;
+  const target = document.getElementById(hash.slice(1));
+  if (!target) return;
+  if (lastHighlightedHash === hash) return;
+  lastHighlightedHash = hash;
+  target.scrollIntoView({ behavior: shell.isReducedMotion() ? 'auto' : 'smooth', block: 'center' });
+  target.classList.add('is-highlighted');
+  setTimeout(() => target.classList.remove('is-highlighted'), 2400);
+}
+
+window.addEventListener('hashchange', () => {
+  lastHighlightedHash = '';
+  highlightStoryFromHash();
+});
+
+function applySnapshot(data) {
+  snapshot = data;
+  shell.populateViewerSelect(data.members || []);
+  shell.syncDestinations(data.destinations || []);
+  renderStories();
+  highlightStoryFromHash();
+}
+
+function renderStories() {
+  const viewerId = shell.getViewerId();
+  const list = snapshot?.stories || [];
+  const memoryList = $('investigation-memories');
+  if (memoryList) {
+    const chosen = new Set([...memoryList.querySelectorAll('input:checked')].map(input => input.value));
+    const accessible = (snapshot?.memories || []).filter(m => m.transcript?.trim());
+    memoryList.replaceChildren(...accessible.map(memory => {
+      const label = document.createElement('label');
+      label.className = 'mem-check-item';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.value = memory.id;
+      input.checked = chosen.has(memory.id);
+      const text = document.createElement('span');
+      text.textContent = `${memory.ownerName} · ${memory.transcript.slice(0, 100)}`;
+      label.append(input, text);
+      return label;
+    }));
+  }
+
+  const storiesWrap = $('stories-list');
+  if (!storiesWrap) return;
+
+  if (!list.length) {
+    storiesWrap.innerHTML = '<section class="surface-card"><p class="evidence-sub">No visible stories for this viewer yet.</p></section>';
+    return;
+  }
+
+  storiesWrap.replaceChildren(...list.map(s => {
+    const box = document.createElement('article');
+    box.className = 'surface-card';
+    box.id = `story-${s.id}`;
+    box.innerHTML = `<div class="card-box"><h4>${escapeHtml(s.title)}</h4>
+      <div class="neutral-q"><strong>Question first:</strong> ${escapeHtml(s.neutralQuestion)}</div></div>`;
+
+    const headBox = box.querySelector('.card-box');
+    const qRow = document.createElement('div');
+    qRow.className = 'vote-row';
+
+    const speakQ = document.createElement('button');
+    speakQ.type = 'button';
+    speakQ.className = 'mini';
+    speakQ.textContent = 'Listen';
+    speakQ.title = 'Read question aloud via Bulbul v3';
+    speakQ.addEventListener('click', () => speakText(s.neutralQuestion, 'en-IN', speakQ));
+
+    const inviteOut = document.createElement('div');
+    inviteOut.className = 'story-invite-box';
+    inviteOut.hidden = true;
+
+    const askLink = document.createElement('button');
+    askLink.type = 'button';
+    askLink.className = 'mini';
+    askLink.textContent = 'Ask a relative';
+    askLink.addEventListener('click', async () => {
+      const r = await fetch(`/api/invitations?as=${encodeURIComponent(viewerId)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          question: s.suggestedQuestion || s.neutralQuestion,
+          context: 'Share your recollection in your own words. All earlier accounts stay preserved.',
+          storyId: s.linkedMemories ? s.id : null,
+        }),
+      });
+      if (r.ok) {
+        const d = await r.json();
+        const fullUrl = `${location.origin}${d.link}`;
+        showToast(`Invite link ready: ${d.link}`);
+        inviteOut.hidden = false;
+        inviteOut.innerHTML = `<small><strong>Private invitation link ready:</strong></small>
+          <a class="invite-link" href="${escapeHtml(fullUrl)}" target="_blank" rel="noreferrer">${escapeHtml(fullUrl)}</a>
+          <div class="vote-row">
+            <button type="button" class="mini" data-copy-inv>Copy link</button>
+            <a class="mini" href="${escapeHtml(fullUrl)}" target="_blank" rel="noreferrer">Open invite ↗</a>
+          </div>`;
+        inviteOut.querySelector('[data-copy-inv]')?.addEventListener('click', () => {
+          navigator.clipboard?.writeText(fullUrl).then(() => showToast('Invitation link copied.')).catch(() => showToast(fullUrl));
+        });
+      } else {
+        const err = await r.json().catch(() => ({}));
+        showToast(err.error || 'Could not create invitation.');
+      }
+    });
+
+    const cmpBtn = document.createElement('button');
+    cmpBtn.type = 'button';
+    cmpBtn.className = 'mini';
+    cmpBtn.textContent = 'Compare accounts';
+    cmpBtn.title = 'Compare accessible accounts via Sarvam 105B + Prism';
+
+    const cmpBox = document.createElement('p');
+    cmpBox.className = 'evidence-sub';
+    cmpBox.hidden = true;
+
+    const prismBox = document.createElement('div');
+    prismBox.className = 'prism-bars';
+    prismBox.hidden = true;
+
+    cmpBtn.addEventListener('click', async () => {
+      if (!shell.isKeyReady()) {
+        shell.openKeyDialog();
+        return;
+      }
+      cmpBox.hidden = false;
+      prismBox.hidden = true;
+      cmpBox.textContent = 'Comparing accessible accounts with Sarvam 105B & Prism…';
+      try {
+        const r = await fetch(`/api/stories/compare?as=${encodeURIComponent(viewerId)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ storyId: s.id }),
+        });
+        const d = await r.json();
+        if (!r.ok) {
+          if (r.status === 409) shell.openKeyDialog();
+          throw new Error(d.error);
+        }
+        cmpBox.textContent = `${d.comparison}${d.neutralQuestion ? ' · Ask: ' + d.neutralQuestion : ''}${d.elapsedMs ? ` (${d.elapsedMs}ms)` : ''}`;
+        if (d.prism?.probabilities) {
+          const p = d.prism.probabilities;
+          const pct = v => `${Math.round((v || 0) * 100)}%`;
+          const settles = typeof d.prism.settlesFact === 'number' ? `Settles fact: ${pct(d.prism.settlesFact)}` : '';
+          prismBox.innerHTML = `<div class="prism-head"><span>Sarvam Prism · ${escapeHtml(String(d.prism.choice || '').replace('_', ' '))}</span><span>${escapeHtml(settles)}</span></div>
+            <div class="prism-row"><span>Open question</span><div class="prism-track"><div class="prism-fill" data-k="open" style="width:${pct(p.open_question)}"></div></div><span>${pct(p.open_question)}</span></div>
+            <div class="prism-row"><span>Conflict</span><div class="prism-track"><div class="prism-fill" data-k="conflict" style="width:${pct(p.conflict)}"></div></div><span>${pct(p.conflict)}</span></div>
+            <div class="prism-row"><span>Agree</span><div class="prism-track"><div class="prism-fill" data-k="agree" style="width:${pct(p.agree)}"></div></div><span>${pct(p.agree)}</span></div>`;
+          prismBox.hidden = false;
+        }
+      } catch (err) {
+        cmpBox.textContent = err.message;
+      }
+    });
+
+    qRow.append(speakQ, askLink, cmpBtn);
+    headBox.append(qRow, inviteOut, cmpBox, prismBox);
+
+    for (const acc of s.accounts || []) {
+      const el = document.createElement('div');
+      el.className = 'acct';
+      el.innerHTML = `<strong>${escapeHtml(acc.ownerName)}${acc.dateLabel ? ' · ' + escapeHtml(acc.dateLabel) : ''}${acc.place ? ' · ' + escapeHtml(acc.place) : ''}</strong>
+        <p>“${escapeHtml(acc.quote)}”</p>
+        ${acc.translation ? `<small>${escapeHtml(acc.translation)}</small>` : ''}`;
+      const tools = document.createElement('div');
+      tools.className = 'vote-row';
+
+      const trBtn = document.createElement('button');
+      trBtn.type = 'button';
+      trBtn.className = 'mini';
+      trBtn.textContent = 'Translate';
+      trBtn.title = 'Translate via Mayura v1';
+
+      const trOut = document.createElement('small');
+      trOut.hidden = true;
+
+      trBtn.addEventListener('click', async () => {
+        if (!shell.isKeyReady()) {
+          shell.openKeyDialog();
+          return;
+        }
+        trOut.hidden = false;
+        trOut.textContent = 'Translating…';
+        try {
+          const r = await fetch('/api/translate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: acc.quote, target: 'en-IN' }),
+          });
+          const d = await r.json();
+          if (!r.ok) {
+            if (r.status === 409) shell.openKeyDialog();
+            throw new Error(d.error);
+          }
+          trOut.textContent = `Mayura: ${d.translatedText}`;
+        } catch (err) {
+          trOut.textContent = err.message;
+        }
+      });
+
+      const spBtn = document.createElement('button');
+      spBtn.type = 'button';
+      spBtn.className = 'mini';
+      spBtn.textContent = 'Listen';
+      spBtn.title = 'Read aloud via Bulbul v3';
+      spBtn.addEventListener('click', () => speakText(acc.quote, acc.language || 'en-IN', spBtn));
+
+      tools.append(trBtn, spBtn);
+      if (acc.audioUrl) {
+        const audio = document.createElement('audio');
+        audio.controls = true;
+        audio.preload = 'none';
+        audio.src = acc.audioUrl;
+        audio.setAttribute('aria-label', `Original recording by ${acc.ownerName}`);
+        el.appendChild(audio);
+      }
+      el.append(tools, trOut);
+      box.appendChild(el);
+    }
+
+    if (s.proposedLink) {
+      const prop = document.createElement('p');
+      prop.className = 'evidence-sub';
+      const stateTag = s.theoryState === 'rejected'
+        ? (s.hasFreshEvidence ? 'rejected · fresh evidence available' : 'rejected · dismissed')
+        : s.theoryState;
+      prop.innerHTML = `<strong>Possible explanation (${escapeHtml(stateTag)}):</strong> ${escapeHtml(s.proposedLink)}`;
+      box.appendChild(prop);
+    }
+
+    if (s.suggestedQuestion) {
+      const question = document.createElement('p');
+      question.className = 'evidence-sub';
+      question.textContent = `Suggested question: ${s.suggestedQuestion}`;
+      box.appendChild(question);
+    }
+
+    const votes = document.createElement('div');
+    votes.className = 'vote-row';
+    for (const [v, lbl] of [
+      ['endorse', `Endorse (${s.voteCounts?.endorse ?? 0})`],
+      ['dispute', `Dispute (${s.voteCounts?.dispute ?? 0})`],
+      ['open', 'Leave open'],
+    ]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mini';
+      if (s.myVote === v) b.style.borderColor = 'var(--gold)';
+      b.textContent = lbl;
+      b.addEventListener('click', async () => {
+        await fetch(`/api/stories/vote?as=${encodeURIComponent(viewerId)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ storyId: s.id, vote: v }),
+        });
+      });
+      votes.appendChild(b);
+    }
+    if (!s.linkedMemories || s.proposedLink) box.appendChild(votes);
+
+    if (!s.linkedMemories) {
+      const form = document.createElement('form');
+      form.className = 'card-form';
+      form.innerHTML = `<label>Add your perspective (preserves all earlier accounts)</label>
+        <input name="quote" maxlength="500" placeholder="What do you remember?">
+        <div class="owner-row mt-6">
+          <input name="date" placeholder="Year" style="max-width:84px">
+          <input name="place" placeholder="Place">
+          <button type="submit" class="mini">Add</button>
+          <button type="button" class="mini" data-separate>Save as separate story</button>
+        </div>`;
+
+      form.querySelector('[data-separate]')?.addEventListener('click', async () => {
+        const q = form.quote.value.trim();
+        if (!q) {
+          showToast('Write a recollection first.');
+          return;
+        }
+        const r = await fetch(`/api/stories/separate?as=${encodeURIComponent(viewerId)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            quote: q,
+            dateLabel: form.date.value.trim(),
+            place: form.place.value.trim(),
+            sourceStoryTitle: s.title,
+          }),
+        });
+        if (r.ok) {
+          form.reset();
+          showToast('Saved as a separate story; original question stays open.');
+        } else {
+          showToast((await r.json().catch(() => ({}))).error || 'Could not save story.');
+        }
+      });
+
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        const q = form.quote.value.trim();
+        if (!q) return;
+        const r = await fetch(`/api/stories/account?as=${encodeURIComponent(viewerId)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            storyId: s.id,
+            quote: q,
+            dateLabel: form.date.value.trim(),
+            place: form.place.value.trim(),
+          }),
+        });
+        if (r.ok) form.reset();
+        else showToast((await r.json().catch(() => ({}))).error || 'Could not add perspective.');
+      });
+      box.appendChild(form);
+
+      // Scan a wedding invitation / family letter with Sarvam Document AI (labeled as planned date)
+      const docWrap = document.createElement('div');
+      docWrap.className = 'card-form';
+      docWrap.innerHTML = `<label>Scan invitation or letter (Sarvam Document AI)</label>
+        <input type="file" accept="application/pdf,image/png,image/jpeg">
+        <div class="vote-row">
+          <button type="button" class="mini" data-doc-sample>Try sample 1978 invite</button>
+          <button type="button" class="mini" data-doc-save hidden>Save as document source</button>
+        </div>
+        <p class="evidence-sub" hidden></p>`;
+
+      const docInput = docWrap.querySelector('input');
+      const docSample = docWrap.querySelector('[data-doc-sample]');
+      const docSave = docWrap.querySelector('[data-doc-save]');
+      const docOut = docWrap.querySelector('p');
+      let scannedDoc = null;
+
+      async function runDocScan(fileBase64, mimeType, fileName) {
+        if (!shell.isKeyReady()) {
+          shell.openKeyDialog();
+          return;
+        }
+        docOut.hidden = false;
+        docOut.textContent = 'Scanning document with Sarvam Document AI…';
+        docSave.hidden = true;
+        try {
+          const r = await fetch('/api/documents/parse', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fileBase64, mimeType, fileName }),
+          });
+          const d = await r.json();
+          if (!r.ok) {
+            if (r.status === 409) shell.openKeyDialog();
+            throw new Error(d.error);
+          }
+          scannedDoc = d;
+          const dateNote = d.plannedDate ? ` · Planned date: ${d.plannedDate}` : '';
+          docOut.textContent = `Document AI (${d.elapsedMs}ms)${dateNote}: ${d.text || 'No text found.'}`;
+          docSave.hidden = !d.text;
+        } catch (err) {
+          docOut.textContent = err.message;
+        }
+      }
+
+      docInput?.addEventListener('change', async () => {
+        const file = docInput.files?.[0];
+        if (!file) return;
+        await runDocScan(await blobToBase64(file), file.type || 'application/pdf', file.name);
+      });
+
+      docSample?.addEventListener('click', async () => {
+        const samplePdf = `%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n4 0 obj << /Length 145 >> stream\nBT /F1 18 Tf 72 700 Td (Wedding Invitation) Tj 0 -30 Td (12 February 1978 - Delhi) Tj 0 -30 Td (Family Celebration at 7 PM) Tj ET\nendstream endobj\n5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000241 00000 n \n0000000438 00000 n \ntrailer << /Size 6 /Root 1 0 R >>\nstartxref\n508\n%%EOF`;
+        await runDocScan(btoa(samplePdf), 'application/pdf', 'wedding-invite-1978.pdf');
+      });
+
+      docSave?.addEventListener('click', async () => {
+        if (!scannedDoc?.text) return;
+        const r = await fetch(`/api/stories/account?as=${encodeURIComponent(viewerId)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            storyId: s.id,
+            quote: `[Document · ${scannedDoc.fileName}] ${scannedDoc.text.replace(/\s+/g, ' ').slice(0, 420)}`,
+            dateLabel: scannedDoc.plannedDate ? `Planned: ${scannedDoc.plannedDate}` : 'Document',
+            place: '',
+          }),
+        });
+        if (r.ok) {
+          scannedDoc = null;
+          docSave.hidden = true;
+          if (docInput) docInput.value = '';
+          showToast('Added as a document source (kept separate from spoken memories).');
+        }
+      });
+
+      box.appendChild(docWrap);
+    }
+
+    return box;
+  }));
+}
+
+$('investigation-form')?.addEventListener('submit', async event => {
+  event.preventDefault();
+  const viewerId = shell.getViewerId();
+  const button = event.currentTarget.querySelector('button[type="submit"]');
+  const memoryIds = [...$('investigation-memories').querySelectorAll('input:checked')].map(input => input.value);
+  if (memoryIds.length < 2 || memoryIds.length > 6) {
+    $('investigation-status').textContent = 'Choose between two and six memories.';
+    return;
+  }
+  button.disabled = true;
+  try {
+    const response = await fetch(`/api/stories/create?as=${encodeURIComponent(viewerId)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: $('investigation-title').value, memoryIds }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    $('investigation-title').value = '';
+    $('investigation-memories').querySelectorAll('input:checked').forEach(input => { input.checked = false; });
+    applySnapshot(result.world);
+    $('investigation-status').textContent = 'Investigation created. Select Compare to explore the accounts.';
+  } catch (error) {
+    $('investigation-status').textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});

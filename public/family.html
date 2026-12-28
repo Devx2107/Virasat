@@ -1,179 +1,263 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0a0f22">
-<title>Virasat · Private family space</title><meta name="description" content="Private, real-account family courtyard backed by Supabase Row-Level Security with voice memories, photo attachments, investigations, and live presence."><meta property="og:type" content="website"><meta property="og:title" content="Virasat · Private family space"><meta property="og:description" content="Real-account family space with voice memories, photo attachments, live presence, and invitation revocation."><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1126'/%3E%3Cpath d='M16 5 25 16 16 27 7 16Z' fill='%235de0c4' fill-opacity='.22' stroke='%235de0c4' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23ffd36e'/%3E%3C/svg%3E"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Tiro+Devanagari+Hindi&display=swap" rel="stylesheet"><link rel="stylesheet" href="/family.css"></head>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0f22">
+  <title>Virasat · Private family space</title>
+  <meta name="description" content="Private, real-account family courtyard backed by Supabase Row-Level Security with voice memories, photo attachments, investigations, and live presence.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Virasat · Private family space">
+  <meta property="og:description" content="Real-account family space with voice memories, photo attachments, live presence, and invitation revocation.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1126'/%3E%3Cpath d='M16 5 25 16 16 27 7 16Z' fill='%235de0c4' fill-opacity='.22' stroke='%235de0c4' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23ffd36e'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Tiro+Devanagari+Hindi&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/shell.css">
+  <link rel="stylesheet" href="/family.css">
+</head>
 <body>
-<div class="fam-shell">
-  <header class="fam-top">
-    <div class="fam-top-left">
-      <a class="fam-brand" href="/">Virasat <span lang="hi">विरासत</span></a>
-      <a class="fam-back" href="/">← Sample courtyard</a>
+  <div class="ambient" aria-hidden="true"></div>
+  <div id="nav-menu-backdrop" class="nav-backdrop" hidden></div>
+  <aside id="nav-menu-drawer" class="nav-drawer" data-drawer aria-label="Account and workspace menu" hidden>
+    <div class="nav-drawer-head">
+      <strong>Menu</strong>
+      <button type="button" id="nav-menu-close" class="mini" aria-label="Close menu">Close</button>
     </div>
-    <div class="fam-top-right" id="fam-top-controls" hidden>
-      <label class="fam-pick"><span>Family</span> <select id="families"></select></label>
-      <button id="fam-drawer-toggle" type="button" class="fam-primary" aria-expanded="false" aria-controls="family-drawer">Open Family Tools</button>
-      <button id="signout" type="button">Sign out</button>
-    </div>
-  </header>
-
-  <p id="status" role="status" aria-live="polite"></p>
-
-  <section id="auth" class="auth-card">
-    <p class="fam-overline">PRIVATE FAMILY SPACE</p>
-    <h2>Sign in or create an account</h2>
-    <p class="notice">Your private family home — real accounts, visible only to relatives you invite. The fictional courtyard demo at <a href="/">/</a> stays completely separate.</p>
-    <form id="auth-form">
-      <label>Email <input id="email" type="email" autocomplete="email" required></label>
-      <label>Password <input id="password" type="password" autocomplete="current-password" minlength="6" required></label>
-      <div class="actions">
-        <button type="submit">Sign in</button>
-        <button id="signup" type="button">Create account</button>
+    <div class="nav-drawer-section">
+      <span class="nav-drawer-label">Family Account</span>
+      <div id="nav-auth-signedout">
+        <a href="#auth" class="primary menu-action" id="nav-signin-jump">Sign in / Create account</a>
       </div>
-    </form>
-    <p class="auth-hint">New accounts may need to confirm their email before signing in.</p>
-  </section>
+      <div id="nav-auth-signedin" hidden>
+        <p id="account" class="menu-account"></p>
+        <label class="fam-pick"><span>Family</span> <select id="families"></select></label>
+        <button id="signout" type="button" class="outline menu-action">Sign out</button>
+      </div>
+    </div>
+    <div class="nav-drawer-section">
+      <span class="nav-drawer-label">Explore &amp; Spaces</span>
+      <nav class="nav-drawer-links" aria-label="All pages">
+        <a class="dest-btn" href="/">Courtyard</a>
+        <a class="dest-btn" href="/station">Station</a>
+        <a class="dest-btn" data-scene="lahore" href="/lahore">Lahore</a>
+        <a class="dest-btn" data-nav="gather" href="/gather">Gather</a>
+        <a class="dest-btn" data-nav="stories" href="/stories">Stories</a>
+        <a class="dest-btn" data-nav="capsules" href="/capsules">Capsules</a>
+        <a class="dest-btn" data-nav="family" href="/family" aria-current="page">Family space</a>
+      </nav>
+    </div>
+  </aside>
 
-  <section id="space" hidden class="space-wrap">
-    <div class="fam-account-bar">
-      <p id="account"></p>
-    </div>
-    <div id="fam-empty-setup" class="auth-card" hidden>
-      <h3>Create or join a family to enter your courtyard</h3>
-      <p>Use the <strong>Circle &amp; Invites</strong> panel to join with an invitation code or start a new family circle.</p>
-    </div>
-    <div class="fam-layout" id="family-layout" data-drawer-open="false">
-      <div id="family-content" class="fam-stage" hidden>
-        <div class="fam-stage-head">
-          <div>
-            <p class="fam-overline">REAL-ACCOUNT COURTYARD</p>
-            <h2>Your family courtyard</h2>
-          </div>
-          <p id="live-status" class="live-pill" role="status" aria-live="polite">Live connection off</p>
+  <div class="page-shell">
+    <header class="top">
+      <div class="top-left">
+        <button type="button" id="nav-menu-toggle" class="outline icon-btn" aria-expanded="false" aria-controls="nav-menu-drawer" aria-label="Open menu">☰</button>
+        <a class="brand" href="/">Virasat <span lang="hi">विरासत</span></a>
+      </div>
+      <nav id="primary-nav" class="primary-nav" aria-label="Main navigation">
+        <span id="destinations" class="nav-scenes" aria-label="Courtyard scenes">
+          <a class="dest-btn" href="/">Courtyard</a>
+          <a class="dest-btn" href="/station">Station</a>
+          <a class="dest-btn" data-scene="lahore" href="/lahore">Lahore</a>
+        </span>
+        <span class="nav-pages">
+          <a class="dest-btn" data-nav="family" href="/family" aria-current="page">Family space</a>
+          <a class="dest-btn" data-nav="gather" href="/gather">Gather</a>
+          <a class="dest-btn" data-nav="stories" href="/stories">Stories</a>
+          <a class="dest-btn" data-nav="capsules" href="/capsules">Capsules</a>
+        </span>
+      </nav>
+      <div class="top-controls">
+        <div class="era-pill" role="group" aria-label="Era lighting">
+          <button type="button" class="era-btn" data-era="twilight" aria-pressed="true">Twilight</button>
+          <button type="button" class="era-btn" data-era="1940s" aria-pressed="false">1940s</button>
+          <button type="button" class="era-btn" data-era="afternoon" aria-pressed="false">Sunlit</button>
         </div>
-        <div class="fam-guide-strip" aria-label="Quick family guide">
-          <button type="button" class="fg-step" data-ftab-jump="memories"><span>1</span> Walk &amp; open memory</button>
-          <button type="button" class="fg-step" data-ftab-jump="add"><span>2</span> Add voice / photo</button>
-          <button type="button" class="fg-step" data-ftab-jump="investigate"><span>3</span> Compare &amp; ask family</button>
-        </div>
-        <div class="fam-frame">
-          <canvas id="family-map" width="400" height="272" tabindex="0" aria-label="Family courtyard. Walk using arrow keys, WASD, or touch to discover your accessible memories."></canvas>
-        </div>
-        <p id="discovered" role="status" aria-live="polite"></p>
-        <div class="fam-quick-bar">
-          <button id="nearby-memory" type="button" class="fam-primary" disabled>Walk near a discovery to open its memory</button>
-          <button type="button" data-ftab-jump="add">+ Add memory</button>
-          <button type="button" data-ftab-jump="memories">Memories</button>
-          <button type="button" data-ftab-jump="investigate">Investigate &amp; Ask</button>
-          <button type="button" data-ftab-jump="circle">Circle &amp; Invites</button>
-        </div>
-        <div id="fam-dpad" class="fam-dpad" aria-label="Touch movement controls">
-          <div class="dpad-grid">
-            <button type="button" class="dpad-btn" data-dx="0" data-dy="-1" aria-label="Walk up">▲</button>
-            <button type="button" class="dpad-btn" data-dx="-1" data-dy="0" aria-label="Walk left">◀</button>
-            <button type="button" class="dpad-btn dpad-open" id="fam-dpad-open" aria-label="Open nearby memory">E</button>
-            <button type="button" class="dpad-btn" data-dx="1" data-dy="0" aria-label="Walk right">▶</button>
-            <button type="button" class="dpad-btn" data-dx="0" data-dy="1" aria-label="Walk down">▼</button>
-          </div>
-        </div>
-        <div id="evidence-card" class="evidence-card" hidden>
-          <h3 id="evidence-title"></h3>
-          <p id="evidence-meta"></p>
-          <img id="evidence-photo" class="evidence-photo" alt="Attached family memory photo" hidden>
-          <p id="evidence-photo-caption" class="evidence-label" hidden></p>
-          <p class="evidence-label">Saved transcript</p>
-          <p id="evidence-text"></p>
-          <audio id="nearby-audio" controls hidden></audio>
-          <p id="evidence-audio-status" role="status"></p>
-          <button id="evidence-source" type="button">Go to source memory</button>
-          <button id="evidence-close" type="button">Close</button>
+        <button type="button" id="toggle-motion" class="mini" aria-pressed="false" title="Reduce animations">Still mode</button>
+        <button type="button" id="toggle-sound" class="mini" aria-pressed="false" title="Mute spoken playback">Sound on</button>
+      </div>
+      <div class="top-right">
+        <div id="fam-top-controls" hidden>
+          <button id="fam-drawer-toggle" type="button" class="primary drawer-toggle-btn" aria-expanded="false" aria-controls="family-drawer">Open Family Tools</button>
         </div>
       </div>
+    </header>
 
-      <aside id="family-drawer" class="family-drawer" data-drawer aria-label="Family tools drawer" hidden>
-        <div class="fam-drawer-head">
-          <strong>Family Tools</strong>
-          <button id="fam-drawer-close" type="button">Close</button>
-        </div>
-        <div class="fam-tabs" role="tablist" aria-label="Family space sections">
-          <button type="button" role="tab" class="fam-tab" data-ftab="memories" aria-selected="true">Memories</button>
-          <button type="button" role="tab" class="fam-tab" data-ftab="add" aria-selected="false">Add Memory</button>
-          <button type="button" role="tab" class="fam-tab" data-ftab="investigate" aria-selected="false">Investigate &amp; Ask</button>
-          <button type="button" role="tab" class="fam-tab" data-ftab="circle" aria-selected="false">Circle &amp; Invites</button>
-        </div>
+    <main class="fam-main">
+      <p id="status" role="status" aria-live="polite"></p>
 
-        <div class="fam-panel" id="fpanel-memories" role="tabpanel">
+      <section id="auth" class="auth-card surface-card">
+        <p class="overline">PRIVATE FAMILY SPACE</p>
+        <h2>Sign in or create an account</h2>
+        <p class="notice">Your private family home — real accounts, visible only to relatives you invite. The fictional courtyard demo at <a href="/">/</a> stays completely separate.</p>
+        <form id="auth-form">
+          <label>Email <input id="email" type="email" autocomplete="email" required></label>
+          <label>Password <input id="password" type="password" autocomplete="current-password" minlength="6" required></label>
           <div class="actions">
-            <button id="refresh-memories" type="button">Refresh memories</button>
-            <button type="button" data-ftab-jump="add">+ Add memory</button>
+            <button type="submit">Sign in</button>
+            <button id="signup" type="button">Create account</button>
           </div>
-          <p class="panel-note">Only family members see family memories. Private memories stay visible only to their author.</p>
-          <div id="memories"></div>
-        </div>
+        </form>
+        <p class="auth-hint">New accounts may need to confirm their email before signing in.</p>
+      </section>
 
-        <div class="fam-panel" id="fpanel-add" role="tabpanel" hidden>
-          <form id="create-memory">
-            <label>Your memory or transcript <textarea id="memory" maxlength="10000" required></textarea></label>
-            <p class="panel-note">Optional: record up to 30 seconds. Transcription sends the recording to Sarvam for processing.</p>
-            <div class="actions">
-              <button id="voice-record" type="button">Record audio</button>
-              <button id="voice-discard" type="button" hidden>Discard audio</button>
-              <button id="voice-transcribe" type="button" hidden>Transcribe with Sarvam</button>
+      <section id="space" hidden class="space-wrap">
+        <div id="fam-empty-setup" class="auth-card surface-card" hidden>
+          <p class="overline">GETTING STARTED</p>
+          <h3>Create or join a family to enter your courtyard</h3>
+          <p class="panel-note">Use the <strong>Circle &amp; Invites</strong> panel to join with an invitation code or start a new family circle.</p>
+        </div>
+        <div class="fam-layout" id="family-layout" data-drawer-open="false">
+          <div id="family-content" class="fam-stage fam-hero-stage" hidden>
+            <div class="fam-stage-head">
+              <div>
+                <p class="overline">REAL-ACCOUNT COURTYARD</p>
+                <h1>Your family courtyard</h1>
+              </div>
+              <p id="live-status" class="live-pill" role="status" aria-live="polite">Live connection off</p>
             </div>
-            <audio id="voice-preview" controls hidden></audio>
-            <label>Optional photo (JPEG, PNG, or WebP, up to 2 MB) <input id="photo-file" type="file" accept="image/jpeg,image/png,image/webp"></label>
-            <div id="photo-preview-wrap" class="photo-preview-wrap" hidden>
-              <img id="photo-preview" class="memory-photo" alt="Selected memory photo preview">
-              <label>Photo caption (optional) <input id="photo-caption" maxlength="200" placeholder="Who or where is this?"></label>
-              <button id="photo-discard" type="button">Remove photo</button>
+            <div class="fam-frame">
+              <canvas id="family-map" width="400" height="272" tabindex="0" aria-label="Family courtyard. Walk using arrow keys, WASD, or touch to discover your accessible memories."></canvas>
             </div>
-            <label>Who can see it? <select id="audience"><option value="private">Only me</option><option value="family">This family</option></select></label>
-            <button id="save-memory">Save memory</button>
-          </form>
-        </div>
+            <p id="discovered" role="status" aria-live="polite"></p>
+            <div class="fam-quick-bar">
+              <button id="nearby-memory" type="button" class="fam-primary" disabled>Walk near a discovery to open its memory</button>
+              <button type="button" data-ftab-jump="add">+ Add memory</button>
+              <button type="button" data-ftab-jump="memories">Memories</button>
+              <button type="button" data-ftab-jump="investigate">Investigate &amp; Ask</button>
+              <button type="button" data-ftab-jump="circle">Circle &amp; Invites</button>
+            </div>
+            <div id="fam-dpad" class="fam-dpad" aria-label="Touch movement controls">
+              <div class="dpad-grid">
+                <button type="button" class="dpad-btn" data-dx="0" data-dy="-1" aria-label="Walk up">▲</button>
+                <button type="button" class="dpad-btn" data-dx="-1" data-dy="0" aria-label="Walk left">◀</button>
+                <button type="button" class="dpad-btn dpad-open" id="fam-dpad-open" aria-label="Open nearby memory">E</button>
+                <button type="button" class="dpad-btn" data-dx="1" data-dy="0" aria-label="Walk right">▶</button>
+                <button type="button" class="dpad-btn" data-dx="0" data-dy="1" aria-label="Walk down">▼</button>
+              </div>
+            </div>
+            <div class="fam-guide-strip" aria-label="Quick family guide">
+              <button type="button" class="fg-step" data-ftab-jump="memories"><span>1</span> Walk &amp; open memory</button>
+              <button type="button" class="fg-step" data-ftab-jump="add"><span>2</span> Add voice / photo</button>
+              <button type="button" class="fg-step" data-ftab-jump="investigate"><span>3</span> Compare &amp; ask family</button>
+            </div>
+            <div id="evidence-card" class="evidence-card" hidden>
+              <h3 id="evidence-title"></h3>
+              <p id="evidence-meta"></p>
+              <img id="evidence-photo" class="evidence-photo" alt="Attached family memory photo" hidden>
+              <p id="evidence-photo-caption" class="evidence-label" hidden></p>
+              <p class="evidence-label">Saved transcript</p>
+              <p id="evidence-text"></p>
+              <audio id="nearby-audio" controls hidden></audio>
+              <p id="evidence-audio-status" role="status"></p>
+              <button id="evidence-source" type="button">Go to source memory</button>
+              <button id="evidence-close" type="button">Close</button>
+            </div>
+          </div>
 
-        <div class="fam-panel" id="fpanel-investigate" role="tabpanel" hidden>
-          <div class="selected-sources-bar">
-            <span id="selected-sources-summary">0 memories selected for comparison</span>
-            <button type="button" data-ftab-jump="memories">Select memories</button>
-          </div>
-          <details class="family-tools" open><summary>Investigate perspectives</summary>
-            <p class="panel-note">Select two to six memories in <strong>Memories</strong>. Comparing sends their text to Sarvam AI.</p>
-            <button id="compare-family" type="button">Compare selected memories</button>
-            <label>Investigation title <input id="investigation-title" maxlength="120"></label>
-            <button id="save-investigation" type="button">Save selected sources</button>
-            <div id="investigations"></div>
-            <h4>Shared investigations</h4>
-            <p class="panel-note">Shared investigations include the source selection. Each member compares accessible sources for themselves.</p>
-            <div id="shared-investigations"></div>
-            <p id="family-comparison" role="status" aria-live="polite"></p>
-          </details>
-          <div id="questions-area">
-            <h3>Questions for your family</h3>
-            <p class="panel-note">Only signed-in members of this family can read and reply. A reply becomes a family-visible memory.</p>
-            <button type="button" id="refresh-questions">Refresh questions and replies</button>
-            <label id="question-link-wrap" hidden>Share this question link privately <input id="question-link" readonly></label>
-            <div id="family-questions"></div>
-          </div>
-        </div>
+          <aside id="family-drawer" class="family-drawer" data-drawer aria-label="Family tools drawer" hidden>
+            <div class="fam-drawer-head">
+              <strong>Family Tools</strong>
+              <button id="fam-drawer-close" type="button" class="mini">Close</button>
+            </div>
+            <div class="fam-tabs" role="tablist" aria-label="Family space sections">
+              <button type="button" role="tab" class="fam-tab" data-ftab="memories" aria-selected="true">Memories</button>
+              <button type="button" role="tab" class="fam-tab" data-ftab="add" aria-selected="false">Add Memory</button>
+              <button type="button" role="tab" class="fam-tab" data-ftab="investigate" aria-selected="false">Investigate &amp; Ask</button>
+              <button type="button" role="tab" class="fam-tab" data-ftab="circle" aria-selected="false">Circle &amp; Invites</button>
+            </div>
 
-        <div class="fam-panel" id="fpanel-circle" role="tabpanel" hidden>
-          <details class="family-tools" open><summary>Create or join a family</summary>
-            <form id="create-family"><label>New family name <input id="family-name" maxlength="100" required></label><button>Create family</button></form>
-            <form id="join-family"><label>Invitation code <input id="invite-code" autocomplete="off" required></label><button>Join family</button></form>
-          </details>
-          <div class="invite-tools">
-            <h4>Invite a relative</h4>
-            <button id="invite" type="button">Create one-use invitation code</button>
-            <p id="invite-result"></p>
-            <div id="pending-invites-wrap" hidden><h4>Pending invitation codes</h4><div id="pending-invites"></div></div>
-          </div>
-          <div id="member-controls" hidden>
-            <h3>Family members</h3>
-            <p class="panel-note">Only the family owner can remove access.</p>
-            <div id="family-members"></div>
-          </div>
+            <div class="fam-panel" id="fpanel-memories" role="tabpanel">
+              <div class="actions">
+                <button id="refresh-memories" type="button">Refresh memories</button>
+                <button type="button" data-ftab-jump="add">+ Add memory</button>
+              </div>
+              <p class="panel-note">Only family members see family memories. Private memories stay visible only to their author.</p>
+              <div id="memories"></div>
+            </div>
+
+            <div class="fam-panel" id="fpanel-add" role="tabpanel" hidden>
+              <form id="create-memory">
+                <label>Your memory or transcript <textarea id="memory" maxlength="10000" required></textarea></label>
+                <p class="panel-note">Optional: record up to 30 seconds. Transcription sends the recording to Sarvam for processing.</p>
+                <div class="actions">
+                  <button id="voice-record" type="button">Record audio</button>
+                  <button id="voice-discard" type="button" hidden>Discard audio</button>
+                  <button id="voice-transcribe" type="button" hidden>Transcribe with Sarvam</button>
+                </div>
+                <audio id="voice-preview" controls hidden></audio>
+                <label>Optional photo (JPEG, PNG, or WebP, up to 2 MB) <input id="photo-file" type="file" accept="image/jpeg,image/png,image/webp"></label>
+                <div id="photo-preview-wrap" class="photo-preview-wrap" hidden>
+                  <img id="photo-preview" class="memory-photo" alt="Selected memory photo preview">
+                  <label>Photo caption (optional) <input id="photo-caption" maxlength="200" placeholder="Who or where is this?"></label>
+                  <button id="photo-discard" type="button">Remove photo</button>
+                </div>
+                <label>Who can see it? <select id="audience"><option value="private">Only me</option><option value="family">This family</option></select></label>
+                <button id="save-memory">Save memory</button>
+              </form>
+            </div>
+
+            <div class="fam-panel" id="fpanel-investigate" role="tabpanel" hidden>
+              <div class="selected-sources-bar">
+                <span id="selected-sources-summary">0 memories selected for comparison</span>
+                <button type="button" data-ftab-jump="memories">Select memories</button>
+              </div>
+              <details class="family-tools" open><summary>Investigate perspectives</summary>
+                <p class="panel-note">Select two to six memories in <strong>Memories</strong>. Comparing sends their text to Sarvam AI.</p>
+                <button id="compare-family" type="button">Compare selected memories</button>
+                <label>Investigation title <input id="investigation-title" maxlength="120"></label>
+                <button id="save-investigation" type="button">Save selected sources</button>
+                <div id="investigations"></div>
+                <h4>Shared investigations</h4>
+                <p class="panel-note">Shared investigations include the source selection. Each member compares accessible sources for themselves.</p>
+                <div id="shared-investigations"></div>
+                <p id="family-comparison" role="status" aria-live="polite"></p>
+              </details>
+              <div id="questions-area">
+                <h3>Questions for your family</h3>
+                <p class="panel-note">Only signed-in members of this family can read and reply. A reply becomes a family-visible memory.</p>
+                <button type="button" id="refresh-questions">Refresh questions and replies</button>
+                <label id="question-link-wrap" hidden>Share this question link privately <input id="question-link" readonly></label>
+                <div id="family-questions"></div>
+              </div>
+            </div>
+
+            <div class="fam-panel" id="fpanel-circle" role="tabpanel" hidden>
+              <details class="family-tools" open><summary>Create or join a family</summary>
+                <form id="create-family"><label>New family name <input id="family-name" maxlength="100" required></label><button>Create family</button></form>
+                <form id="join-family"><label>Invitation code <input id="invite-code" autocomplete="off" required></label><button>Join family</button></form>
+              </details>
+              <div class="invite-tools">
+                <h4>Invite a relative</h4>
+                <button id="invite" type="button">Create one-use invitation code</button>
+                <p id="invite-result"></p>
+                <div id="pending-invites-wrap" hidden><h4>Pending invitation codes</h4><div id="pending-invites"></div></div>
+              </div>
+              <div id="member-controls" hidden>
+                <h3>Family members</h3>
+                <p class="panel-note">Only the family owner can remove access.</p>
+                <div id="family-members"></div>
+              </div>
+            </div>
+          </aside>
         </div>
-      </aside>
-    </div>
-  </section>
-</div>
-<script src="/supabase.js"></script><script type="module" src="/family.js"></script></body></html>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span>Virasat · विरासत · Call Family More</span>
+      <nav class="footer-links" aria-label="Footer navigation">
+        <a href="/">Courtyard</a>
+        <a href="/gather">Gather</a>
+        <a href="/stories">Stories</a>
+        <a href="/capsules">Capsules</a>
+        <a href="/family">Family space</a>
+      </nav>
+      <span>Powered by Sarvam AI · Saaras · 105B · Prism · Dictate · Embeddings · Mayura · Bulbul · Document AI</span>
+    </footer>
+  </div>
+  <script src="/supabase.js"></script>
+  <script type="module" src="/family.js"></script>
+</body>
+</html>

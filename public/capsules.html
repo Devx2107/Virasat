@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0a0f22">
+  <title>Capsules · Virasat · विरासत</title>
+  <meta name="description" content="Seal family time capsules for a specific date, a recipient’s birthday at a target age, or a life milestone confirmed by a Memory Guardian.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1126'/%3E%3Cpath d='M16 5 25 16 16 27 7 16Z' fill='%23ffaf32' fill-opacity='.22' stroke='%23ffd36e' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23ffd36e'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Tiro+Devanagari+Hindi:ital@0;1&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/shell.css">
+  <style>
+    .capsules-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr);
+      gap: 24px;
+      align-items: start;
+    }
+    .capsules-grid > * { min-width: 0; }
+    #capsules-list { display: flex; flex-direction: column; gap: 16px; }
+    @media (max-width: 900px) {
+      .capsules-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient" aria-hidden="true"></div>
+  <div class="page-shell">
+    <header class="top">
+      <div class="top-left">
+        <button type="button" id="nav-menu-toggle" class="outline icon-btn" aria-expanded="false" aria-controls="nav-menu-drawer" aria-label="Open menu">☰</button>
+        <a class="brand" href="/">Virasat <span lang="hi">विरासत</span></a>
+      </div>
+      <nav id="primary-nav" class="primary-nav" aria-label="Main navigation">
+        <span id="destinations" class="nav-scenes" aria-label="Courtyard scenes">
+          <a class="dest-btn" data-nav="courtyard" data-scene="courtyard" href="/">Courtyard</a>
+          <a class="dest-btn" data-nav="station" data-scene="station" href="/station">Station</a>
+          <a class="dest-btn" data-nav="lahore" data-scene="lahore" href="/lahore">Lahore</a>
+        </span>
+        <span class="nav-pages" aria-label="Workspace pages">
+          <a class="dest-btn" data-nav="family" href="/family">Family space</a>
+          <a class="dest-btn" data-nav="gather" href="/gather">Gather</a>
+          <a class="dest-btn" data-nav="stories" href="/stories">Stories</a>
+          <a class="dest-btn" data-nav="capsules" href="/capsules" aria-current="page">Capsules</a>
+        </span>
+      </nav>
+      <div class="top-controls">
+        <div class="era-pill" role="group" aria-label="Era lighting">
+          <button type="button" class="era-btn" data-era="twilight" aria-pressed="true">Twilight</button>
+          <button type="button" class="era-btn" data-era="1940s" aria-pressed="false">1940s</button>
+          <button type="button" class="era-btn" data-era="afternoon" aria-pressed="false">Sunlit</button>
+        </div>
+        <button type="button" id="toggle-motion" class="mini" aria-pressed="false" title="Reduce animations">Still mode</button>
+        <button type="button" id="toggle-sound" class="mini" aria-pressed="false" title="Mute spoken playback">Sound on</button>
+      </div>
+      <div class="top-right">
+        <div class="search-wrap">
+          <input id="global-search" type="search" placeholder="Search memories…" aria-label="Search accessible memories" autocomplete="off">
+          <button type="button" id="search-semantic" class="mini sem-toggle" aria-pressed="false" title="Toggle multilingual semantic search (Sarvam Embeddings)">✨</button>
+          <div id="search-results" class="search-pop" hidden role="listbox"></div>
+        </div>
+      </div>
+    </header>
+
+    <div id="nav-menu-backdrop" class="nav-backdrop" hidden></div>
+    <aside id="nav-menu-drawer" class="nav-drawer" data-drawer aria-label="Account and workspace menu" hidden>
+      <div class="nav-drawer-head">
+        <strong>Menu</strong>
+        <button type="button" id="nav-menu-close" class="mini" aria-label="Close menu">Close</button>
+      </div>
+      <div class="nav-drawer-section">
+        <span class="nav-drawer-label">Account &amp; Demo Viewer</span>
+        <label class="viewer-pick" for="viewer">
+          <span>Viewing as</span>
+          <select id="viewer" aria-label="Active family member"></select>
+        </label>
+        <a href="/family#auth" class="outline menu-action" id="nav-login-link">Log in to Family Space →</a>
+        <span class="live" id="connection" title="Live voice &amp; AI status">Connecting…</span>
+        <button type="button" class="outline menu-action" id="settings" title="Sarvam connection" aria-label="Sarvam connection">⚙ Sarvam API key</button>
+      </div>
+      <div class="nav-drawer-section">
+        <span class="nav-drawer-label">Explore Virasat</span>
+        <nav class="nav-drawer-links" aria-label="All pages">
+          <a class="dest-btn" data-nav="courtyard" data-scene="courtyard" href="/">Courtyard</a>
+          <a class="dest-btn" data-nav="station" data-scene="station" href="/station">Station</a>
+          <a class="dest-btn" data-nav="lahore" data-scene="lahore" href="/lahore">Lahore</a>
+          <a class="dest-btn" data-nav="gather" href="/gather">Gather · Bonfire</a>
+          <a class="dest-btn" data-nav="stories" href="/stories">Stories · Perspectives</a>
+          <a class="dest-btn" data-nav="capsules" href="/capsules" aria-current="page">Capsules · Time locks</a>
+          <a class="dest-btn" data-nav="family" href="/family">Family space ↗</a>
+        </nav>
+      </div>
+    </aside>
+
+    <main>
+      <section class="page-hero">
+        <p class="overline">TIME CAPSULES · MEMORY GUARDIAN</p>
+        <h1>Time-locked family capsules</h1>
+        <p class="intro">Seal messages for a future date, a recipient’s birthday at a chosen age, or a life milestone confirmed by a Memory Guardian who has zero access to the sealed contents. Live updates release capsules the moment their time or confirmation arrives.</p>
+      </section>
+
+      <div class="capsules-grid">
+        <section aria-labelledby="capsules-list-heading">
+          <div class="surface-card">
+            <p class="overline">VAULT &amp; LIVE RELEASES</p>
+            <h2 id="capsules-list-heading">Sealed &amp; released capsules</h2>
+            <p class="evidence-sub">Switch <strong>Viewing as</strong> in the left menu to compare recipient, guardian (Papa), and owner (Dada) perspectives.</p>
+            <div id="capsules-list" class="mt-6" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <section class="surface-card" aria-labelledby="capsule-form-heading">
+          <p class="overline">CREATE CAPSULE</p>
+          <form id="capsule-form" class="card-form">
+            <h4 id="capsule-form-heading">Seal a new capsule</h4>
+            <label for="cap-title">Title</label>
+            <input id="cap-title" maxlength="100" placeholder="A letter for later">
+            <label for="cap-recipient">Recipient</label>
+            <select id="cap-recipient"></select>
+            <label for="cap-visibility">Appearance</label>
+            <select id="cap-visibility">
+              <option value="envelope">Visible sealed envelope</option>
+              <option value="hidden">Hidden surprise until release</option>
+            </select>
+            <label for="cap-trigger">When it opens</label>
+            <select id="cap-trigger">
+              <option value="milestone">Life milestone (Memory Guardian)</option>
+              <option value="date">Specific date &amp; time</option>
+              <option value="age">Recipient’s birthday at age</option>
+            </select>
+            <div id="cap-milestone-fields">
+              <label for="cap-guardian">Memory Guardian (no access to contents)</label>
+              <select id="cap-guardian"></select>
+            </div>
+            <div id="cap-date-fields" hidden>
+              <label for="cap-date">Release date &amp; time</label>
+              <input id="cap-date" type="datetime-local">
+              <label for="cap-tz">Time zone</label>
+              <select id="cap-tz">
+                <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
+                <option value="UTC">UTC</option>
+                <option value="Europe/London">Europe/London</option>
+                <option value="America/New_York">America/New_York</option>
+              </select>
+            </div>
+            <div id="cap-age-fields" hidden>
+              <label for="cap-dob">Recipient date of birth</label>
+              <input id="cap-dob" type="date">
+              <label for="cap-age">Target age</label>
+              <input id="cap-age" type="number" min="1" max="120" placeholder="e.g. 21">
+              <small id="cap-age-preview" class="evidence-sub"></small>
+            </div>
+            <label for="cap-delay">Optional demo fallback timer (seconds)</label>
+            <input id="cap-delay" type="number" min="0" max="3600" placeholder="e.g. 20 (leave blank for none)">
+            <label for="cap-content">Message</label>
+            <textarea id="cap-content" rows="3" maxlength="2000" placeholder="Write what stays sealed…"></textarea>
+            <div id="cap-recipient-preview" class="card-box mt-6" aria-live="polite">
+              <small id="cap-preview-title">Recipient view before sealing</small>
+              <p id="cap-preview-body" class="evidence-sub"></p>
+            </div>
+            <button type="submit" class="primary w-full">Seal time capsule</button>
+            <p id="cap-status" class="feedback" role="status"></p>
+          </form>
+        </section>
+      </div>
+
+      <footer class="site-footer">
+        <span>Virasat · विरासत · Call Family More</span>
+        <nav class="footer-links" aria-label="Footer navigation">
+          <a href="/">Courtyard</a>
+          <a href="/gather">Gather</a>
+          <a href="/stories">Stories</a>
+          <a href="/capsules">Capsules</a>
+          <a href="/family">Family space</a>
+        </nav>
+        <span>Powered by Sarvam AI · Saaras · 105B · Prism · Dictate · Embeddings · Mayura · Bulbul · Document AI</span>
+      </footer>
+    </main>
+  </div>
+
+  <dialog id="api-dialog">
+    <form method="dialog" id="key-form">
+      <div class="dialog-heading"><h2>Connect Sarvam</h2><button type="button" id="close-settings" class="outline" aria-label="Close">×</button></div>
+      <p>Paste your API key from <a href="https://indus.sarvam.ai/key-management" target="_blank" rel="noreferrer">Sarvam Indus</a>. The local server keeps it in memory until restart.</p>
+      <label for="api-key">Sarvam API key</label>
+      <input id="api-key" type="password" autocomplete="off" spellcheck="false">
+      <p id="key-status" role="status"></p>
+      <div class="actions">
+        <button type="button" id="remove-key" class="outline">Clear key</button>
+        <button type="button" id="test-key" class="outline">Test key</button>
+        <button class="primary" value="save">Connect</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/capsules.js"></script>
+</body>
+</html>

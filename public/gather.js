@@ -1,0 +1,746 @@
+import { initShell, connectDemoWorld, escapeHtml, blobToBase64, showToast } from './shell.js';
+import { arrange, normalizeObjects } from './model.js';
+
+const $ = id => document.getElementById(id);
+
+const BONFIRE_POS = { scene: 'courtyard', x: 242, y: 208 };
+
+let snapshot = null;
+let peers = [];
+let micMuted = true;
+let localVoiceStream = null;
+let voiceCtx = null;
+const peerConns = new Map(); // peerId -> { pc, gain, audio }
+
+let rewindRecorder = null;
+let rewindStream = null;
+let rewindChunks = [];
+let rewindClipBlob = null;
+let draftAudioUrl = '';
+let rewindDraftObjects = [];
+let rewindAppliedTranscript = '';
+
+const shell = initShell({
+  pageId: 'gather',
+  isDemo: true,
+  onSoundChange(soundOff) {
+    if (soundOff) {
+      for (const entry of peerConns.values()) {
+        if (entry.gain) entry.gain.gain.value = 0;
+        if (entry.audio) entry.audio.muted = true;
+      }
+    } else {
+      for (const entry of peerConns.values()) {
+        if (entry.audio) entry.audio.muted = false;
+      }
+      updateProximityAudio();
+    }
+  },
+  onViewerChange(nextViewerId) {
+    clearRewindBuffer(false);
+    resetRewindReview();
+    for (const entry of peerConns.values()) {
+      try { entry.pc.close(); } catch {}
+    }
+    peerConns.clear();
+    worldConn.switchViewer(nextViewerId);
+  },
+});
+
+const worldConn = connectDemoWorld({
+  getViewerId: () => shell.getViewerId(),
+  scene: BONFIRE_POS.scene,
+  onOpen(ws) {
+    ws.send(JSON.stringify({ event: 'move', ...BONFIRE_POS, facing: 'down' }));
+  },
+  onSnapshot(data) {
+    snapshot = data;
+    shell.populateViewerSelect(data.members || []);
+    shell.syncDestinations(data.destinations || []);
+    renderGather();
+  },
+  onPresence(nextPeers) {
+    const viewerId = shell.getViewerId();
+    peers = (nextPeers || []).filter(p => p.viewerId !== viewerId);
+    updateProximityAudio();
+    renderGather();
+  },
+  onRtcSignal(msg) {
+    handleRtcSignal(msg).catch(() => {});
+  },
+});
+
+function setRewindReviewStatus(msg, isError = false) {
+  const el = $('rewind-review-status');
+  if (!el) return;
+  el.textContent = msg;
+  el.dataset.error = String(isError);
+}
+
+function setDraftAudio(blob) {
+  if (draftAudioUrl) URL.revokeObjectURL(draftAudioUrl);
+  draftAudioUrl = blob ? URL.createObjectURL(blob) : '';
+  const el = $('draft-audio');
+  if (!el) return;
+  el.hidden = !draftAudioUrl;
+  if (draftAudioUrl) {
+    el.src = draftAudioUrl;
+  } else {
+    el.removeAttribute('src');
+    el.load();
+  }
+}
+
+function resetRewindReview() {
+  rewindClipBlob = null;
+  rewindDraftObjects = [];
+  rewindAppliedTranscript = '';
+  setDraftAudio(null);
+  if ($('rewind-transcript')) $('rewind-transcript').value = '';
+  if ($('rewind-objects')) $('rewind-objects').replaceChildren();
+  setRewindReviewStatus('');
+  if ($('rewind-review')) $('rewind-review').hidden = true;
+}
+
+function renderGather() {
+  const viewerId = shell.getViewerId();
+  const g = snapshot?.gathering;
+  if (!g) return;
+
+  const peerSelect = $('private-peer');
+  if (peerSelect && snapshot?.members) {
+    const others = snapshot.members.filter(m => m.id !== viewerId);
+    const sig = others.map(m => m.id).join(',');
+    if (peerSelect.dataset.sig !== sig) {
+      peerSelect.replaceChildren(...others.map(m => new Option(m.name, m.id)));
+      peerSelect.dataset.sig = sig;
+    }
+  }
+
+  const inPrivate = Boolean(g.privateCall?.members?.includes(viewerId));
+  const myConsent = Boolean(g.consents?.[viewerId]);
+  const modeLabel = {
+    off: 'Recording off',
+    solo: 'Solo mic',
+    rewind: 'Memory rewind buffer',
+    group: 'Group + AI curation',
+  }[g.mode] || 'Recording off';
+
+  const bar = $('gather-status');
+  if (bar) {
+    bar.textContent = `${micMuted ? 'Mic muted' : 'Mic live'} · ${modeLabel}${inPrivate ? ' · In private call' : ''}${g.pausedReason ? ' — ' + g.pausedReason : ''}`;
+    bar.dataset.alert = String(Boolean(g.pausedReason));
+  }
+
+  if ($('gather-mic')) {
+    $('gather-mic').textContent = micMuted ? 'Unmute (listen-only)' : 'Mute mic';
+  }
+  if ($('gather-consent')) {
+    $('gather-consent').textContent = myConsent ? 'Withdraw consent' : 'Grant recording consent';
+  }
+  if ($('gather-ai')) {
+    $('gather-ai').textContent = `AI guide: ${g.aiGuide ? 'ON' : 'OFF'}`;
+  }
+  if ($('gather-suggest')) {
+    $('gather-suggest').disabled = !g.aiGuide;
+  }
+  if ($('private-end')) {
+    $('private-end').hidden = !inPrivate;
+  }
+
+  if ($('rewind-note')) {
+    $('rewind-note').textContent = g.mode === 'rewind'
+      ? 'Rolling buffer records strictly AFTER consent. Leaving rewind or withdrawing consent wipes unsaved audio immediately.'
+      : 'Ordinary calls and bonfire chats start with recording OFF.';
+  }
+
+  const showRewind = g.mode === 'rewind';
+  if ($('rewind-controls')) $('rewind-controls').hidden = !showRewind;
+  if (!showRewind || !myConsent) clearRewindBuffer(false);
+  if ($('rewind-arm')) $('rewind-arm').disabled = !showRewind || !myConsent || Boolean(rewindRecorder);
+  if ($('rewind-save')) $('rewind-save').disabled = !rewindChunks.length;
+  if ($('rewind-status')) {
+    $('rewind-status').hidden = !showRewind;
+    if (showRewind && !myConsent) {
+      $('rewind-status').textContent = 'Grant recording consent first to start the 60s rolling buffer.';
+    }
+  }
+
+  const nearby = peers
+    .filter(p => p.scene === BONFIRE_POS.scene && Math.hypot(p.x - BONFIRE_POS.x, p.y - BONFIRE_POS.y) < 68)
+    .map(p => p.name);
+
+  if ($('gather-earshot')) {
+    $('gather-earshot').textContent = inPrivate
+      ? 'Private call active: nearby listeners cannot hear either side.'
+      : nearby.length
+        ? `Who can hear you nearby: ${nearby.join(', ')}`
+        : 'No other relatives within earshot right now.';
+  }
+
+  if ($('gather-peers')) {
+    if (!peers.length) {
+      const chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.textContent = 'Only you around the bonfire right now';
+      $('gather-peers').replaceChildren(chip);
+    } else {
+      $('gather-peers').replaceChildren(...peers.map(p => {
+        const chip = document.createElement('span');
+        chip.className = 'chip';
+        const dist = p.scene === BONFIRE_POS.scene
+          ? Math.round(Math.hypot(p.x - BONFIRE_POS.x, p.y - BONFIRE_POS.y))
+          : null;
+        const inEar = dist !== null && dist < 68;
+        chip.textContent = dist !== null
+          ? `${p.name} · ${p.scene}${inEar ? ' (earshot)' : ` (${dist}px away)`}`
+          : `${p.name} · ${p.scene || 'courtyard'}`;
+        return chip;
+      }));
+    }
+  }
+
+  document.querySelectorAll('[data-recmode]').forEach(btn => {
+    btn.style.borderColor = btn.dataset.recmode === g.mode ? 'var(--gold)' : '';
+  });
+
+  renderCurationDrafts();
+}
+
+function renderCurationDrafts() {
+  const viewerId = shell.getViewerId();
+  const drafts = snapshot?.curationDrafts || [];
+  const wrap = $('curation-list');
+  if (!wrap) return;
+
+  if (!drafts.length) {
+    wrap.innerHTML = '<p class="evidence-sub">No active AI curation drafts yet. Turn on Group + AI mode to collect a multi-speaker bonfire draft.</p>';
+    return;
+  }
+
+  wrap.replaceChildren(...drafts.map(d => {
+    const box = document.createElement('div');
+    box.className = 'card-box mt-6';
+    const daysLeft = Math.max(0, Math.ceil((Date.parse(d.expiresAt) - Date.now()) / 86400000));
+    box.innerHTML = `<h4>${escapeHtml(d.title)}</h4>
+      <small>v${d.version} · ${escapeHtml(String(d.status || '').toUpperCase())} · Expires in ${daysLeft}d (from first draft)</small>
+      <p class="evidence-sub">${escapeHtml(d.summary)}</p>`;
+
+    for (const seg of d.segments || []) {
+      const s = document.createElement('div');
+      s.className = 'seg';
+      s.dataset.state = seg.state;
+      s.innerHTML = `<strong>${escapeHtml(seg.speakerName)}</strong> · <span>${escapeHtml(seg.state)}</span><p>“${escapeHtml(seg.text)}”</p>`;
+
+      if (d.status === 'pending' && (seg.speakerId === viewerId || d.ownerId === viewerId)) {
+        const row = document.createElement('div');
+        row.className = 'vote-row';
+        const appBtn = document.createElement('button');
+        appBtn.type = 'button';
+        appBtn.className = 'mini';
+        appBtn.textContent = 'Approve';
+        appBtn.addEventListener('click', () => reviewSeg(d.id, seg.id, 'approve'));
+
+        const decBtn = document.createElement('button');
+        decBtn.type = 'button';
+        decBtn.className = 'mini danger';
+        decBtn.textContent = 'Decline & rebuild';
+        decBtn.addEventListener('click', () => reviewSeg(d.id, seg.id, 'decline'));
+
+        const xBtn = document.createElement('button');
+        xBtn.type = 'button';
+        xBtn.className = 'mini';
+        xBtn.textContent = seg.overlapWarning ? 'Restore clip' : 'Omit crosstalk';
+        xBtn.addEventListener('click', () => reviewSeg(d.id, seg.id, 'crosstalk'));
+
+        row.append(appBtn, decBtn, xBtn);
+        s.appendChild(row);
+
+        const maxDur = Number(seg.durationSec) || 60;
+        const initStart = Number(seg.startSec ?? 0);
+        const initEnd = Number(seg.endSec ?? maxDur);
+
+        const trimRow = document.createElement('div');
+        trimRow.className = 'trim-row';
+
+        const stSlider = document.createElement('input');
+        stSlider.type = 'range';
+        stSlider.className = 'trim-slider';
+        stSlider.min = '0';
+        stSlider.max = String(Math.max(0, maxDur - 1));
+        stSlider.value = String(initStart);
+        stSlider.setAttribute('aria-label', 'Trim start slider');
+
+        const stIn = document.createElement('input');
+        stIn.type = 'number';
+        stIn.min = '0';
+        stIn.max = String(Math.max(0, maxDur - 1));
+        stIn.value = String(initStart);
+        stIn.setAttribute('aria-label', 'Trim start seconds');
+
+        const enIn = document.createElement('input');
+        enIn.type = 'number';
+        enIn.min = '1';
+        enIn.max = String(maxDur);
+        enIn.value = String(initEnd);
+        enIn.setAttribute('aria-label', 'Trim end seconds');
+
+        const enSlider = document.createElement('input');
+        enSlider.type = 'range';
+        enSlider.className = 'trim-slider';
+        enSlider.min = '1';
+        enSlider.max = String(maxDur);
+        enSlider.value = String(initEnd);
+        enSlider.setAttribute('aria-label', 'Trim end slider');
+
+        stSlider.addEventListener('input', () => {
+          const val = Math.min(Number(stSlider.value), Math.max(0, Number(enIn.value) - 1));
+          stSlider.value = String(val);
+          stIn.value = String(val);
+        });
+        stIn.addEventListener('input', () => {
+          stSlider.value = stIn.value;
+        });
+        enSlider.addEventListener('input', () => {
+          const val = Math.max(Number(enSlider.value), Number(stIn.value) + 1);
+          enSlider.value = String(val);
+          enIn.value = String(val);
+        });
+        enIn.addEventListener('input', () => {
+          enSlider.value = enIn.value;
+        });
+
+        const trBtn = document.createElement('button');
+        trBtn.type = 'button';
+        trBtn.className = 'mini';
+        trBtn.textContent = 'Apply trim';
+        trBtn.addEventListener('click', () => reviewSeg(d.id, seg.id, 'trim', {
+          startSec: Number(stIn.value),
+          endSec: Number(enIn.value),
+        }));
+
+        trimRow.append('Trim (s):', stSlider, stIn, '–', enIn, enSlider, trBtn);
+        s.appendChild(trimRow);
+      }
+      box.appendChild(s);
+    }
+
+    if (d.status === 'pending' && d.ownerId === viewerId) {
+      const pub = document.createElement('button');
+      pub.type = 'button';
+      pub.className = 'primary w-full';
+      pub.disabled = !d.allApproved;
+      pub.textContent = d.allApproved
+        ? 'Publish approved story to courtyard'
+        : `Waiting for all speakers to approve v${d.version}`;
+      pub.addEventListener('click', async () => {
+        const r = await fetch(`/api/curation/publish?as=${encodeURIComponent(viewerId)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ draftId: d.id }),
+        });
+        showToast(r.ok ? 'Approved story added to the courtyard.' : (await r.json()).error);
+      });
+      box.appendChild(pub);
+    }
+    return box;
+  }));
+}
+
+async function reviewSeg(draftId, segmentId, decision, extra = {}) {
+  const viewerId = shell.getViewerId();
+  const r = await fetch(`/api/curation/review?as=${encodeURIComponent(viewerId)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ draftId, segmentId, decision, ...extra }),
+  });
+  if (!r.ok) showToast((await r.json()).error);
+  else if (decision === 'decline') showToast('Removed declined clip and rebuilt draft. Remaining speakers must approve the new version.');
+  else if (decision === 'crosstalk') showToast('Updated overlapping crosstalk flag and rebuilt draft version (original 7-day expiry kept).');
+  else if (decision === 'trim') showToast('Saved clip trim window and reset approvals for the new draft version.');
+  else showToast('Clip approved.');
+}
+
+async function postGather(body) {
+  const viewerId = shell.getViewerId();
+  const r = await fetch(`/api/gathering?as=${encodeURIComponent(viewerId)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) showToast((await r.json()).error);
+}
+
+// Memory rewind rolling 60-second buffer (post-consent ONLY; auto-clears on revoke/exit)
+function clearRewindBuffer(announce = true) {
+  if (rewindRecorder && rewindRecorder.state !== 'inactive') {
+    try { rewindRecorder.stop(); } catch {}
+  }
+  rewindStream?.getTracks().forEach(t => t.stop());
+  rewindRecorder = null;
+  rewindStream = null;
+  rewindChunks = [];
+  if ($('rewind-save')) $('rewind-save').disabled = true;
+  if ($('rewind-arm')) {
+    const viewerId = shell.getViewerId();
+    $('rewind-arm').disabled = snapshot?.gathering?.mode !== 'rewind' || !snapshot?.gathering?.consents?.[viewerId];
+  }
+  if ($('rewind-status')) {
+    $('rewind-status').textContent = announce ? 'Rolling buffer cleared. Unsaved audio discarded.' : '';
+  }
+}
+
+$('rewind-arm')?.addEventListener('click', async () => {
+  const viewerId = shell.getViewerId();
+  if (!snapshot?.gathering?.consents?.[viewerId]) {
+    showToast('Grant recording consent first.');
+    return;
+  }
+  if (rewindRecorder) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    rewindStream = stream;
+    rewindChunks = [];
+    const mime = ['audio/webm', 'audio/ogg', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || 'audio/webm';
+    rewindRecorder = new MediaRecorder(stream, { mimeType: mime });
+    rewindRecorder.ondataavailable = e => {
+      if (!e.data?.size) return;
+      const activeViewer = shell.getViewerId();
+      if (!snapshot?.gathering?.consents?.[activeViewer] || snapshot?.gathering?.mode !== 'rewind') {
+        clearRewindBuffer(true);
+        return;
+      }
+      const now = Date.now();
+      rewindChunks.push({ blob: e.data, ts: now, mime });
+      const cutoff = now - 60_000;
+      rewindChunks = rewindChunks.filter(c => c.ts >= cutoff);
+      const secs = Math.min(60, Math.max(1, Math.round((now - rewindChunks[0].ts) / 1000) + 1));
+      if ($('rewind-status')) $('rewind-status').textContent = `Post-consent buffer active: ~${secs}s kept (max 60s).`;
+      if ($('rewind-save')) $('rewind-save').disabled = false;
+    };
+    rewindRecorder.start(2000);
+    $('rewind-arm').disabled = true;
+    $('rewind-status').textContent = 'Post-consent buffer armed (starts recording now; nothing earlier included).';
+  } catch {
+    $('rewind-status').textContent = 'Microphone unavailable for rolling buffer.';
+  }
+});
+
+$('rewind-save')?.addEventListener('click', () => {
+  if (!rewindChunks.length) return;
+  const mime = rewindChunks[0].mime || 'audio/webm';
+  const clip = new Blob(rewindChunks.map(c => c.blob), { type: mime });
+  rewindClipBlob = clip;
+  rewindDraftObjects = [];
+  rewindAppliedTranscript = '';
+  setDraftAudio(clip);
+  if ($('rewind-objects')) $('rewind-objects').replaceChildren();
+  if ($('rewind-review')) $('rewind-review').hidden = false;
+  setRewindReviewStatus('Clip captured from post-consent buffer. Add a note or preview objects, then save to Courtyard.');
+  showToast('Saved last post-consent buffer for review below.');
+});
+
+$('rewind-clear')?.addEventListener('click', () => clearRewindBuffer(true));
+
+$('rewind-dictate')?.addEventListener('click', async () => {
+  if (!rewindClipBlob) {
+    showToast('Capture a rewind clip first.');
+    return;
+  }
+  if (!shell.isKeyReady()) {
+    shell.openKeyDialog();
+    return;
+  }
+  $('rewind-dictate').disabled = true;
+  setRewindReviewStatus('Cleaning clip speech with Sarvam Dictate…');
+  try {
+    const audioBase64 = await blobToBase64(rewindClipBlob);
+    const r = await fetch('/api/dictate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ audioBase64, mime: rewindClipBlob.type || 'audio/webm', language: 'auto' }),
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      if (r.status === 409) shell.openKeyDialog();
+      throw new Error(d.error || 'Could not refine clip.');
+    }
+    if (d.text && $('rewind-transcript')) $('rewind-transcript').value = d.text;
+    const fixed = d.corrections?.length || 0;
+    setRewindReviewStatus(`Dictate (${d.elapsedMs}ms · ${d.vocabularyCount} terms · ${fixed} correction${fixed === 1 ? '' : 's'})`);
+  } catch (err) {
+    setRewindReviewStatus(err.message || 'Dictate failed.', true);
+  } finally {
+    $('rewind-dictate').disabled = false;
+  }
+});
+
+$('rewind-interpret')?.addEventListener('click', async () => {
+  const transcript = $('rewind-transcript')?.value.trim() || '';
+  if (!transcript) {
+    setRewindReviewStatus('Write or transcribe a memory note first.', true);
+    return;
+  }
+  if (!shell.isKeyReady()) {
+    shell.openKeyDialog();
+    return;
+  }
+  $('rewind-interpret').disabled = true;
+  setRewindReviewStatus('Finding courtyard objects with Sarvam 105B…');
+  try {
+    const r = await fetch('/api/interpret', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transcript }),
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      if (r.status === 409) shell.openKeyDialog();
+      throw new Error(d.error || 'Could not interpret transcript.');
+    }
+    const courtyardSaved = (snapshot?.objects || []).filter(o => (o.scene || 'courtyard') === 'courtyard');
+    rewindDraftObjects = arrange(normalizeObjects(d.objects), [], courtyardSaved);
+    rewindAppliedTranscript = transcript;
+    if ($('rewind-objects')) {
+      $('rewind-objects').replaceChildren(...rewindDraftObjects.map(obj => {
+        const chip = document.createElement('span');
+        chip.className = 'chip';
+        chip.textContent = `${obj.label}${obj.color ? ` (${obj.color})` : ''}${obj.offMap ? ' · journal only' : ''}`;
+        return chip;
+      }));
+    }
+    setRewindReviewStatus(
+      rewindDraftObjects.length
+        ? `Preview ready: ${rewindDraftObjects.length} object${rewindDraftObjects.length === 1 ? '' : 's'} extracted via Sarvam 105B (${d.elapsedMs || 0}ms).`
+        : 'No physical objects extracted — saving will place a bonfire memory marker in the Courtyard.'
+    );
+  } catch (err) {
+    setRewindReviewStatus(err.message || 'Interpretation failed.', true);
+  } finally {
+    $('rewind-interpret').disabled = false;
+  }
+});
+
+$('rewind-discard')?.addEventListener('click', () => {
+  resetRewindReview();
+  showToast('Rewind clip discarded.');
+});
+
+$('rewind-publish')?.addEventListener('click', async () => {
+  const viewerId = shell.getViewerId();
+  const transcript = $('rewind-transcript')?.value.trim() || '';
+  if (!transcript && !rewindClipBlob) {
+    setRewindReviewStatus('Add a note or clip before saving.', true);
+    return;
+  }
+  const finalTranscript = transcript || 'Saved from 60-second bonfire memory rewind.';
+  const objectsToSave = rewindAppliedTranscript === finalTranscript && rewindDraftObjects.length
+    ? rewindDraftObjects
+    : [{
+      id: 'rewind-marker',
+      kind: 'unknown',
+      label: 'Bonfire clip',
+      quote: finalTranscript.slice(0, 120),
+      x: BONFIRE_POS.x,
+      y: BONFIRE_POS.y,
+      fixed: true,
+      approximate: true,
+    }];
+
+  $('rewind-publish').disabled = true;
+  setRewindReviewStatus('Saving rewind clip to Courtyard…');
+  try {
+    const payload = {
+      scene: BONFIRE_POS.scene,
+      audience: $('rewind-audience')?.value || 'family',
+      origin: 'Memory rewind',
+      language: '',
+      transcript: finalTranscript,
+      objects: objectsToSave,
+    };
+    if (rewindClipBlob) {
+      payload.audioBase64 = await blobToBase64(rewindClipBlob);
+      payload.audioMime = rewindClipBlob.type || 'audio/webm';
+    }
+    const r = await fetch(`/api/memories?as=${encodeURIComponent(viewerId)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Could not save clip.');
+    resetRewindReview();
+    showToast('Rewind clip saved to the Courtyard.');
+  } catch (err) {
+    setRewindReviewStatus(err.message || 'Could not save clip.', true);
+  } finally {
+    $('rewind-publish').disabled = false;
+  }
+});
+
+// Live WebRTC proximity voice helpers (muted by default; connects only after unmuting)
+function ensureVoiceCtx() {
+  if (!voiceCtx) voiceCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (voiceCtx.state === 'suspended') voiceCtx.resume().catch(() => {});
+  return voiceCtx;
+}
+
+function computePeerGain(peer) {
+  if (shell.isSoundOff()) return 0;
+  const viewerId = shell.getViewerId();
+  const g = snapshot?.gathering;
+  const pc = g?.privateCall?.members;
+  if (pc) {
+    const amIn = pc.includes(viewerId);
+    const peerIn = pc.includes(peer.viewerId);
+    return amIn && peerIn ? 1 : 0; // Private call: outsiders hear neither side.
+  }
+  if (peer.scene !== BONFIRE_POS.scene) return 0;
+  const dist = Math.hypot(peer.x - BONFIRE_POS.x, peer.y - BONFIRE_POS.y);
+  if (dist <= 68) return 1;
+  if (dist >= 135) return 0;
+  return +(1 - (dist - 68) / (135 - 68)).toFixed(2);
+}
+
+function updateProximityAudio() {
+  for (const [pid, entry] of peerConns.entries()) {
+    const peer = peers.find(p => p.viewerId === pid);
+    if (!peer) {
+      try { entry.pc.close(); } catch {}
+      peerConns.delete(pid);
+      continue;
+    }
+    if (entry.gain) entry.gain.gain.value = computePeerGain(peer);
+  }
+}
+
+function getOrCreatePeer(peerId) {
+  if (peerConns.has(peerId)) return peerConns.get(peerId);
+  const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+  const entry = { pc, gain: null, audio: new Audio() };
+  entry.audio.autoplay = true;
+  entry.audio.muted = shell.isSoundOff();
+  if (localVoiceStream) {
+    for (const track of localVoiceStream.getAudioTracks()) pc.addTrack(track, localVoiceStream);
+  }
+  pc.onicecandidate = e => {
+    if (e.candidate) {
+      worldConn.send({ event: 'rtc.ice', to: peerId, data: e.candidate });
+    }
+  };
+  pc.ontrack = e => {
+    const stream = e.streams[0];
+    if (!stream) return;
+    try {
+      const ctx = ensureVoiceCtx();
+      const src = ctx.createMediaStreamSource(stream);
+      const gain = ctx.createGain();
+      entry.gain = gain;
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      updateProximityAudio();
+    } catch {
+      entry.audio.srcObject = stream;
+    }
+  };
+  peerConns.set(peerId, entry);
+  return entry;
+}
+
+async function startVoiceConnections() {
+  for (const peer of peers) {
+    if (peerConns.has(peer.viewerId)) continue;
+    const { pc } = getOrCreatePeer(peer.viewerId);
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    worldConn.send({ event: 'rtc.offer', to: peer.viewerId, data: offer });
+  }
+}
+
+async function handleRtcSignal(msg) {
+  const { event, from, data } = msg;
+  const entry = getOrCreatePeer(from);
+  if (event === 'rtc.offer') {
+    await entry.pc.setRemoteDescription(new RTCSessionDescription(data));
+    const answer = await entry.pc.createAnswer();
+    await entry.pc.setLocalDescription(answer);
+    worldConn.send({ event: 'rtc.answer', to: from, data: answer });
+  } else if (event === 'rtc.answer') {
+    await entry.pc.setRemoteDescription(new RTCSessionDescription(data));
+  } else if (event === 'rtc.ice' && data) {
+    await entry.pc.addIceCandidate(new RTCIceCandidate(data));
+  }
+}
+
+function stopLocalMic() {
+  if (localVoiceStream) {
+    for (const t of localVoiceStream.getAudioTracks()) t.enabled = false;
+  }
+}
+
+$('gather-mic')?.addEventListener('click', async () => {
+  if (micMuted) {
+    try {
+      if (!localVoiceStream) {
+        localVoiceStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      }
+      for (const t of localVoiceStream.getAudioTracks()) t.enabled = true;
+      micMuted = false;
+      ensureVoiceCtx();
+      await startVoiceConnections();
+    } catch {
+      showToast('Microphone access unavailable — staying in listen-only mode.');
+      micMuted = true;
+    }
+  } else {
+    micMuted = true;
+    stopLocalMic();
+  }
+  renderGather();
+});
+
+$('gather-consent')?.addEventListener('click', () => {
+  const viewerId = shell.getViewerId();
+  const current = Boolean(snapshot?.gathering?.consents?.[viewerId]);
+  postGather({ consent: !current });
+});
+
+$('gather-ai')?.addEventListener('click', () => {
+  postGather({ aiGuide: !(snapshot?.gathering?.aiGuide ?? true) });
+});
+
+$('gather-suggest')?.addEventListener('click', async () => {
+  const viewerId = shell.getViewerId();
+  const out = $('gather-prompt-out');
+  if (!out) return;
+  out.hidden = false;
+  out.textContent = 'Finding a question grounded only in group-accessible memories…';
+  try {
+    const peerIds = peers.map(p => p.viewerId).filter(Boolean);
+    const r = await fetch(`/api/gathering/suggest?as=${encodeURIComponent(viewerId)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ participants: [viewerId, ...peerIds] }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    out.textContent = `Bonfire prompt: “${d.question}” — ${d.note}${d.elapsedMs ? ` (${d.elapsedMs}ms)` : ''}`;
+  } catch (err) {
+    out.textContent = err.message;
+  }
+});
+
+document.querySelectorAll('[data-recmode]').forEach(btn => {
+  btn.addEventListener('click', () => postGather({ mode: btn.dataset.recmode }));
+});
+
+$('private-start')?.addEventListener('click', () => {
+  const peer = $('private-peer')?.value;
+  if (peer) postGather({ privateCallWith: peer });
+});
+
+$('private-end')?.addEventListener('click', () => {
+  micMuted = true;
+  stopLocalMic();
+  postGather({ endPrivateCall: true });
+});

@@ -1,0 +1,629 @@
+const VALID_ERAS = new Set(['twilight', '1940s', 'afternoon']);
+const DEMO_ROUTES = new Set(['/', '/courtyard', '/station', '/lahore', '/gather', '/stories', '/capsules']);
+
+const shellState = {
+  soundOff: false,
+  keyReady: false,
+  openKeyDialog: null,
+};
+
+let toastTimer = null;
+let activeSpokenAudio = null;
+
+export function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[c]));
+}
+
+export function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+export function showToast(message) {
+  if (!message) return;
+  let el = document.getElementById('shell-toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'shell-toast';
+    el.className = 'shell-toast';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    document.body.appendChild(el);
+  }
+  el.textContent = message;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.hidden = true;
+  }, 4100);
+}
+
+function readPref(key, fallback) {
+  try {
+    const val = localStorage.getItem(key);
+    return val === null ? fallback : val;
+  } catch {
+    return fallback;
+  }
+}
+
+function writePref(key, value) {
+  try {
+    localStorage.setItem(key, String(value));
+  } catch { /* Ignore storage restrictions in private browsing */ }
+}
+
+export async function speakText(text, language = 'en-IN', btn = null) {
+  if (!text) return;
+  if (shellState.soundOff) {
+    showToast('Sound is off — click Sound off toggle to enable playback.');
+    return;
+  }
+  if (!shellState.keyReady) {
+    shellState.openKeyDialog?.();
+    return;
+  }
+  const origText = btn?.textContent;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Speaking…';
+  }
+  try {
+    const r = await fetch('/api/speak', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, language }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Could not generate audio.');
+    if (d.audioBase64) {
+      if (activeSpokenAudio) {
+        try { activeSpokenAudio.pause(); } catch {}
+      }
+      const audioSrc = `data:audio/wav;base64,${d.audioBase64}`;
+      const audioEl = document.getElementById('audio');
+      const a = new Audio(audioSrc);
+      activeSpokenAudio = a;
+      try {
+        await a.play();
+      } catch {
+        if (audioEl) {
+          audioEl.src = audioSrc;
+          audioEl.hidden = false;
+          audioEl.play().catch(() => {});
+        }
+      }
+    }
+  } catch (err) {
+    showToast(err.message || 'Playback failed.');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
+  }
+}
+
+export function initShell(options = {}) {
+  const {
+    pageId = '',
+    isDemo = true,
+    onEraChange,
+    onMotionChange,
+    onSoundChange,
+    onViewerChange,
+    onSearchHit,
+    onKeyStatus,
+  } = options;
+
+  let currentViewerId = isDemo ? (new URLSearchParams(location.search).get('as') || 'ananya') : '';
+  const storedEra = readPref('virasat_era', 'twilight');
+  let currentEra = VALID_ERAS.has(storedEra) ? storedEra : 'twilight';
+  let reducedMotion = readPref('virasat_motion', 'false') === 'true';
+  let soundOff = readPref('virasat_sound', 'false') === 'true';
+  let keyReady = false;
+
+  // Mark active nav link when pageId matches
+  if (pageId) {
+    document.querySelectorAll(`[data-nav="${pageId}"]`).forEach(el => {
+      el.setAttribute('aria-current', 'page');
+    });
+  }
+
+  // Collapsible Left Menu Drawer (#nav-menu-drawer)
+  const navDrawer = document.getElementById('nav-menu-drawer');
+  const navBackdrop = document.getElementById('nav-menu-backdrop');
+  const navToggle = document.getElementById('nav-menu-toggle');
+  const navClose = document.getElementById('nav-menu-close');
+
+  if (navDrawer) navDrawer.setAttribute('data-drawer', '');
+
+  function openNavMenu() {
+    if (!navDrawer) return;
+    navDrawer.hidden = false;
+    if (navBackdrop) navBackdrop.hidden = false;
+    navToggle?.setAttribute('aria-expanded', 'true');
+    navClose?.focus();
+  }
+
+  function closeNavMenu({ restoreFocus = true } = {}) {
+    if (!navDrawer) return;
+    const wasOpen = !navDrawer.hidden;
+    navDrawer.hidden = true;
+    if (navBackdrop) navBackdrop.hidden = true;
+    navToggle?.setAttribute('aria-expanded', 'false');
+    if (wasOpen && restoreFocus) navToggle?.focus();
+  }
+
+  navToggle?.addEventListener('click', () => {
+    if (navDrawer?.hidden) openNavMenu();
+    else closeNavMenu({ restoreFocus: true });
+  });
+  navClose?.addEventListener('click', () => closeNavMenu({ restoreFocus: true }));
+  navBackdrop?.addEventListener('click', () => closeNavMenu({ restoreFocus: true }));
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && navDrawer && !navDrawer.hidden) {
+      e.stopPropagation();
+      closeNavMenu({ restoreFocus: true });
+    }
+  });
+
+  // Era lighting, Reduced Motion, and Sound toggles
+  function applyEra(era, { notify = true } = {}) {
+    currentEra = VALID_ERAS.has(era) ? era : 'twilight';
+    document.documentElement.dataset.era = currentEra;
+    writePref('virasat_era', currentEra);
+    document.querySelectorAll('.era-btn').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.era === currentEra));
+    });
+    if (notify) onEraChange?.(currentEra);
+  }
+
+  function applyMotion(next, { notify = true } = {}) {
+    reducedMotion = Boolean(next);
+    document.documentElement.dataset.reducedMotion = String(reducedMotion);
+    writePref('virasat_motion', String(reducedMotion));
+    const btn = document.getElementById('toggle-motion');
+    if (btn) {
+      btn.setAttribute('aria-pressed', String(reducedMotion));
+      btn.textContent = reducedMotion ? 'Still mode ON' : 'Still mode';
+    }
+    if (notify) onMotionChange?.(reducedMotion);
+  }
+
+  function applySound(nextOff, { notify = true } = {}) {
+    soundOff = Boolean(nextOff);
+    shellState.soundOff = soundOff;
+    writePref('virasat_sound', String(soundOff));
+    const btn = document.getElementById('toggle-sound');
+    if (btn) {
+      btn.setAttribute('aria-pressed', String(soundOff));
+      btn.textContent = soundOff ? 'Sound off' : 'Sound on';
+    }
+    if (soundOff) {
+      for (const id of ['audio', 'draft-audio', 'nearby-audio', 'voice-preview']) {
+        const el = document.getElementById(id);
+        if (el && typeof el.pause === 'function') {
+          try { el.pause(); } catch {}
+        }
+      }
+      if (activeSpokenAudio) {
+        try { activeSpokenAudio.pause(); } catch {}
+      }
+    }
+    if (notify) onSoundChange?.(soundOff);
+  }
+
+  document.querySelectorAll('.era-btn').forEach(btn => {
+    btn.addEventListener('click', () => applyEra(btn.dataset.era, { notify: true }));
+  });
+  document.getElementById('toggle-motion')?.addEventListener('click', () => {
+    applyMotion(!reducedMotion, { notify: true });
+  });
+  document.getElementById('toggle-sound')?.addEventListener('click', () => {
+    applySound(!soundOff, { notify: true });
+  });
+
+  // Restore persisted preferences on boot
+  applyEra(currentEra, { notify: false });
+  applyMotion(reducedMotion, { notify: false });
+  applySound(soundOff, { notify: false });
+
+  function syncDemoLinks(v = currentViewerId) {
+    if (!isDemo || !v) return;
+    document.querySelectorAll('a[href]').forEach(a => {
+      const rawHref = a.getAttribute('href');
+      if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('mailto:')) return;
+      let parsed;
+      try {
+        parsed = new URL(rawHref, location.origin);
+      } catch {
+        return;
+      }
+      if (parsed.origin !== location.origin) return;
+      if (!DEMO_ROUTES.has(parsed.pathname) && !a.hasAttribute('data-demo-link')) return;
+      parsed.searchParams.set('as', v);
+      a.setAttribute('href', parsed.pathname + parsed.search + parsed.hash);
+    });
+  }
+
+  function syncDestinations(destinations = []) {
+    const hasLahore = destinations.some(d => d.id === 'lahore');
+    document.querySelectorAll('[data-scene="lahore"]').forEach(el => {
+      el.hidden = !hasLahore;
+    });
+  }
+
+  function setViewerId(nextId, { notify = false } = {}) {
+    if (!isDemo || !nextId) return;
+    currentViewerId = nextId;
+    const sel = document.getElementById('viewer');
+    if (sel && sel.value !== currentViewerId) sel.value = currentViewerId;
+    const nextUrl = new URL(location.href);
+    nextUrl.searchParams.set('as', currentViewerId);
+    history.replaceState(null, '', nextUrl);
+    syncDemoLinks(currentViewerId);
+    if (notify) onViewerChange?.(currentViewerId);
+  }
+
+  function populateViewerSelect(members = []) {
+    const sel = document.getElementById('viewer');
+    if (!sel || !members.length) return;
+    const sig = members.map(m => m.id).join(',');
+    if (sel.dataset.membersSig !== sig) {
+      sel.replaceChildren(...members.map(m => new Option(`${m.name} · ${m.relation}`, m.id)));
+      sel.dataset.membersSig = sig;
+    }
+    if (members.some(m => m.id === currentViewerId)) {
+      sel.value = currentViewerId;
+    } else if (members[0]) {
+      currentViewerId = members[0].id;
+      sel.value = currentViewerId;
+    }
+    syncDemoLinks(currentViewerId);
+  }
+
+  if (isDemo) {
+    syncDemoLinks(currentViewerId);
+    const viewerSelect = document.getElementById('viewer');
+    viewerSelect?.addEventListener('change', () => {
+      setViewerId(viewerSelect.value, { notify: true });
+    });
+  }
+
+  // Sarvam connection status & #api-dialog (demo pages)
+  const apiDialog = document.getElementById('api-dialog');
+  const settingsBtn = document.getElementById('settings');
+  const connBadge = document.getElementById('connection');
+
+  function setKeyReady(configured) {
+    keyReady = Boolean(configured);
+    shellState.keyReady = keyReady;
+    if (connBadge) {
+      connBadge.textContent = keyReady ? 'Voice ready' : 'Offline mode';
+      connBadge.title = keyReady
+        ? 'Sarvam AI connected (Saaras · 105B · Prism · Dictate · Embeddings · Mayura · Bulbul · Document AI)'
+        : 'Connect a Sarvam API key to enable live voice and AI';
+      connBadge.dataset.ready = String(keyReady);
+    }
+    onKeyStatus?.(keyReady);
+  }
+
+  function openKeyDialog() {
+    if (!apiDialog) return;
+    closeNavMenu({ restoreFocus: false });
+    if (!apiDialog.open) apiDialog.showModal();
+  }
+  shellState.openKeyDialog = openKeyDialog;
+
+  if (isDemo) {
+    settingsBtn?.addEventListener('click', openKeyDialog);
+    document.getElementById('close-settings')?.addEventListener('click', () => apiDialog?.close());
+    apiDialog?.addEventListener('close', () => {
+      const keyInput = document.getElementById('api-key');
+      const keyStatus = document.getElementById('key-status');
+      if (keyInput) keyInput.value = '';
+      if (keyStatus) keyStatus.textContent = '';
+    });
+
+    async function updateKey(newKey) {
+      const keyStatus = document.getElementById('key-status');
+      try {
+        const r = await fetch('/api/key', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key: newKey }),
+        });
+        if (!r.ok) {
+          const err = await r.json().catch(() => ({}));
+          throw new Error(err.error || 'The local server could not set the key.');
+        }
+        const d = await r.json();
+        setKeyReady(d.configured);
+        const keyInput = document.getElementById('api-key');
+        if (keyInput) keyInput.value = '';
+        apiDialog?.close();
+        showToast(keyReady ? 'Key set. Sarvam AI is ready.' : 'Sarvam key cleared.');
+      } catch (err) {
+        if (keyStatus) keyStatus.textContent = err.message;
+      }
+    }
+
+    document.getElementById('key-form')?.addEventListener('submit', e => {
+      e.preventDefault();
+      const val = document.getElementById('api-key')?.value.trim() || '';
+      const keyStatus = document.getElementById('key-status');
+      if (!val) {
+        if (keyStatus) keyStatus.textContent = 'Paste your Sarvam API key first.';
+        return;
+      }
+      updateKey(val);
+    });
+    document.getElementById('remove-key')?.addEventListener('click', () => updateKey(''));
+    document.getElementById('test-key')?.addEventListener('click', async () => {
+      const keyStatus = document.getElementById('key-status');
+      if (keyStatus) keyStatus.textContent = 'Checking live Sarvam 105B access…';
+      try {
+        const r = await fetch('/api/check-sarvam', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error);
+        if (keyStatus) keyStatus.textContent = `Connected! ${d.model} responded in ${d.elapsedMs}ms.`;
+      } catch (err) {
+        if (keyStatus) keyStatus.textContent = err.message;
+      }
+    });
+
+    fetch('/api/status')
+      .then(r => r.json())
+      .then(d => {
+        setKeyReady(d.configured);
+        if (d.canEditKey === false && settingsBtn) settingsBtn.hidden = true;
+      })
+      .catch(() => setKeyReady(false));
+  }
+
+  // Right-side Semantic Search (#global-search, #search-semantic, #search-results)
+  const searchInput = document.getElementById('global-search');
+  const semanticBtn = document.getElementById('search-semantic');
+  const searchPop = document.getElementById('search-results');
+  let searchTimer = null;
+  let semanticSearch = false;
+
+  function defaultSearchHitNavigate(hit, vId) {
+    const asParam = `?as=${encodeURIComponent(vId)}`;
+    if (hit.tab === 'stories') {
+      const targetId = `story-${hit.id}`;
+      if (location.pathname === '/stories') {
+        const el = document.getElementById(targetId);
+        if (el) {
+          el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
+          el.classList.add('is-highlighted');
+          setTimeout(() => el.classList.remove('is-highlighted'), 2200);
+          return;
+        }
+      }
+      location.href = `/stories${asParam}#story-${encodeURIComponent(hit.id)}`;
+      return;
+    }
+    if (hit.tab === 'capsules') {
+      const targetId = `capsule-${hit.id}`;
+      if (location.pathname === '/capsules') {
+        const el = document.getElementById(targetId);
+        if (el) {
+          el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
+          el.classList.add('is-highlighted');
+          setTimeout(() => el.classList.remove('is-highlighted'), 2200);
+          return;
+        }
+      }
+      location.href = `/capsules${asParam}#capsule-${encodeURIComponent(hit.id)}`;
+      return;
+    }
+    if (hit.tab === 'guide') {
+      location.href = `/${asParam}#guide`;
+      return;
+    }
+    if (hit.type === 'photo') {
+      location.href = `/${asParam}#photos`;
+      return;
+    }
+    const scenePath = hit.scene && hit.scene !== 'courtyard' ? `/${encodeURIComponent(hit.scene)}` : '/';
+    location.href = `${scenePath}${asParam}#memory=${encodeURIComponent(hit.id)}`;
+  }
+
+  async function runSearch() {
+    if (!searchInput || !searchPop) return;
+    const q = searchInput.value.trim();
+    if (!q) {
+      searchPop.hidden = true;
+      return;
+    }
+    const modeParam = semanticSearch ? '&mode=semantic' : '';
+    try {
+      const r = await fetch(`/api/search?as=${encodeURIComponent(currentViewerId)}&q=${encodeURIComponent(q)}${modeParam}`);
+      if (!r.ok) {
+        searchPop.hidden = true;
+        return;
+      }
+      const { results = [], mode, elapsedMs } = await r.json();
+      if (!results.length) {
+        searchPop.innerHTML = '<small style="padding:8px 10px;display:block">No accessible matches found.</small>';
+        searchPop.hidden = false;
+        return;
+      }
+      const badge = mode === 'semantic' ? ` · EmbeddingGemma 2 (${elapsedMs || 0}ms)` : '';
+      searchPop.replaceChildren(...results.map(hit => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'search-hit';
+        const scoreTxt = typeof hit.score === 'number' ? ` · ${Math.round(hit.score * 100)}%` : '';
+        b.innerHTML = `<strong>${escapeHtml(hit.title)}</strong><small>${escapeHtml(String(hit.type || '').toUpperCase())}${scoreTxt} · ${escapeHtml(hit.subtitle || '')}${escapeHtml(badge)}</small>`;
+        b.addEventListener('click', () => {
+          searchPop.hidden = true;
+          searchInput.value = '';
+          if (typeof onSearchHit === 'function') onSearchHit(hit, currentViewerId);
+          else defaultSearchHitNavigate(hit, currentViewerId);
+        });
+        return b;
+      }));
+      searchPop.hidden = false;
+    } catch {
+      searchPop.hidden = true;
+    }
+  }
+
+  if (isDemo && searchInput && searchPop) {
+    semanticBtn?.addEventListener('click', () => {
+      semanticSearch = !semanticSearch;
+      semanticBtn.setAttribute('aria-pressed', String(semanticSearch));
+      searchInput.placeholder = semanticSearch ? 'Search (10 langs)…' : 'Search memories…';
+      if (searchInput.value.trim()) runSearch();
+    });
+    searchInput.addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(runSearch, 160);
+    });
+    searchInput.addEventListener('keydown', e => {
+      if (e.key === 'Escape') searchPop.hidden = true;
+    });
+    document.addEventListener('click', e => {
+      if (!e.target.closest('.search-wrap')) searchPop.hidden = true;
+    });
+  }
+
+  return {
+    getViewerId: () => currentViewerId,
+    setViewerId,
+    getEra: () => currentEra,
+    isReducedMotion: () => reducedMotion,
+    isSoundOff: () => soundOff,
+    isKeyReady: () => keyReady,
+    openKeyDialog,
+    closeNavMenu,
+    populateViewerSelect,
+    syncDestinations,
+    syncDemoLinks,
+    speakText,
+  };
+}
+
+export function connectDemoWorld({
+  getViewerId,
+  scene = 'courtyard',
+  onOpen,
+  onSnapshot,
+  onPresence,
+  onRtcSignal,
+} = {}) {
+  let closed = false;
+  let socket = null;
+  let reconnectTimer = null;
+  let snapshotSeq = 0;
+
+  function resolveViewer() {
+    return (typeof getViewerId === 'function' ? getViewerId() : '') || 'ananya';
+  }
+
+  function resolveScene() {
+    return (typeof scene === 'function' ? scene() : scene) || 'courtyard';
+  }
+
+  async function fetchInitialWorld(viewerId) {
+    const seq = ++snapshotSeq;
+    try {
+      const r = await fetch(`/api/world?as=${encodeURIComponent(viewerId)}`);
+      if (!r.ok || closed || seq !== snapshotSeq) return;
+      const data = await r.json();
+      if (!closed && seq === snapshotSeq && resolveViewer() === viewerId) {
+        onSnapshot?.(data);
+      }
+    } catch { /* WebSocket will still deliver snapshot */ }
+  }
+
+  function openSocket() {
+    if (closed || typeof WebSocket === 'undefined') return;
+    if (socket) {
+      try { socket.close(); } catch {}
+    }
+    const viewerId = resolveViewer();
+    const activeScene = resolveScene();
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${proto}//${location.host}/api/world-ws?as=${encodeURIComponent(viewerId)}&scene=${encodeURIComponent(activeScene)}`);
+    socket = ws;
+
+    ws.addEventListener('open', () => {
+      if (closed || socket !== ws) return;
+      onOpen?.(ws);
+    });
+
+    ws.addEventListener('message', e => {
+      if (closed || socket !== ws) return;
+      let msg;
+      try { msg = JSON.parse(e.data); } catch { return; }
+      if (msg.event === 'world') {
+        snapshotSeq++;
+        onSnapshot?.(msg.data);
+      } else if (msg.event === 'presence') {
+        onPresence?.(msg.peers || []);
+      } else if (msg.event === 'rtc.offer' || msg.event === 'rtc.answer' || msg.event === 'rtc.ice') {
+        onRtcSignal?.(msg);
+      }
+    });
+
+    ws.addEventListener('close', () => {
+      if (!closed && socket === ws) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(() => {
+          if (!closed && socket === ws) openSocket();
+        }, 2000);
+      }
+    });
+  }
+
+  fetchInitialWorld(resolveViewer());
+  openSocket();
+
+  return {
+    send(obj) {
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify(obj));
+        return true;
+      }
+      return false;
+    },
+    switchViewer(id) {
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ event: 'viewer', viewerId: id }));
+      } else {
+        fetchInitialWorld(id);
+        openSocket();
+      }
+    },
+    getSocket() {
+      return socket;
+    },
+    close() {
+      closed = true;
+      clearTimeout(reconnectTimer);
+      if (socket) {
+        try { socket.close(); } catch {}
+      }
+      socket = null;
+    },
+  };
+}
