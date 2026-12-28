@@ -1,24 +1,56 @@
-# Virasat · 60-Second Judge Demo Script
+# Virasat · 60–75s Updated Demo Script (Redesigned UI)
 
-Target journey:
-**Walk the courtyard → place a memory → reveal & listen in 10 languages → compare accounts & scan an invite → ask a relative → privacy proof & real Family space.**
+**Live app:** https://virasat-23pt.onrender.com/
+**Target journey:**
+**Courtyard-first hero & themes → place & reveal a memory → 10 languages, Bulbul & Prism → Stories & Document AI → private voice invite → privacy proof & real `/family` space.**
+
+---
 
 ## Setup (30 seconds before recording)
-1. Open **https://virasat-23pt.onrender.com/** at `1440×900` (warm up 30s ahead if Render free tier was sleeping; verify `● Voice ready`).
-2. Keep one **empty incognito window** ready beside Chrome for `/invite/:token`.
-3. Keep notifications off and microphone enabled if recording your own voice.
+1. Open **https://virasat-23pt.onrender.com/** at **`1440×900`** (warm up 30s ahead if Render was sleeping).
+2. Open the left **`☰ Menu`** drawer once to confirm **`● Voice ready`** (if recording locally with your own key, click **`⚙ Sarvam API key`** there), then close the drawer so the courtyard opens calm and uncluttered.
+3. Keep one **empty incognito window** ready beside Chrome for **`/invite/lahore-cloth-demo`** (or a newly created invite link).
+4. Optional: keep your mic enabled if you want to speak the Hindi/Hinglish line live. Turn off desktop notifications.
 
-## Timeline (60–75 seconds)
+---
 
-- **0:00–0:10 · Courtyard-first hero**
-  Start on the calm, full-width twilight courtyard (**Studio drawer collapsed** by default) — fairy lights, fireflies, bonfire, sky-blue veranda shutters, `Sewing box`, and `Vintage radio`. Briefly point out **`Twilight · 1940s · Sunlit`**, **`Still mode`**, and the **`Open your family space ↗`** link (`/family`).
-- **0:10–0:22 · Place & reveal a memory**
-  Click **`Try sample`** below the canvas (or **`Record memory`** and speak `आँगन में नीम का पेड़ था। उसके नीचे एक पुरानी लाल चारपाई थी।`, plus optional **`Clean names & words`** via **Sarvam Dictate**). Preview the translucent **neem tree + red charpai** alongside the docked **Courtyard Studio** drawer, click **`Confirm`**, walk left with `WASD` (or tap/D-pad on mobile), and press **`E`** (`Inspect nearby`) to open **Active Evidence**.
-- **0:22–0:32 · 10 languages, Bulbul & Prism**
-  Pick a language in **`Read in`** → click **`Translate`** (**Mayura v1**), **`Listen`** (**Bulbul v3**), and **`Check certainty`** (**Sarvam Prism**). Click **`Memories & Photos`** → **`Veranda shutters`** to show multi-version colours (`Dadi: blue`) repainting the courtyard windows live.
-- **0:32–0:44 · Semantic search, Stories & Document AI**
-  Toggle **`✨`** beside the search box and type **`blue cloth`** (**EmbeddingGemma 2**). Open **`Family & Time → Stories`** → click **`Compare accounts`** on **`Two homes, 1965–1966`** (**105B + Prism** probability bars), then inside **`February 1978 · exact date disputed`** click **`Try sample 1978 invite`** (**Sarvam Document AI**, labels `12 February 1978` strictly as **Planned date**).
-- **0:44–0:56 · Ask a relative & private receipt**
-  Click **`3 · Follow a clue`** (`Guide` → `"Mum said Nana might have had a shop in Lahore."` keeps `Mum` as source, `Nana` as subject, shop unconfirmed). Click **`Ask via link`** → **`Open invite ↗`** in the incognito window. Notice the heritage header, 3-step strip, private-first default, **private receipt link (`Withdraw my reply`)**, and optional **Sarvam 105B** follow-up question.
-- **0:56–1:05 · Privacy proof & real `/family` space**
-  Back on the museum, switch **`Viewing as`** → **`Mausi · Invited guest`** (private lantern, heirlooms, and `Lahore` vanish completely). Click **`Open your family space ↗`** (`/family`) to close on the real Supabase-backed family courtyard (voice memories, photo attachments, approved objects, live presence, invite revocation).
+## Timeline + Exact Clicks + Voiceover
+
+### 0:00–0:10 · Calm courtyard hero, themes & crisp typography
+- **Show:** Land on **`/`** — full-width slate-dusk **Twilight** courtyard (`Courtyard Studio` collapsed by default). Show the lighter courtyard wash, sky-blue veranda shutters, `Sewing box`, `Vintage radio`, fireflies, and bonfire.
+- **Click:** Briefly toggle **`1940s`** (archival sepia) → **`Sunlit`** (true warm-ivory light mode) → back to **`Twilight`** (or record the whole demo in **Sunlit** if you want the bright editorial look!).
+- **Say:** *"This is Virasat — a family memory courtyard built for the Call Family More track. Instead of crowding every tool on one screen, the courtyard sits front and center, with dedicated pages along the top for Gather, Stories, Capsules, and real Family accounts — and you can flip between Twilight, 1940s sepia, and a light Sunlit theme."*
+
+### 0:10–0:24 · Place, drag & reveal a memory
+- **Click:** **`Try sample`** right below the canvas *(or click **`Record memory`**, speak `आँगन में नीम का पेड़ था। उसके नीचे एक पुरानी लाल चारपाई थी।`, and optionally click **`Clean names & words`** for **Sarvam Dictate**).*
+- **Show:** The **`Courtyard Studio`** drawer opens neatly beside the diorama (notice both the top button and the bottom pill sync to **`Close Studio`**). Preview the translucent **neem tree + red charpai**, drag an object slightly (mention doorway/gate protection), click **`Confirm`**.
+- **Click:** Walk toward the clue markers with **`W A S D`** (or tap / mobile D-pad) and press **`E`** (`Inspect nearby`) to open **Active Evidence**.
+- **Say:** *"Speak or type a memory in Hindi, Hinglish, or English — Saaras v4 transcribes it and Sarvam 105B places a labeled preview you can drag and correct before saving. Then you walk up to the clues to reveal each memory."*
+
+### 0:24–0:35 · 10 languages, Bulbul playback, Prism & versions
+- **Click:** Inside **Active Evidence**, choose a language in **`Read in`** → click **`Translate`** (**Mayura v1**), **`Listen`** (**Bulbul v3**), and **`Check certainty`** (**Sarvam Prism**).
+- **Click:** Switch sub-view to **`Memories & Photos`** → **`Veranda shutters`** to show **`Remembered versions`** (`Dadi: blue`).
+- **Say:** *"Every memory keeps its original words alongside translations across 10 Indian languages, reads aloud with Bulbul v3, checks recall certainty with Prism, and preserves differing versions — like two relatives remembering different shutter colors."*
+
+### 0:35–0:47 · Semantic search, Stories & Document AI
+- **Click:** In the top-right search bar, click **`✨`** and type **`blue cloth`** (**EmbeddingGemma 2**, permission-filtered before scoring).
+- **Click:** Open **`Stories`** in the top navbar → click **`Compare accounts`** on **`Two homes, 1965–1966`** (**Sarvam 105B + Prism** probability bars).
+- **Click:** Scroll to **`February 1978 · exact date disputed`** → **`Try sample 1978 invite`** (**Sarvam Document AI**, labels `12 February 1978` strictly as **Planned date** without overwriting spoken accounts).
+- **Say:** *"Multilingual semantic search finds memories by meaning. In Stories, Sarvam 105B and Prism compare differing recollections without picking a winner, and Document AI scans old invitations as planned dates — never overwriting a relative's voice."*
+
+### 0:47–0:59 · Ask a relative & private receipt link
+- **Click:** Return to **`Courtyard`** → scroll to **`Guided first walk`** → **`3 · Follow a clue`** (opens **`Guide`** tab). Click **`Try “Mum said Nana might have had a shop in Lahore.” ↗`** → show `Mum` as source, `Nana` as subject, shop marked unconfirmed.
+- **Click:** **`Ask via link`** → open the generated link (or **`/invite/lahore-cloth-demo`**) in the **incognito window**. Notice the visitor's chosen theme (`Twilight` / `Sunlit` / `1940s`) persists, the 3-step strip stays simple, audience defaults to **private-first**, and sending returns a **private receipt link** with **`Withdraw my reply`**.
+- **Say:** *"When a memory has a gap, Virasat turns it into a one-link voice question. Relatives reply with zero app install, keep control over who hears it, and get a private receipt link to withdraw any time."*
+
+### 0:59–1:12 · Privacy proof & real `/family` space
+- **Click:** Back on the museum, open the left **`☰ Menu`** drawer → switch **`Viewing as`** to **`Mausi · Invited guest`** (private lantern, heirlooms, and `Lahore` disappear completely — zero leaked clues or cloud gaps).
+- **Click:** Close with **`Family space`** (`/family`) in the navbar (or **`Open your family space ↗`**). Briefly highlight **`Gather`** (`/gather`: consent-first bonfire + 60s rewind + 7-day curation) and **`Capsules`** (`/capsules`: milestone guardian with zero access to contents) if you have 5 extra seconds.
+- **Say:** *"Guests never see private memories or unshared rooms — not even in search. And when you're ready for real family stories, `/family` runs on Supabase Auth and Row-Level Security with voice memories, photo attachments, and live presence. That's Virasat — turning stories into a reason to call home."*
+
+---
+
+## Quick Recording Tips
+- **Best theme to record in:** **Twilight** shows off the glowing diorama lanterns; **Sunlit** (`afternoon`) shows off the warm-ivory museum aesthetic & `Newsreader` typography — switching once at `0:05` lets judges see both!
+- **One quick scroll tip:** On `1440×900`, the **`Courtyard Studio`** drawer sits cleanly side-by-side with the canvas. Close it before switching to **`Stories`** or **`/family`** so every frame stays airy.
+- **Reset before recording:** If you saved extra demo memories during rehearsal, switch to a clean browser/data session or stick to `Try sample` + `Discard` at the end.
