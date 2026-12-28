@@ -158,20 +158,20 @@ function drawFireflies(ctx,t,scene) {
 }
 
 function drawTwilightWash(ctx,kind='courtyard') {
-  // Deep indigo twilight atmosphere that unifies the diorama with the Midnight Indigo & Marigold UI
+  // Subtle slate-dusk twilight wash that keeps the pixel-art courtyard crisp and vivid
   const sky=ctx.createLinearGradient(0,0,0,HEIGHT);
   if(kind==='courtyard'){
-    sky.addColorStop(0,'rgba(24,32,74,0.48)');
-    sky.addColorStop(0.45,'rgba(36,42,88,0.22)');
-    sky.addColorStop(1,'rgba(16,22,52,0.42)');
+    sky.addColorStop(0,'rgba(22,30,62,0.26)');
+    sky.addColorStop(0.45,'rgba(32,38,76,0.10)');
+    sky.addColorStop(1,'rgba(16,20,42,0.24)');
   } else if(kind==='station'){
-    sky.addColorStop(0,'rgba(20,28,72,0.56)');
-    sky.addColorStop(0.5,'rgba(44,40,86,0.28)');
-    sky.addColorStop(1,'rgba(14,18,44,0.46)');
+    sky.addColorStop(0,'rgba(20,26,58,0.34)');
+    sky.addColorStop(0.5,'rgba(38,34,70,0.14)');
+    sky.addColorStop(1,'rgba(14,18,38,0.28)');
   } else {
-    sky.addColorStop(0,'rgba(32,26,68,0.42)');
-    sky.addColorStop(0.55,'rgba(52,36,74,0.20)');
-    sky.addColorStop(1,'rgba(16,18,46,0.44)');
+    sky.addColorStop(0,'rgba(28,22,54,0.24)');
+    sky.addColorStop(0.55,'rgba(44,32,62,0.10)');
+    sky.addColorStop(1,'rgba(16,18,40,0.26)');
   }
   ctx.fillStyle=sky;
   ctx.fillRect(0,0,WIDTH,HEIGHT);

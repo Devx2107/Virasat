@@ -1,4 +1,9 @@
 const VALID_ERAS = new Set(['twilight', '1940s', 'afternoon']);
+const ERA_THEME_COLORS = {
+  twilight: '#101420',
+  '1940s': '#1c1510',
+  afternoon: '#f5efe3',
+};
 const DEMO_ROUTES = new Set(['/', '/courtyard', '/station', '/lahore', '/gather', '/stories', '/capsules']);
 
 const shellState = {
@@ -184,6 +189,10 @@ export function initShell(options = {}) {
   function applyEra(era, { notify = true } = {}) {
     currentEra = VALID_ERAS.has(era) ? era : 'twilight';
     document.documentElement.dataset.era = currentEra;
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta && ERA_THEME_COLORS[currentEra]) {
+      themeMeta.setAttribute('content', ERA_THEME_COLORS[currentEra]);
+    }
     writePref('virasat_era', currentEra);
     document.querySelectorAll('.era-btn').forEach(btn => {
       btn.setAttribute('aria-pressed', String(btn.dataset.era === currentEra));

@@ -35,7 +35,7 @@
   border-radius: 12px;
   padding: 12px 16px;
   margin: 12px 0 16px;
-  background: rgba(12, 19, 40, 0.58);
+  background: var(--surface-inset);
 }
 
 .auth-hint,
@@ -70,8 +70,8 @@
   margin-top: 5px;
   padding: 9px 12px;
   border-radius: 8px;
-  border: 1px solid var(--line);
-  background: rgba(7, 11, 25, 0.76);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-input);
   color: var(--ink);
   font: 13.5px/1.45 var(--sans);
 }
@@ -84,7 +84,7 @@
 .family-drawer textarea:focus,
 .family-drawer select:focus {
   border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(255, 175, 50, 0.14);
+  box-shadow: 0 0 0 3px var(--gold-soft);
   outline: none;
 }
 
@@ -101,12 +101,12 @@
 #compare-family,
 .fam-primary {
   font: 600 12.5px/1 var(--sans);
-  background: linear-gradient(180deg, #ffd670 0%, #f5a028 100%);
-  color: #18130d;
-  border: 1px solid #ffe094;
+  background: linear-gradient(180deg, #ffd670 0%, #f09c24 100%);
+  color: var(--accent-ink);
+  border: 1px solid #d98a18;
   border-radius: 9px;
   padding: 9px 14px;
-  box-shadow: 0 6px 20px rgba(255, 162, 42, 0.24);
+  box-shadow: 0 6px 18px var(--gold-glow);
 }
 
 .auth-card button[type="submit"]:hover:not(:disabled),
@@ -124,9 +124,9 @@
 .evidence-card button[type="button"],
 .fam-quick-bar button[type="button"]:not(.fam-primary) {
   font: 600 12.5px/1 var(--sans);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--surface-ghost);
   color: var(--ink);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: 9px;
   padding: 9px 13px;
   box-shadow: none;
@@ -221,8 +221,8 @@
 .fam-frame {
   padding: 5px;
   border-radius: 16px;
-  background: linear-gradient(145deg, rgba(255, 186, 66, 0.48), rgba(84, 108, 200, 0.34));
-  box-shadow: 0 24px 64px rgba(2, 5, 16, 0.65);
+  background: var(--frame-border);
+  box-shadow: var(--shadow-frame);
 }
 
 #family-map {
@@ -235,7 +235,7 @@
   border-radius: 12px;
   image-rendering: pixelated;
   touch-action: none;
-  background: #0c1328;
+  background: var(--canvas-bg);
 }
 
 #discovered,
@@ -243,7 +243,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font: italic 14px/1.5 var(--serif);
-  color: #f9ebd0;
+  color: var(--quote-ink);
   margin: 10px 0 0;
 }
 
@@ -271,8 +271,8 @@
   border-radius: 999px;
   font-size: 11.5px;
   font-weight: 600;
-  background: rgba(12, 19, 40, 0.76);
-  border: 1px solid var(--line);
+  background: var(--surface-inset);
+  border: 1px solid var(--line-strong);
   color: var(--ink-soft);
 }
 
@@ -315,8 +315,8 @@
   height: 46px;
   border-radius: 12px;
   border: 1px solid var(--line-gold);
-  background: rgba(16, 24, 52, 0.9);
-  color: var(--gold-bright);
+  background: var(--surface-overlay);
+  color: var(--gold-text);
   font-size: 16px;
   font-weight: 700;
   touch-action: none;
@@ -400,7 +400,7 @@
   padding: 16px 18px;
   max-height: calc(100vh - 96px);
   overflow-y: auto;
-  box-shadow: 0 24px 64px rgba(2, 5, 16, 0.6);
+  box-shadow: var(--shadow-card);
 }
 
 .fam-drawer-head {
@@ -428,20 +428,20 @@
   border-radius: 9px;
   font-size: 11.5px;
   font-weight: 600;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line-strong);
   color: var(--muted);
 }
 
 .fam-tab:hover {
   color: var(--ink);
-  border-color: rgba(190, 206, 255, 0.25);
+  border-color: var(--line-gold);
 }
 
 .fam-tab[aria-selected="true"] {
   background: var(--gold-soft);
   border-color: var(--line-gold);
-  color: var(--gold-bright);
+  color: var(--gold-text);
 }
 
 .family-tools {
@@ -449,7 +449,7 @@
   border-radius: 12px;
   padding: 12px 14px;
   margin: 12px 0;
-  background: rgba(12, 19, 40, 0.72);
+  background: var(--surface-inset);
 }
 
 .family-tools summary {
