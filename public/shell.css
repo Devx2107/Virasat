@@ -1229,7 +1229,7 @@ dialog .actions {
   width: 100%;
 }
 .sp-wrap-narrow {
-  max-width: 780px;
+  max-width: 960px;
   margin: 0 auto;
   width: 100%;
 }
@@ -1242,8 +1242,8 @@ dialog .actions {
   margin: 12px 0 28px;
 }
 .sp-head-copy {
-  min-width: 0;
-  max-width: 58ch;
+  flex: 1;
+  min-width: 260px;
 }
 .sp-head h1 {
   margin: 0 0 6px;
@@ -1785,7 +1785,7 @@ dialog .actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 14px;
+  gap: 10px 12px;
   flex-wrap: wrap;
   margin-bottom: 18px;
 }
@@ -1799,7 +1799,7 @@ dialog .actions {
   min-width: 0;
 }
 .stories-filter-q {
-  width: 170px;
+  width: 148px;
   max-width: 100%;
   padding: 6px 12px;
   border-radius: 999px;
