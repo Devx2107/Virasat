@@ -23,13 +23,13 @@ async function connectFamilyProject() {
 const client = await connectFamilyProject();
 let activeSpokenAudio = null;
 const BUILTIN_FAMILY_DESTINATIONS = [
-  { id: 'courtyard', label: 'Courtyard', fullLabel: 'The ancestral home', layout: 'courtyard', year: 'Walk to the gate to visit Station.', custom: false },
+  { id: 'ghat', label: 'Ghat', fullLabel: 'River ghat · Evening aarti', layout: 'ghat', year: 'Click the boat to sail the river.', custom: false },
   { id: 'station', label: 'Station', fullLabel: 'Neighbourhood station', layout: 'station', year: 'Walk right for Shop, left for home.', custom: false },
   { id: 'lahore', label: 'Shop', fullLabel: 'Fabric Shop', layout: 'lahore', year: 'Enter either gate for Courtyard or Rasoi.', custom: false },
-  { id: 'kitchen', label: 'Rasoi', fullLabel: 'Nani’s Rasoi · Kitchen', layout: 'kitchen', year: 'Bubbling chai & warm mornings.', custom: false },
-  { id: 'ghat', label: 'Ghat', fullLabel: 'River ghat · Evening aarti', layout: 'ghat', year: 'Click the boat to sail the river.', custom: false },
-  { id: 'terrace', label: 'Chhat', fullLabel: 'Chhat · Rooftop terrace', layout: 'terrace', year: 'String lights, evening breeze & stars.', custom: false },
+  { id: 'courtyard', label: 'Courtyard', fullLabel: 'The ancestral home', layout: 'courtyard', year: 'Walk to the gate to visit Station.', custom: false },
   { id: 'veranda', label: 'Baithak', fullLabel: 'Baithak · Living room', layout: 'veranda', year: 'Terrazzo floors, diwan & radio tunes.', custom: false },
+  { id: 'kitchen', label: 'Rasoi', fullLabel: 'Nani’s Rasoi · Kitchen', layout: 'kitchen', year: 'Bubbling chai & warm mornings.', custom: false },
+  { id: 'terrace', label: 'Chhat', fullLabel: 'Chhat · Rooftop terrace', layout: 'terrace', year: 'String lights, evening breeze & stars.', custom: false },
   { id: 'orchard', label: 'Bagh', fullLabel: 'Bagh · Mango orchard', layout: 'orchard', year: 'Mango shade & afternoon breezes.', custom: false },
 ];
 const FAMILY_SCENE_TITLES = Object.fromEntries(BUILTIN_FAMILY_DESTINATIONS.map(d => [d.id, d.fullLabel]));
@@ -383,7 +383,9 @@ function syncFamilyDestinations(familyId = $('families')?.value || '') {
   updateFamilySceneHeader();
 }
 function updateFamilySceneHeader() {
-  const dest = worldState.destinations.find(d => d.id === worldState.scene) || BUILTIN_FAMILY_DESTINATIONS[0];
+  const dest = worldState.destinations.find(d => d.id === worldState.scene)
+    || BUILTIN_FAMILY_DESTINATIONS.find(d => d.id === 'courtyard')
+    || BUILTIN_FAMILY_DESTINATIONS[0];
   const titleEl = $('fam-stage-title');
   const noteEl = $('fam-scene-note');
   if (titleEl) titleEl.textContent = FAMILY_SCENE_TITLES[dest.id] || dest.fullLabel || dest.label;

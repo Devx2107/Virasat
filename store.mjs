@@ -1373,10 +1373,17 @@ export class VirasatStore {
           })),
       }));
 
-    const destinations = [
-      { id: 'courtyard', label: 'Ancestral Home · Courtyard', year: 'Home' },
-      { id: 'station', label: 'Neighbourhood Station', year: 'Present' },
-    ];
+    const destinations = [];
+    const guestViewer = MEMBER_MAP[viewerId].role === 'guest';
+    if (!guestViewer) {
+      destinations.push({
+        id: 'ghat',
+        label: 'River Ghat · Evening Aarti',
+        year: 'Sample space · dusk',
+        fromCount: visibleMemories.filter(m => m.scene === 'ghat').length,
+      });
+    }
+    destinations.push({ id: 'station', label: 'Neighbourhood Station', year: 'Present' });
     if (destinationSet.has('lahore')) {
       destinations.push({
         id: 'lahore',
@@ -1385,7 +1392,14 @@ export class VirasatStore {
         fromCount: visibleMemories.filter(m => m.scene === 'lahore').length,
       });
     }
-    if (MEMBER_MAP[viewerId].role !== 'guest') {
+    destinations.push({ id: 'courtyard', label: 'Ancestral Home · Courtyard', year: 'Home' });
+    if (!guestViewer) {
+      destinations.push({
+        id: 'veranda',
+        label: 'Baithak · Living Room',
+        year: 'Sample space · family room',
+        fromCount: visibleMemories.filter(m => m.scene === 'veranda').length,
+      });
       destinations.push({
         id: 'kitchen',
         label: 'Nani’s Rasoi · Kitchen',
@@ -1393,22 +1407,10 @@ export class VirasatStore {
         fromCount: visibleMemories.filter(m => m.scene === 'kitchen').length,
       });
       destinations.push({
-        id: 'ghat',
-        label: 'River Ghat · Evening Aarti',
-        year: 'Sample space · dusk',
-        fromCount: visibleMemories.filter(m => m.scene === 'ghat').length,
-      });
-      destinations.push({
         id: 'terrace',
         label: 'Chhat · Rooftop Terrace',
         year: 'Sample space · night sky',
         fromCount: visibleMemories.filter(m => m.scene === 'terrace').length,
-      });
-      destinations.push({
-        id: 'veranda',
-        label: 'Baithak · Living Room',
-        year: 'Sample space · family room',
-        fromCount: visibleMemories.filter(m => m.scene === 'veranda').length,
       });
       destinations.push({
         id: 'orchard',
