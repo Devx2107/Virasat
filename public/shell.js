@@ -274,21 +274,16 @@ export function initShell(options = {}) {
       else weatherHost.appendChild(diwaliBtn);
     }
   }
-  if (weatherHost && !document.getElementById('toggle-rain')) {
+  if (stageFrame && weatherHost && !document.getElementById('toggle-rain')) {
     rainBtn = document.createElement('button');
     rainBtn.type = 'button';
     rainBtn.id = 'toggle-rain';
-    rainBtn.className = stageFrame ? 'frame-weather-btn rain-toggle' : 'emoji-toggle rain-toggle';
+    rainBtn.className = 'frame-weather-btn rain-toggle';
     rainBtn.setAttribute('aria-pressed', String(raining));
     rainBtn.textContent = raining ? '🌧️' : '🌙';
     rainBtn.title = raining ? 'Monsoon rain ON (click for clear sky)' : 'Clear sky (click for Monsoon rain)';
     rainBtn.setAttribute('aria-label', rainBtn.title);
-    if (stageFrame) weatherHost.appendChild(rainBtn);
-    else {
-      const motionBtn = document.getElementById('toggle-motion');
-      if (motionBtn && motionBtn.parentNode === weatherHost) motionBtn.before(rainBtn);
-      else weatherHost.appendChild(rainBtn);
-    }
+    weatherHost.appendChild(rainBtn);
   }
 
   function applyDiwali(next, { notify = true } = {}) {
