@@ -13,10 +13,13 @@ function detectInitialScene() {
   if (location.pathname === '/lahore') return 'lahore';
   if (location.pathname === '/kitchen') return 'kitchen';
   if (location.pathname === '/ghat') return 'ghat';
+  if (location.pathname === '/terrace') return 'terrace';
+  if (location.pathname === '/veranda') return 'veranda';
+  if (location.pathname === '/orchard') return 'orchard';
   const place = urlParams.get('place');
   if (place && /^place-[a-f0-9-]+$/i.test(place)) return place;
   const param = urlParams.get('scene');
-  return ['station', 'lahore', 'kitchen', 'ghat'].includes(param) ? param : 'courtyard';
+  return ['station', 'lahore', 'kitchen', 'ghat', 'terrace', 'veranda', 'orchard'].includes(param) ? param : 'courtyard';
 }
 
 let viewerId = urlParams.get('as') || 'ananya';
@@ -97,6 +100,9 @@ const sceneTitles = {
   lahore: 'Fabric Shop',
   kitchen: 'Nani’s Rasoi · Kitchen',
   ghat: 'River ghat · Evening aarti',
+  terrace: 'Chhat · Rooftop terrace',
+  veranda: 'Baithak · Living room',
+  orchard: 'Bagh · Mango orchard',
 };
 const sceneNotes = {
   courtyard: 'Walk to the gate to visit Station.',
@@ -104,6 +110,9 @@ const sceneNotes = {
   lahore: 'Enter either gate for Courtyard or Rasoi.',
   kitchen: 'Bubbling chai & warm mornings.',
   ghat: 'Click the boat to sail the river.',
+  terrace: 'String lights, evening breeze & stars.',
+  veranda: 'Terrazzo floors, diwan & radio tunes.',
+  orchard: 'Mango shade & afternoon breezes.',
 };
 
 $('scene-title').textContent = sceneTitles[state.scene] || sceneTitles.courtyard;
@@ -448,7 +457,7 @@ function setScene(next) {
   state.inspectedId = null;
 
   const nextUrl = new URL(location.href);
-  if (['courtyard', 'station', 'lahore', 'kitchen', 'ghat'].includes(next)) {
+  if (['courtyard', 'station', 'lahore', 'kitchen', 'ghat', 'terrace', 'veranda', 'orchard'].includes(next)) {
     nextUrl.pathname = next === 'courtyard' ? '/' : `/${next}`;
     nextUrl.searchParams.delete('place');
   } else {
@@ -471,15 +480,58 @@ function setScene(next) {
 }
 
 function renderDestinations() {
+  const shortLabels = {
+    courtyard: 'Courtyard',
+    station: 'Station',
+    lahore: 'Shop',
+    kitchen: 'Rasoi',
+    ghat: 'Ghat',
+    terrace: 'Chhat',
+    veranda: 'Baithak',
+    orchard: 'Bagh',
+  };
+  const canDeletePlace = d => Boolean(d.custom && (d.ownerId === viewerId || snapshot?.viewer?.role === 'organizer'));
   $('destinations').replaceChildren(...state.destinations.map(d => {
+    const label = shortLabels[d.id] || d.label;
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'dest-btn';
-    b.textContent = d.id === 'courtyard' ? 'Courtyard' : d.id === 'station' ? 'Station' : d.id === 'lahore' ? 'Shop' : d.id === 'kitchen' ? 'Rasoi' : d.id === 'ghat' ? 'Ghat' : d.label;
+    b.textContent = label;
     b.title = d.year ? `${d.label} (${d.year})` : d.label;
     if (d.id === state.scene) b.setAttribute('aria-current', 'page');
     b.addEventListener('click', () => setScene(d.id));
-    return b;
+    if (!canDeletePlace(d)) return b;
+
+    const wrap = document.createElement('span');
+    wrap.className = 'dest-pill-wrap';
+    if (d.id === state.scene) wrap.dataset.active = 'true';
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'dest-del';
+    del.textContent = '×';
+    del.title = `Delete ${d.label}`;
+    del.setAttribute('aria-label', `Delete ${d.label}`);
+    del.addEventListener('click', async e => {
+      e.stopPropagation();
+      del.disabled = true;
+      try {
+        const r = await fetch(`/api/places/${encodeURIComponent(d.id)}?as=${encodeURIComponent(viewerId)}`, { method: 'DELETE' });
+        const payload = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          toast(payload.error || 'Could not delete place.');
+          del.disabled = false;
+          return;
+        }
+        if (state.scene === d.id) state.scene = 'courtyard';
+        if (payload.world) applySnapshot(payload.world);
+        toast(`Removed “${d.label}”.`);
+      } catch {
+        toast('Could not delete place.');
+        del.disabled = false;
+      }
+    });
+    wrap.append(b, del);
+    return wrap;
   }));
 
   document.querySelectorAll('.nav-drawer-links [data-scene]').forEach(link => {
@@ -596,6 +648,7 @@ function applySnapshot(data) {
     const fallbackUrl = new URL(location.href);
     fallbackUrl.pathname = '/';
     fallbackUrl.searchParams.delete('scene');
+    fallbackUrl.searchParams.delete('place');
     fallbackUrl.searchParams.set('as', viewerId);
     history.replaceState(null, '', fallbackUrl);
     worldConn?.send?.({ event: 'move', scene: 'courtyard', x: 200, y: 210, facing: 'down' });

@@ -95,6 +95,9 @@ const pages = {
   '/lahore': ['index.html', 'text/html'],
   '/kitchen': ['index.html', 'text/html'],
   '/ghat': ['index.html', 'text/html'],
+  '/terrace': ['index.html', 'text/html'],
+  '/veranda': ['index.html', 'text/html'],
+  '/orchard': ['index.html', 'text/html'],
   '/gather': ['gather.html', 'text/html'],
   '/stories': ['stories.html', 'text/html'],
   '/capsules': ['capsules.html', 'text/html'],
@@ -128,8 +131,8 @@ let key = process.env.SARVAM_API_KEY || '';
 const groqKey = (process.env.GROQ_API_KEY || '').trim();
 const rawGroqModel = (process.env.GROQ_MODEL || '').trim();
 const groqModel = /^[a-z0-9._:/-]{3,80}$/i.test(rawGroqModel) ? rawGroqModel : 'llama-3.3-70b-versatile';
-const VALID_DADI_PAGES = new Set(['/', '/courtyard', '/station', '/lahore', '/kitchen', '/ghat', '/gather', '/stories', '/capsules', '/family']);
-const isValidWorldScene = s => typeof s === 'string' && (['courtyard', 'station', 'lahore', 'kitchen', 'ghat'].includes(s) || /^place-[a-f0-9-]{4,48}$/i.test(s));
+const VALID_DADI_PAGES = new Set(['/', '/courtyard', '/station', '/lahore', '/kitchen', '/ghat', '/terrace', '/veranda', '/orchard', '/gather', '/stories', '/capsules', '/family']);
+const isValidWorldScene = s => typeof s === 'string' && (['courtyard', 'station', 'lahore', 'kitchen', 'ghat', 'terrace', 'veranda', 'orchard'].includes(s) || /^place-[a-f0-9-]{4,48}$/i.test(s));
 const stripCtrl = s => String(s ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
 
 function familyProjectConfig() {
@@ -488,6 +491,21 @@ const server = createServer(async (request, response) => {
         }
       }
       return send(response, 200, { results: store.searchFor(viewerId, q), mode: 'keyword' });
+    }
+    const deletePlaceMatch = url.pathname.match(/^\/api\/places\/(place-[a-f0-9-]{4,48})$/i);
+    if (request.method === 'DELETE' && deletePlaceMatch && sameOrigin(request)) {
+      if (!checkRateLimit(request, 'write', Math.max(45, rateLimitPerMin * 3))) {
+        return send(response, 429, { error: 'Too many requests. Please wait a minute and try again.' }, { 'Retry-After': '60' });
+      }
+      const viewerId = viewerFrom(url);
+      try {
+        const removed = await store.deletePlace(deletePlaceMatch[1], viewerId);
+        if (!removed) return send(response, 404, { error: 'Place not found.' });
+        broadcastWorld();
+        return send(response, 200, { ok: true, world: store.snapshotFor(viewerId) });
+      } catch (error) {
+        return send(response, classifyStoreError(error), { error: error.message });
+      }
     }
     const inviteManageMatch = url.pathname.match(/^\/api\/invite\/([a-z0-9-]+)\/reply\/([a-z0-9-]+)$/i);
     if (request.method === 'GET' && inviteManageMatch) {

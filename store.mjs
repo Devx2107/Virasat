@@ -633,6 +633,150 @@ export function defaultSeed() {
           },
         ],
       },
+      {
+        id: 'seed-terrace-chhat',
+        scene: 'terrace',
+        ownerId: 'chachu',
+        audience: 'family',
+        origin: 'Rooftop evening',
+        language: 'en',
+        transcript: 'On summer nights we dragged quilts up to the chhat beneath the stars, keeping a brass lantern and grandfather’s ledger nearby.',
+        recordedTranscript: '',
+        corrected: false,
+        audioId: null,
+        withdrawn: false,
+        createdAt: now,
+        supports: ['terrace:chhat-heirlooms'],
+        objects: [
+          {
+            id: 'obj-terrace-lantern',
+            kind: 'lantern',
+            label: 'Terrace lantern',
+            color: 'gold',
+            age: 'old',
+            relation: 'near',
+            target: 'veranda',
+            quote: 'a warm brass lantern lit beside the rooftop parapet',
+            x: 132,
+            y: 152,
+            fixed: true,
+            approximate: false,
+            revealed: true,
+          },
+          {
+            id: 'obj-terrace-book',
+            kind: 'unknown',
+            label: 'Evening notebook',
+            color: 'brown',
+            age: 'old',
+            relation: 'near',
+            target: 'obj-terrace-lantern',
+            quote: 'grandfather’s small notebook brought up to the chhat',
+            customSprite: PRESET_SPRITES.book,
+            x: 238,
+            y: 170,
+            fixed: true,
+            approximate: false,
+            revealed: true,
+          },
+        ],
+      },
+      {
+        id: 'seed-veranda-baithak',
+        scene: 'veranda',
+        ownerId: 'papa',
+        audience: 'family',
+        origin: 'Family baithak',
+        language: 'en',
+        transcript: 'Relatives gathered on the diwan inside the baithak while the radio hummed beside a warm kettle of cardamom tea.',
+        recordedTranscript: '',
+        corrected: false,
+        audioId: null,
+        withdrawn: false,
+        createdAt: now,
+        supports: ['veranda:baithak-heirlooms'],
+        objects: [
+          {
+            id: 'obj-veranda-radio',
+            kind: 'unknown',
+            label: 'Baithak radio',
+            color: 'brown',
+            age: 'old',
+            relation: 'near',
+            target: 'veranda',
+            quote: 'the family radio resting on the side table',
+            customSprite: PRESET_SPRITES.radio,
+            x: 298,
+            y: 146,
+            fixed: true,
+            approximate: false,
+            revealed: true,
+          },
+          {
+            id: 'obj-veranda-kettle',
+            kind: 'unknown',
+            label: 'Cardamom kettle',
+            color: 'brown',
+            age: 'old',
+            relation: 'near',
+            target: 'veranda',
+            quote: 'a warm brass kettle set out for guests in the baithak',
+            customSprite: PRESET_SPRITES.kettle,
+            x: 138,
+            y: 168,
+            fixed: true,
+            approximate: false,
+            revealed: true,
+          },
+        ],
+      },
+      {
+        id: 'seed-orchard-bagh',
+        scene: 'orchard',
+        ownerId: 'dada',
+        audience: 'family',
+        origin: 'Summer bagh',
+        language: 'en',
+        transcript: 'Under the oldest mango tree in the bagh, Dada rested on a woven charpai whenever the afternoon breeze picked up.',
+        recordedTranscript: '',
+        corrected: false,
+        audioId: null,
+        withdrawn: false,
+        createdAt: now,
+        supports: ['orchard:bagh-heirlooms'],
+        objects: [
+          {
+            id: 'obj-orchard-mango',
+            kind: 'mango',
+            label: 'Orchard mango tree',
+            color: '',
+            age: 'old',
+            relation: '',
+            target: '',
+            quote: 'the oldest mango tree in the bagh',
+            x: 112,
+            y: 178,
+            fixed: true,
+            approximate: false,
+            revealed: true,
+          },
+          {
+            id: 'obj-orchard-charpai',
+            kind: 'charpai',
+            label: 'Shaded charpai',
+            color: 'brown',
+            age: 'old',
+            relation: 'near',
+            target: 'obj-orchard-mango',
+            quote: 'a woven charpai resting under the mango shade',
+            x: 244,
+            y: 186,
+            fixed: true,
+            approximate: false,
+            revealed: true,
+          },
+        ],
+      },
     ],
     stories: [
       {
@@ -870,6 +1014,9 @@ export class VirasatStore {
             'seed-lahore-extras',
             'seed-kitchen-rasoi',
             'seed-ghat-aarti',
+            'seed-terrace-chhat',
+            'seed-veranda-baithak',
+            'seed-orchard-bagh',
           ]) {
             if (!parsed.memories.some(m => m.id === seedMemId)) {
               const found = seed.memories.find(m => m.id === seedMemId);
@@ -1250,6 +1397,24 @@ export class VirasatStore {
         label: 'River Ghat · Evening Aarti',
         year: 'Sample space · dusk',
         fromCount: visibleMemories.filter(m => m.scene === 'ghat').length,
+      });
+      destinations.push({
+        id: 'terrace',
+        label: 'Chhat · Rooftop Terrace',
+        year: 'Sample space · night sky',
+        fromCount: visibleMemories.filter(m => m.scene === 'terrace').length,
+      });
+      destinations.push({
+        id: 'veranda',
+        label: 'Baithak · Living Room',
+        year: 'Sample space · family room',
+        fromCount: visibleMemories.filter(m => m.scene === 'veranda').length,
+      });
+      destinations.push({
+        id: 'orchard',
+        label: 'Bagh · Mango Orchard',
+        year: 'Sample space · summer shade',
+        fromCount: visibleMemories.filter(m => m.scene === 'orchard').length,
       });
     }
     for (const p of this.data.places || []) {
@@ -1681,10 +1846,24 @@ export class VirasatStore {
     return place;
   }
 
+  async deletePlace(placeId, actorId) {
+    if (!isMember(actorId)) throw new Error('Unknown user.');
+    this.data.places = this.data.places || [];
+    const idx = this.data.places.findIndex(p => p.id === placeId);
+    if (idx === -1) return null;
+    const target = this.data.places[idx];
+    if (target.ownerId !== actorId && MEMBER_MAP[actorId]?.role !== 'organizer') {
+      throw new Error('Only the creator or family organizer can delete this place.');
+    }
+    const [removed] = this.data.places.splice(idx, 1);
+    await this.save();
+    return removed;
+  }
+
   async addMemory({ ownerId, scene = 'courtyard', audience = 'family', origin = 'Voice memory', language = '', transcript, recordedTranscript = '', corrected = false, audioId = null, photoFileName = null, segments = [], derivedFromMemoryId = null, objects = [] }) {
     if (!isMember(ownerId)) throw new Error('Unknown storyteller.');
     const isCustomPlace = (this.data.places || []).some(p => p.id === scene);
-    const safeScene = ['courtyard', 'station', 'lahore'].includes(scene) || isCustomPlace ? scene : 'courtyard';
+    const safeScene = ['courtyard', 'station', 'lahore', 'kitchen', 'ghat', 'terrace', 'veranda', 'orchard'].includes(scene) || isCustomPlace ? scene : 'courtyard';
     const safeAudience = audience === 'private' || audience === 'family' || Array.isArray(audience)
       ? (Array.isArray(audience) ? audience.filter(isMember) : audience)
       : 'family';
