@@ -1283,7 +1283,7 @@ $('compare-family').onclick = run(async () => {
   if (!session) throw new Error('Sign in again to compare memories.');
   $('family-comparison').textContent = 'Comparing perspectives…';
   const response = await fetch('/api/family/historian', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ familyId, memoryIds }) });
-  const data = await response.json();
+  const data = await response.json().catch(() => ({}));
   if (version !== memoryVersion || $('families').value !== familyId) return;
   if (!response.ok) throw new Error(data.error || 'Comparison failed.');
   currentComparison = { familyId, version, memoryIds: [...memoryIds].sort(), comparison: data.comparison, neutralQuestion: data.neutralQuestion };
@@ -1418,7 +1418,7 @@ async function refreshQuestions(targetId = null) {
       speak.disabled = true;
       try {
         const response = await fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: q.question, language: voiceLanguage.value }) });
-        const data = await response.json();
+        const data = await response.json().catch(() => ({}));
         if (!response.ok || !data.audioBase64) throw new Error(data.error || 'Could not create spoken audio.');
         if (familyId !== $('families').value || user?.id !== userId) return;
         if (activeSpokenAudio && activeSpokenAudio !== spokenAudio) {
@@ -1512,7 +1512,7 @@ async function refreshQuestions(targetId = null) {
       transcribe.disabled = true;
       try {
         const response = await fetch('/api/family/transcribe', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ audioBase64, mimeType: draft.blob.type }) });
-        const data = await response.json();
+        const data = await response.json().catch(() => ({}));
         if (questionVoice !== draft || generation !== questionVoiceGeneration) return;
         if (!response.ok) throw new Error(data.error || 'Transcription failed.');
         field.value = data.transcript; status(data.transcript ? 'Review and correct the transcript before sharing.' : 'No speech detected; enter the transcript yourself.');
@@ -1603,7 +1603,7 @@ async function requestFamilyAI(endpoint, body, current) {
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
     body: JSON.stringify(body),
   });
-  const data = await response.json();
+  const data = await response.json().catch(() => ({}));
   if (!current()) return null;
   if (!response.ok) throw new Error(data.error || 'AI request failed. Your recording remains in review.');
   return data;

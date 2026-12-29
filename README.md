@@ -23,7 +23,7 @@ Memories are stored in `data/` on the machine running the server. The server is 
 - **Saaras v4 (`wss://api.sarvam.ai/speech-to-text-realtime/ws`)** — streaming multilingual & code-mixed speech recognition (`language_code=auto`, `mode=codemix`) for Hindi, Hinglish, English, Punjabi, and more.
 - **Sarvam 105B (`sarvam-105b-conversations`, `POST /v2/chat/completions`)** — extracts courtyard objects, relationships, attributes, negations, self-corrections, uncertainty flags, and follow-up clarifying questions and powers conversational first-discovery onboarding.
 - **Mayura v1 (`POST /translate`)** — translates excerpts alongside the speaker’s original words. The evidence card offers 10 Indian languages and English.
-- **Bulbul v3 (`POST /text-to-speech`)** — reads original excerpts or the selected translation aloud in supported languages.
+- **Bulbul v3 (`POST /text-to-speech`)** — reads original excerpts or the selected translation aloud in supported languages, with a preflight sanitizer (`cleanSpeechText` in `public/languages.js`) that strips provenance brackets and markup before synthesis.
 - **Document AI (`POST /doc-ai/v1/job/parse`)** — parses uploaded wedding invitations, letters, or scans (PDF/PNG/JPEG) inside `Stories`, labeling any extracted date as a **planned date (from document)** without overwriting relatives’ spoken accounts.
 - **Sarvam Prism (`sarvam-prism`, `POST /v2/systemone`)** — returns calibrated probability bars (**Agree / Conflict / Open question**) alongside Sarvam 105B when comparing family accounts, plus a `POST /api/prism/check` certainty/negation endpoint.
 - **Dictate (`dictate-v1`, `POST /v2/dictate`)** — cleans up recorded draft clips with a custom family vocabulary (relatives, nicknames, courtyard heirloom words, and city names) and reports applied corrections.
@@ -71,9 +71,11 @@ Ready-to-use deployment files are included: `render.yaml` (Render Web Service bl
 npm test
 ```
 
-Runs the Node test suite against local fixtures, including HTTP and WebSocket routes, theme contrast, keyboard guards, and stable request IDs for family publication. `test/family-workflow-db.sql` checks the family migrations in an isolated PostgreSQL database with synthetic accounts. It exercises consent, stale edits, rollback, draft cleanup, scope changes, withdrawn content, and unread state. The local Chromium walkthrough used synthetic account and Sarvam responses and browser-generated microphone input.
+Runs **79 passing unit tests** across the Node test suite (`npm test`), covering backend hardening, HTTP/WS routes, theme contrast (WCAG AA ≥ 4.5:1 across all 3 eras), keyboard guards, Bulbul preflight sanitization, and idempotent/atomic family publication. `test/family-workflow-db.sql` checks the family migrations in an isolated PostgreSQL database with synthetic accounts. It exercises consent, stale edits, rollback, draft cleanup, scope changes, withdrawn content, and unread state. The local Chromium walkthrough used synthetic account and Sarvam responses and browser-generated microphone input.
 
 ## Demo walkthroughs
+
+See **[DEMO_SCRIPT.md](DEMO_SCRIPT.md)** for the full 60–75s judge recording script matching the redesigned UI, themes, and typography.
 
 ### 1. Voice-to-world (Checkpoint 2)
 1. Click **Try sample** below the courtyard (or **Record memory** inside **Open Studio → Journal**).
@@ -102,12 +104,13 @@ Runs the Node test suite against local fixtures, including HTTP and WebSocket ro
 - `public/world.js` — pixel-art renderer for **Courtyard**, **Station**, and **Lahore**, animated clouds/reveal/bonfire/clothesline, and remote multiplayer avatars.
 - `public/shell.css` & `public/shell.js` — shared heritage navbar, left **`☰ Menu`** drawer, semantic color tokens across 3 WCAG AA era themes (`Twilight`, `1940s`, true light `Sunlit`), typography (`Newsreader`, `Instrument Sans`, `Tiro Devanagari Hindi`, `Noto Sans Devanagari`, `IBM Plex Mono`), semantic search, and footer.
 - `public/app.js`, `public/gather.js`, `public/stories.js`, `public/capsules.js` — courtyard state & 3-tab Studio (`Journal`, `Guide`, `Invite`), plus dedicated `/gather`, `/stories`, and `/capsules` pages.
+- `public/family.js`, `public/family-world.js`, `public/family-drafts.js`, `public/family-save.js`, `public/family-live.js` — real-account Supabase family courtyard, private drafts, atomic publication, search, inbox, and live presence.
 - `public/mic.js` & `public/pcm.js` — AudioWorklet 16 kHz PCM streaming capture with WAV replay buffer and mic recovery.
 - `public/invite.html` & `public/invite.js` — standalone private voice-invitation reply page.
 
 ## Family question invitations
 
-Apply migrations through 202612270008_family_questions.sql. From an owned investigation choose **Ask family a question**, review it, and explicitly share it with the family. Copy the question link to a relative who has signed in and joined that family. Their text reply is saved as their family-visible memory. The asker can add it to the investigation and compare again; this clears the old AI result and stops any previously shared source selection so it can be reviewed again. Closing a question leaves the replies as memories. Question links are not family membership invitations. For a voice reply, record and review it in your tab, optionally transcribe it with Saaras, then explicitly share the recording and transcript with the family. Playback uses the same memory access rules; audio and transcript are saved together by migration 202612280009_family_voice_replies.sql. Questions can be read aloud with Bulbul in the chosen voice language (this does not translate them). The hosted two-account test verified text replies and unread notifications for the question author.
+All migrations through `202612290017_family_inbox.sql` are applied on the hosted project. From an owned investigation choose **Ask family a question**, review it, and explicitly share it with the family. Copy the question link to a relative who has signed in and joined that family. Their text reply is saved as their family-visible memory. The asker can add it to the investigation and compare again; this clears the old AI result and stops any previously shared source selection so it can be reviewed again. Closing a question leaves the replies as memories. Question links are not family membership invitations. For a voice reply, record and review it in your tab, optionally transcribe it with Saaras, then explicitly share the recording and transcript with the family. Playback uses the same memory access rules; audio and transcript are saved together by migration 202612280009_family_voice_replies.sql. Questions can be read aloud with Bulbul in the chosen voice language (this does not translate them). The hosted two-account test verified text replies and unread notifications for the question author.
 
 An author can also attach an existing voice memory to a family question. Confirming shares both its audio and transcript with the family; migration 202612280010_attach_voice_reply.sql applies that visibility change and the link atomically.
 

@@ -354,6 +354,10 @@ const server = createServer(async (request, response) => {
       response.writeHead(200, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store', ...securityHeaders });
       return response.end(await readFile(new URL('./public/' + file, import.meta.url)));
     }
+    if (request.method === 'GET' && url.pathname === '/og-card.png') {
+      response.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400', ...securityHeaders });
+      return response.end(await readFile(new URL('./public/og-card.png', import.meta.url)));
+    }
     // Standalone private voice invitation page
     if (request.method === 'GET' && /^\/invite\/[a-z0-9-]+$/i.test(url.pathname)) {
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...securityHeaders });
