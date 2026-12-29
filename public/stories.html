@@ -116,20 +116,34 @@
         </div>
       </section>
 
-      <details class="sp-cta-disclosure sp-create-panel">
-        <summary>+ New investigation</summary>
-        <div class="sp-disclosure-panel">
-          <form id="investigation-form" class="card-form">
-            <h4>Investigate family memories</h4>
-            <label for="investigation-title">What are you exploring?</label>
-            <input id="investigation-title" maxlength="100" required placeholder="For example, our old courtyard">
-            <p class="sp-hint">Choose two to six memories you can access.</p>
-            <div id="investigation-memories" class="mem-check-list"></div>
-            <button type="submit" class="primary w-full">Create investigation</button>
-            <p id="investigation-status" class="feedback" role="status"></p>
-          </form>
+      <div class="stories-toolbar">
+        <button type="button" id="stories-new-toggle" class="primary drawer-toggle-btn" aria-expanded="false" aria-controls="stories-new-panel">+ New investigation</button>
+        <div class="stories-filters" role="search" aria-label="Filter and sort stories">
+          <button type="button" class="mini stories-pill" data-sfilter="all" aria-pressed="true">All</button>
+          <button type="button" class="mini stories-pill" data-sfilter="open" aria-pressed="false">Open</button>
+          <button type="button" class="mini stories-pill" data-sfilter="disputed" aria-pressed="false">Disputed</button>
+          <button type="button" class="mini stories-pill" data-sfilter="audio" aria-pressed="false">With audio</button>
+          <input id="stories-filter-q" class="stories-filter-q" type="search" placeholder="Filter stories…" aria-label="Filter stories">
+          <select id="stories-sort" aria-label="Sort stories">
+            <option value="default">Default order</option>
+            <option value="voices">Most voices</option>
+            <option value="title">Title A–Z</option>
+          </select>
+          <span id="stories-count" class="stories-count"></span>
         </div>
-      </details>
+      </div>
+
+      <div id="stories-new-panel" class="sp-card sp-create-panel" hidden>
+        <form id="investigation-form" class="card-form" style="border-top:0;margin-top:0;padding-top:0">
+          <h4>Investigate family memories</h4>
+          <label for="investigation-title">What are you exploring?</label>
+          <input id="investigation-title" maxlength="100" required placeholder="For example, our old courtyard">
+          <p class="sp-hint">Choose two to six memories you can access.</p>
+          <div id="investigation-memories" class="mem-check-list"></div>
+          <button type="submit" class="primary w-full">Create investigation</button>
+          <p id="investigation-status" class="feedback" role="status"></p>
+        </form>
+      </div>
 
       <audio id="audio" class="story-audio" controls hidden aria-label="Spoken playback"></audio>
       <div id="stories-list" class="sp-list-stack" aria-live="polite"></div>

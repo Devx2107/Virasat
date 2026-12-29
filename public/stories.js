@@ -4,6 +4,9 @@ const $ = id => document.getElementById(id);
 
 let snapshot = null;
 let lastHighlightedHash = '';
+let storyFilter = 'all';
+let storyQuery = '';
+let storySort = 'default';
 
 const shell = initShell({
   pageId: 'stories',
@@ -73,12 +76,49 @@ function renderStories() {
   const storiesWrap = $('stories-list');
   if (!storiesWrap) return;
 
-  if (!list.length) {
-    storiesWrap.innerHTML = '<div class="sp-empty">No visible stories for this viewer yet.</div>';
+  const q = storyQuery.trim().toLowerCase();
+  let filtered = list.filter(s => {
+    if (storyFilter === 'open' && s.theoryState === 'endorsed') return false;
+    if (storyFilter === 'disputed' && !(s.theoryState === 'disputed' || (s.voteCounts?.dispute || 0) > 0 || /disput/i.test(s.title || ''))) return false;
+    if (storyFilter === 'audio' && !(s.accounts || []).some(a => Boolean(a.audioUrl))) return false;
+    if (q) {
+      const hay = [
+        s.title,
+        s.neutralQuestion,
+        s.proposedLink,
+        ...(s.accounts || []).flatMap(a => [a.ownerName, a.quote, a.translation, a.place, a.dateLabel]),
+      ].filter(Boolean).join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (storySort === 'voices') {
+    filtered = [...filtered].sort((a, b) => (b.accounts?.length || 0) - (a.accounts?.length || 0));
+  } else if (storySort === 'title') {
+    filtered = [...filtered].sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
+  }
+
+  const countEl = $('stories-count');
+  if (countEl) countEl.textContent = `${filtered.length} ${filtered.length === 1 ? 'story' : 'stories'}`;
+
+  if (!filtered.length) {
+    storiesWrap.innerHTML = list.length
+      ? '<div class="sp-empty">No stories match this filter. <button type="button" class="mini" id="stories-clear-filter" style="margin-left:8px">Clear filters</button></div>'
+      : '<div class="sp-empty">No visible stories for this viewer yet.</div>';
+    $('stories-clear-filter')?.addEventListener('click', () => {
+      storyFilter = 'all';
+      storyQuery = '';
+      storySort = 'default';
+      if ($('stories-filter-q')) $('stories-filter-q').value = '';
+      if ($('stories-sort')) { $('stories-sort').value = 'default'; $('stories-sort').dispatchEvent(new Event('change')); }
+      document.querySelectorAll('[data-sfilter]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sfilter === 'all')));
+      renderStories();
+    });
     return;
   }
 
-  storiesWrap.replaceChildren(...list.map(s => {
+  storiesWrap.replaceChildren(...filtered.map(s => {
     const box = document.createElement('article');
     box.className = 'sp-story-card';
     box.id = `story-${s.id}`;
@@ -490,4 +530,39 @@ $('investigation-form')?.addEventListener('submit', async event => {
   } finally {
     button.disabled = false;
   }
+});
+
+// Stories toolbar: toggle + New investigation, filter pills, search & sort
+$('stories-new-toggle')?.addEventListener('click', () => {
+  const panel = $('stories-new-panel');
+  const btn = $('stories-new-toggle');
+  if (!panel || !btn) return;
+  const open = panel.hidden;
+  panel.hidden = !open;
+  btn.setAttribute('aria-expanded', String(open));
+  btn.textContent = open ? 'Close form' : '+ New investigation';
+  btn.classList.toggle('primary', !open);
+  btn.classList.toggle('outline', open);
+  if (open) {
+    panel.style.animation = 'sp-reveal 0.22s cubic-bezier(0.22, 1, 0.36, 1) both';
+    $('investigation-title')?.focus();
+  }
+});
+
+document.querySelectorAll('[data-sfilter]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    storyFilter = btn.dataset.sfilter || 'all';
+    document.querySelectorAll('[data-sfilter]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+    renderStories();
+  });
+});
+
+$('stories-filter-q')?.addEventListener('input', e => {
+  storyQuery = e.target.value || '';
+  renderStories();
+});
+
+$('stories-sort')?.addEventListener('change', e => {
+  storySort = e.target.value || 'default';
+  renderStories();
 });

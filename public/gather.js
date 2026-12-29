@@ -23,6 +23,9 @@ let rewindAppliedTranscript = '';
 const shell = initShell({
   pageId: 'gather',
   isDemo: true,
+  onEraChange() {
+    renderGather();
+  },
   onSoundChange(soundOff) {
     if (soundOff) {
       for (const entry of peerConns.values()) {
@@ -139,6 +142,15 @@ function renderGather() {
     bar.textContent = `${micMuted ? 'Mic muted' : 'Mic live'} · ${modeLabel}${inPrivate ? ' · In private call' : ''}${g.pausedReason ? ' — ' + g.pausedReason : ''}`;
     bar.dataset.alert = String(Boolean(g.pausedReason));
   }
+
+  // Update animated bonfire clearing art
+  const meName = snapshot?.viewer?.name || 'You';
+  const bonfirePeople = [
+    { id: viewerId, name: meName, isSelf: true, speaking: !micMuted },
+    ...peers.map(p => ({ id: p.id || p.peerId || p.name, name: p.name || 'Relative', isSelf: false, speaking: false })),
+  ];
+  const fireLit = !micMuted || myConsent || peers.length > 0 || g.mode !== 'off';
+  updateBonfireScene({ people: bonfirePeople, fireLit, era: shell.getEra() });
 
   if ($('gather-mic')) {
     $('gather-mic').textContent = micMuted ? 'Unmute (listen-only)' : 'Mute mic';
@@ -784,3 +796,268 @@ $('private-end')?.addEventListener('click', () => {
   stopLocalMic();
   postGather({ endPrivateCall: true });
 });
+
+// =========================================================================
+// Animated Pixel-Art Bonfire Clearing (shows fire intensity & seated peers)
+// =========================================================================
+const bonfireState = {
+  people: [{ id: 'self', name: 'You', isSelf: true, speaking: false }],
+  fireLit: false,
+  era: shell.getEra(),
+};
+
+const BONFIRE_PALETTES = {
+  twilight: {
+    sky: '#18203a',
+    skyLow: '#232c4c',
+    ground: '#2b2834',
+    clearing: '#3c3430',
+    tile: '#483e38',
+    star: '#ffe8b5',
+    stone: '#6f7385',
+    stoneHi: '#9095a8',
+    log: '#5b3922',
+    logHi: '#7b5030',
+    labelBg: 'rgba(14,18,30,0.78)',
+    labelInk: '#f8f4ec',
+  },
+  '1940s': {
+    sky: '#241a13',
+    skyLow: '#332419',
+    ground: '#32251c',
+    clearing: '#463426',
+    tile: '#533e2d',
+    star: '#f8c978',
+    stone: '#7b6b59',
+    stoneHi: '#9e8b74',
+    log: '#54331d',
+    logHi: '#76492a',
+    labelBg: 'rgba(24,18,13,0.82)',
+    labelInk: '#f9eedc',
+  },
+  afternoon: {
+    sky: '#ead8b8',
+    skyLow: '#e2cba5',
+    ground: '#cfb48c',
+    clearing: '#d9c098',
+    tile: '#cbb086',
+    star: '#fff7e2',
+    stone: '#8b8072',
+    stoneHi: '#aba090',
+    log: '#6d4528',
+    logHi: '#8d5d38',
+    labelBg: 'rgba(255,252,246,0.88)',
+    labelInk: '#252019',
+  },
+};
+
+const SHIRT_COLORS = ['#d86a43', '#49a08b', '#7b6fd6', '#d6a03c', '#c95c7a', '#4f8dc4', '#8e6b4a'];
+
+function updateBonfireScene({ people, fireLit, era }) {
+  if (Array.isArray(people) && people.length) bonfireState.people = people;
+  if (typeof fireLit === 'boolean') bonfireState.fireLit = fireLit;
+  if (era) bonfireState.era = era;
+  const countEl = $('bonfire-count');
+  if (countEl) {
+    const n = bonfireState.people.length;
+    countEl.textContent = n === 1
+      ? (bonfireState.fireLit ? '1 by the fire · lit' : '1 by the fire')
+      : `${n} gathered · fire lit`;
+  }
+}
+
+function drawPixelPerson(ctx, x, y, color, person, tick, pal) {
+  const bob = shell.isReducedMotion() ? 0 : (Math.sin(tick * 0.08 + x * 0.1) > 0.35 ? -1 : 0);
+  const py = Math.round(y) + bob;
+  const px = Math.round(x);
+
+  // Soft shadow / mat under seated figure
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.fillRect(px - 7, Math.round(y) + 4, 14, 4);
+
+  // Active speaking / self highlight ring
+  if (person.speaking) {
+    const pulse = shell.isReducedMotion() ? 0 : Math.round(Math.sin(tick * 0.25) * 2);
+    ctx.strokeStyle = 'rgba(86,216,186,0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(px, Math.round(y) + 5, 9 + pulse * 0.5, 4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Seated legs / shawl base
+  ctx.fillStyle = '#3b332f';
+  ctx.fillRect(px - 6, py + 1, 12, 5);
+  // Torso (kurta)
+  ctx.fillStyle = color;
+  ctx.fillRect(px - 5, py - 7, 10, 9);
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  ctx.fillRect(px - 4, py - 6, 3, 6);
+  // Head
+  ctx.fillStyle = '#d49a6a';
+  ctx.fillRect(px - 4, py - 15, 8, 8);
+  // Hair
+  ctx.fillStyle = person.isSelf ? '#2a1d17' : '#3d2c24';
+  ctx.fillRect(px - 4, py - 16, 8, 3);
+  ctx.fillRect(px - 5, py - 14, 1, 4);
+  ctx.fillRect(px + 4, py - 14, 1, 4);
+  // Tiny eyes
+  ctx.fillStyle = '#1b1410';
+  ctx.fillRect(px - 2, py - 11, 1, 1);
+  ctx.fillRect(px + 1, py - 11, 1, 1);
+
+  // Name tag
+  const shortName = String(person.isSelf ? 'You' : (person.name || 'Guest')).split(' ')[0].slice(0, 10);
+  ctx.font = '600 8px "Instrument Sans", sans-serif';
+  const tw = ctx.measureText(shortName).width;
+  const tagY = Math.round(y) + 12;
+  ctx.fillStyle = pal.labelBg;
+  ctx.fillRect(Math.round(px - tw / 2 - 4), tagY - 7, Math.round(tw + 8), 10);
+  ctx.fillStyle = person.isSelf ? '#ffd278' : pal.labelInk;
+  ctx.textAlign = 'center';
+  ctx.fillText(shortName, px, tagY + 1);
+}
+
+function drawBonfireFrame(ctx, w, h, tick) {
+  const pal = BONFIRE_PALETTES[bonfireState.era] || BONFIRE_PALETTES.twilight;
+  const cx = w / 2;
+  const cy = 92;
+  const count = bonfireState.people.length;
+  const lit = bonfireState.fireLit || count > 1;
+  const intensity = lit ? Math.min(1.5, 0.72 + (count - 1) * 0.22) : 0.28;
+
+  // Sky band
+  ctx.fillStyle = pal.sky;
+  ctx.fillRect(0, 0, w, 46);
+  ctx.fillStyle = pal.skyLow;
+  ctx.fillRect(0, 32, w, 16);
+
+  // Subtle twinkling stars (dim in Sunlit mode)
+  if (bonfireState.era !== 'afternoon') {
+    const stars = [[24,14],[68,22],[118,10],[186,18],[236,9],[282,24],[304,13],[44,30],[156,28]];
+    stars.forEach(([sx, sy], i) => {
+      ctx.globalAlpha = shell.isReducedMotion() ? 0.5 : (0.35 + 0.45 * Math.sin(tick * 0.08 + i * 1.7));
+      ctx.fillStyle = pal.star;
+      ctx.fillRect(sx, sy, i % 3 === 0 ? 2 : 1, i % 3 === 0 ? 2 : 1);
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  // Courtyard low wall silhouette
+  ctx.fillStyle = bonfireState.era === 'afternoon' ? '#bfa37c' : '#1f2336';
+  ctx.fillRect(0, 42, w, 8);
+  for (let wx = 6; wx < w; wx += 22) {
+    ctx.fillStyle = bonfireState.era === 'afternoon' ? '#cbb088' : '#2a3048';
+    ctx.fillRect(wx, 39, 10, 4);
+  }
+
+  // Courtyard ground & warm clearing oval
+  ctx.fillStyle = pal.ground;
+  ctx.fillRect(0, 48, w, h - 48);
+  ctx.fillStyle = pal.clearing;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 4, 134, 48, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Warm radial firelight pool
+  const glowR = (lit ? 64 : 30) * intensity + (shell.isReducedMotion() ? 0 : Math.sin(tick * 0.16) * 4);
+  const grad = ctx.createRadialGradient(cx, cy - 2, 4, cx, cy, glowR);
+  grad.addColorStop(0, lit ? 'rgba(255, 198, 92, 0.58)' : 'rgba(255, 138, 62, 0.28)');
+  grad.addColorStop(0.55, lit ? 'rgba(244, 132, 48, 0.22)' : 'rgba(244, 110, 42, 0.08)');
+  grad.addColorStop(1, 'rgba(244, 132, 48, 0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, glowR * 1.35, glowR * 0.72, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Compute seat positions in a balanced ellipse around the firepit
+  const visiblePeople = bonfireState.people.slice(0, 8);
+  const seats = visiblePeople.map((p, i) => {
+    // Anchor "You" at bottom-center; distribute peers around the arc
+    const startAngle = Math.PI / 2;
+    const angle = visiblePeople.length === 1
+      ? startAngle
+      : startAngle + (i / visiblePeople.length) * Math.PI * 2;
+    const rx = visiblePeople.length <= 2 ? 48 : 82;
+    const ry = visiblePeople.length <= 2 ? 22 : 28;
+    return {
+      person: p,
+      x: cx + Math.cos(angle) * rx,
+      y: cy + Math.sin(angle) * ry,
+      color: SHIRT_COLORS[i % SHIRT_COLORS.length],
+    };
+  });
+
+  // Back-row figures (behind the firepit)
+  seats.filter(s => s.y < cy).sort((a, b) => a.y - b.y).forEach(s => {
+    drawPixelPerson(ctx, s.x, s.y, s.color, s.person, tick, pal);
+  });
+
+  // Stone firepit ring
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const sx = Math.round(cx + Math.cos(a) * 14);
+    const sy = Math.round(cy + Math.sin(a) * 6);
+    ctx.fillStyle = i % 2 === 0 ? pal.stone : pal.stoneHi;
+    ctx.fillRect(sx - 3, sy - 2, 6, 4);
+  }
+
+  // Crossed wooden logs
+  ctx.fillStyle = pal.log;
+  ctx.fillRect(cx - 10, cy - 2, 20, 4);
+  ctx.fillRect(cx - 8, cy - 4, 16, 4);
+  ctx.fillStyle = pal.logHi;
+  ctx.fillRect(cx - 7, cy - 3, 14, 2);
+
+  // Flame layers (small embers when unlit/quiet, tall crackling flames when lit!)
+  const fFlicker = shell.isReducedMotion() ? 0 : Math.sin(tick * 0.35) * 3;
+  const fHeight = lit ? Math.round((16 + fFlicker) * Math.min(1.28, intensity)) : 5;
+  // Outer orange flame
+  ctx.fillStyle = '#e85d22';
+  ctx.fillRect(cx - 7, cy - 5, 14, 5);
+  ctx.fillRect(cx - 5, cy - fHeight + 2, 10, Math.max(3, fHeight - 4));
+  // Middle amber flame
+  ctx.fillStyle = '#f8a52c';
+  ctx.fillRect(cx - 4, cy - Math.max(4, fHeight - 3), 8, Math.max(3, fHeight - 5));
+  // Inner bright cream core
+  ctx.fillStyle = '#fff0b2';
+  ctx.fillRect(cx - 2, cy - Math.max(3, Math.round(fHeight * 0.55)), 4, Math.max(2, Math.round(fHeight * 0.45)));
+
+  // Rising sparks / embers when lit
+  if (lit && !shell.isReducedMotion()) {
+    for (let i = 0; i < 6; i++) {
+      const life = ((tick * 1.4 + i * 19) % 44) / 44;
+      const sx = Math.round(cx + Math.sin(tick * 0.09 + i * 2.1) * (6 + life * 12));
+      const sy = Math.round(cy - 10 - life * 34);
+      ctx.globalAlpha = 1 - life;
+      ctx.fillStyle = i % 2 === 0 ? '#ffd876' : '#ff8f40';
+      ctx.fillRect(sx, sy, 2, 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Front-row figures (in front of firepit)
+  seats.filter(s => s.y >= cy).sort((a, b) => a.y - b.y).forEach(s => {
+    drawPixelPerson(ctx, s.x, s.y, s.color, s.person, tick, pal);
+  });
+}
+
+(() => {
+  const canvas = $('bonfire-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.imageSmoothingEnabled = false;
+  let tick = 0;
+  let lastDraw = 0;
+  function loop(ts) {
+    if (shell.isReducedMotion() || ts - lastDraw >= 80) {
+      lastDraw = ts;
+      tick++;
+      drawBonfireFrame(ctx, canvas.width, canvas.height, tick);
+    }
+    requestAnimationFrame(loop);
+  }
+  updateBonfireScene({ people: bonfireState.people, fireLit: false, era: shell.getEra() });
+  requestAnimationFrame(loop);
+})();

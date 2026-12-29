@@ -153,23 +153,43 @@ export function initShell(options = {}) {
   const navClose = document.getElementById('nav-menu-close');
   const desktopNav = matchMedia('(min-width: 900px)');
   let navOpen = readPref('virasat_nav_open', 'false') === 'true';
+  let navHideTimer = 0;
 
   if (navDrawer) navDrawer.setAttribute('data-drawer', '');
 
-  function syncNavLayout() {
+  function syncNavLayout({ animate = true } = {}) {
     if (!navDrawer) return;
+    clearTimeout(navHideTimer);
     const isDesktop = desktopNav.matches;
     if (navOpen) {
-      navDrawer.hidden = false;
       const docked = isDesktop;
+      navDrawer.hidden = false;
       document.body.classList.toggle('nav-sidebar-open', docked);
       navDrawer.classList.toggle('nav-docked', docked);
-      if (navBackdrop) navBackdrop.hidden = docked;
+      if (navBackdrop) {
+        navBackdrop.hidden = docked;
+        navBackdrop.classList.toggle('is-open', !docked);
+      }
+      if (animate && !reducedMotion) {
+        requestAnimationFrame(() => requestAnimationFrame(() => navDrawer.classList.add('is-open')));
+      } else {
+        navDrawer.classList.add('is-open');
+      }
     } else {
-      navDrawer.hidden = true;
+      navDrawer.classList.remove('is-open');
       document.body.classList.remove('nav-sidebar-open');
       navDrawer.classList.remove('nav-docked');
-      if (navBackdrop) navBackdrop.hidden = true;
+      if (navBackdrop) {
+        navBackdrop.classList.remove('is-open');
+        navBackdrop.hidden = true;
+      }
+      if (animate && !reducedMotion && !navDrawer.hidden) {
+        navHideTimer = window.setTimeout(() => {
+          if (!navOpen) navDrawer.hidden = true;
+        }, 280);
+      } else {
+        navDrawer.hidden = true;
+      }
     }
     navToggle?.setAttribute('aria-expanded', String(navOpen));
   }
@@ -178,7 +198,7 @@ export function initShell(options = {}) {
     if (!navDrawer) return;
     navOpen = true;
     writePref('virasat_nav_open', 'true');
-    syncNavLayout();
+    syncNavLayout({ animate: true });
     if (!desktopNav.matches) navClose?.focus();
   }
 
@@ -187,13 +207,13 @@ export function initShell(options = {}) {
     const wasOpen = navOpen || !navDrawer.hidden;
     navOpen = false;
     writePref('virasat_nav_open', 'false');
-    syncNavLayout();
+    syncNavLayout({ animate: true });
     if (wasOpen && restoreFocus) navToggle?.focus();
   }
 
   if (navDrawer) {
-    desktopNav.addEventListener('change', syncNavLayout);
-    syncNavLayout();
+    desktopNav.addEventListener('change', () => syncNavLayout({ animate: false }));
+    syncNavLayout({ animate: false });
   }
 
   navToggle?.addEventListener('click', () => {
@@ -616,6 +636,9 @@ export function initShell(options = {}) {
     });
   }
 
+  // Animated custom dropdown enhancer (keeps native <select> intact & synced)
+  enhanceSelects();
+
   return {
     getViewerId: () => currentViewerId,
     setViewerId,
@@ -736,4 +759,140 @@ export function connectDemoWorld({
       socket = null;
     },
   };
+}
+
+let activeSelectCloser = null;
+const SELECT_CHEVRON = '<svg class="vs-select-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+export function enhanceSelects(root = document) {
+  if (typeof document === 'undefined') return;
+  const targets = root.querySelectorAll(
+    'select#theme-select, select#viewer, select#private-peer, select#stories-sort, select#cap-recipient, select#cap-visibility, select#cap-trigger, select#cap-guardian, select#cap-tz'
+  );
+  targets.forEach(sel => {
+    if (sel.dataset.vsEnhanced === 'true') return;
+    sel.dataset.vsEnhanced = 'true';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'vs-select';
+    if (sel.id === 'theme-select') wrap.classList.add('is-align-right');
+    if (sel.id === 'private-peer' || sel.id.startsWith('cap-')) wrap.classList.add('is-block');
+
+    sel.parentNode.insertBefore(wrap, sel);
+    wrap.appendChild(sel);
+    sel.classList.add('vs-select-native');
+    sel.setAttribute('tabindex', '-1');
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'vs-select-trigger';
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    trigger.setAttribute('aria-expanded', 'false');
+    if (sel.getAttribute('aria-label')) trigger.setAttribute('aria-label', sel.getAttribute('aria-label'));
+
+    const labelSpan = document.createElement('span');
+    labelSpan.className = 'vs-select-label';
+    trigger.append(labelSpan);
+    trigger.insertAdjacentHTML('beforeend', SELECT_CHEVRON);
+
+    const menu = document.createElement('div');
+    menu.className = 'vs-select-menu';
+    menu.setAttribute('role', 'listbox');
+
+    wrap.append(trigger, menu);
+
+    function syncLabel() {
+      const opt = sel.selectedOptions?.[0] || sel.options?.[0];
+      labelSpan.textContent = opt ? opt.textContent : 'Select…';
+      trigger.disabled = sel.disabled;
+      menu.querySelectorAll('.vs-select-opt').forEach(b => {
+        b.setAttribute('aria-selected', String(b.dataset.value === sel.value));
+      });
+    }
+
+    function rebuildMenu() {
+      const opts = [...sel.options];
+      if (!opts.length) {
+        const empty = document.createElement('span');
+        empty.className = 'sp-hint';
+        empty.style.cssText = 'display:block;padding:6px 10px;margin:0';
+        empty.textContent = 'No options available';
+        menu.replaceChildren(empty);
+        syncLabel();
+        return;
+      }
+      menu.replaceChildren(...opts.map(opt => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'vs-select-opt';
+        b.setAttribute('role', 'option');
+        b.dataset.value = opt.value;
+        b.disabled = opt.disabled;
+        b.textContent = opt.textContent;
+        b.setAttribute('aria-selected', String(opt.value === sel.value));
+        b.addEventListener('click', () => {
+          const changed = sel.value !== opt.value;
+          sel.value = opt.value;
+          closeMenu(true);
+          syncLabel();
+          if (changed) sel.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        return b;
+      }));
+      syncLabel();
+    }
+
+    function openMenu() {
+      if (trigger.disabled) return;
+      if (activeSelectCloser && activeSelectCloser !== closeMenu) activeSelectCloser(false);
+      wrap.classList.add('is-open');
+      trigger.setAttribute('aria-expanded', 'true');
+      activeSelectCloser = closeMenu;
+      const cur = menu.querySelector('.vs-select-opt[aria-selected="true"]:not(:disabled)');
+      if (cur) setTimeout(() => cur.focus({ preventScroll: true }), 20);
+    }
+
+    function closeMenu(restoreFocus = false) {
+      wrap.classList.remove('is-open');
+      trigger.setAttribute('aria-expanded', 'false');
+      if (activeSelectCloser === closeMenu) activeSelectCloser = null;
+      if (restoreFocus) trigger.focus({ preventScroll: true });
+    }
+
+    trigger.addEventListener('click', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (wrap.classList.contains('is-open')) closeMenu(false);
+      else openMenu();
+    });
+
+    trigger.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openMenu();
+      }
+    });
+
+    menu.addEventListener('keydown', e => {
+      const items = [...menu.querySelectorAll('.vs-select-opt:not(:disabled)')];
+      const idx = items.indexOf(document.activeElement);
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); items[(idx + 1) % items.length]?.focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); items[(idx - 1 + items.length) % items.length]?.focus(); }
+      else if (e.key === 'Tab') { closeMenu(false); }
+    });
+
+    sel.addEventListener('change', syncLabel);
+    const mo = new MutationObserver(rebuildMenu);
+    mo.observe(sel, { childList: true, attributes: true, attributeFilter: ['disabled', 'selected'], subtree: true });
+
+    rebuildMenu();
+  });
+
+  if (!document.documentElement.dataset.vsOutsideBound) {
+    document.documentElement.dataset.vsOutsideBound = 'true';
+    document.addEventListener('click', e => {
+      if (activeSelectCloser && !e.target.closest('.vs-select')) activeSelectCloser(false);
+    });
+  }
 }
