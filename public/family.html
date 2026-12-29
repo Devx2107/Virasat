@@ -88,19 +88,30 @@
         </div>
       </div>
       <div id="fam-top-controls" class="fam-inline-bar" hidden>
-        <div class="search-wrap family-search-wrap">
-          <div class="search-bar">
-            <svg class="search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3" stroke-linecap="round"/></svg>
-            <input id="family-search" type="search" maxlength="120" aria-controls="family-search-results" placeholder="Search your family…" aria-label="Search family content" autocomplete="off" title="Search family content (Ctrl+K or Command+K)">
-          </div>
-          <div id="family-search-results" class="search-pop" aria-label="Family search results" hidden>
-            <label class="family-search-scope"><input type="checkbox" id="family-search-all"> All my families</label>
-            <p id="family-search-status" role="status"></p>
-            <div id="family-search-hits"></div>
-          </div>
+        <div class="fam-nav-bar">
+          <nav class="fam-nav-pills" aria-label="Family space views">
+            <button type="button" class="dest-btn" id="fam-pill-courtyard" data-fam-pill="courtyard" aria-current="page">Courtyard</button>
+            <button type="button" class="dest-btn" data-fam-pill="memories" data-ftab-jump="memories">Memories</button>
+            <button type="button" class="dest-btn" data-fam-pill="investigate" data-ftab-jump="investigate">Stories &amp; Qs</button>
+            <button type="button" class="dest-btn" data-fam-pill="circle" data-ftab-jump="circle">Circle</button>
+          </nav>
+          <button type="button" class="add-place-btn" data-ftab-jump="add">+ Add memory</button>
         </div>
-        <button id="family-inbox-open" type="button" class="mini" aria-controls="fpanel-inbox">Inbox <span id="inbox-count" hidden></span></button>
-        <button id="fam-drawer-toggle" type="button" class="primary drawer-toggle-btn" aria-expanded="false" aria-controls="family-drawer">Open Family Tools</button>
+        <div class="fam-top-right">
+          <div class="search-wrap family-search-wrap">
+            <div class="search-bar">
+              <svg class="search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3" stroke-linecap="round"/></svg>
+              <input id="family-search" type="search" maxlength="120" aria-controls="family-search-results" placeholder="Search your family…" aria-label="Search family content" autocomplete="off" title="Search family content (Ctrl+K or Command+K)">
+            </div>
+            <div id="family-search-results" class="search-pop" aria-label="Family search results" hidden>
+              <label class="family-search-scope"><input type="checkbox" id="family-search-all"> All my families</label>
+              <p id="family-search-status" role="status"></p>
+              <div id="family-search-hits"></div>
+            </div>
+          </div>
+          <button id="family-inbox-open" type="button" class="mini fam-inbox-btn" aria-controls="fpanel-inbox">Inbox <span id="inbox-count" hidden></span></button>
+          <button id="fam-drawer-toggle" type="button" class="primary drawer-toggle-btn" aria-expanded="false" aria-controls="family-drawer">Open Family Tools</button>
+        </div>
       </div>
     </header>
 
@@ -122,19 +133,6 @@
         <p class="auth-hint">New accounts may need to confirm their email before signing in.</p>
       </section>
 
-      <details id="family-help" class="sp-subtle-details">
-        <summary>How to use your family space</summary>
-        <ol>
-          <li>Sign in, then create a family or join one with an invitation code in Family Tools.</li>
-          <li>Use the family name at the top to select a family. Share an invitation code privately with relatives you want to join.</li>
-          <li>Choose Record a story, Write, or Add photo in the courtyard. Review your memory and choose who can see it before saving.</li>
-          <li>Walk with the arrow keys or WASD. Approach a discovery and open it to read or play its memory.</li>
-          <li>Open Historian &amp; questions to compare selected memories and ask your family about a story.</li>
-          <li>Use Search to find people and stories, and Inbox to open replies, invitations and approved discoveries.</li>
-        </ol>
-        <p>Your family space uses real accounts. The demo contains fictional sample memories.</p>
-      </details>
-
       <section id="space" hidden class="space-wrap">
         <div id="fam-empty-setup" class="auth-card surface-card" hidden>
           <p class="overline">GETTING STARTED</p>
@@ -145,19 +143,28 @@
           <div id="family-content" class="fam-stage fam-hero-stage" hidden>
             <div class="fam-stage-head">
               <div>
-                <h1>Your family courtyard</h1>
+                <p id="fam-stage-overline" class="overline">PRIVATE FAMILY SPACE · REAL ACCOUNTS</p>
+                <h1 id="fam-stage-title">Your family courtyard</h1>
               </div>
               <p id="live-status" class="live-pill" role="status" aria-live="polite">Live connection off</p>
             </div>
-            <div class="fam-frame">
+            <div class="frame fam-frame">
               <canvas id="family-map" width="400" height="272" tabindex="0" aria-label="Family courtyard. Walk using arrow keys, WASD, or touch to discover your accessible memories."></canvas>
+              <span class="map-label"><span class="diamond"></span><span id="fam-mapmode">Explore</span></span>
+              <div id="fam-move-hint" class="move-hint" role="status" aria-live="polite" hidden>
+                <span>Click/tap to move · <kbd>WASD</kbd> / <kbd>↑↓←→</kbd> · <kbd>E</kbd> listen</span>
+                <button type="button" id="fam-move-hint-close" class="move-hint-close" aria-label="Dismiss movement hint">×</button>
+              </div>
+              <span id="fam-listen-hint" class="notice" hidden></span>
             </div>
             <p id="discovered" role="status" aria-live="polite"></p>
             <div class="memory-dock" role="group" aria-label="Create a family memory">
-              <button id="nearby-memory" type="button" disabled>Walk near a discovery</button>
-              <button type="button" class="fam-primary" data-ftab-jump="add" data-memory-focus="voice">Record a story</button>
-              <button type="button" data-ftab-jump="add" data-memory-focus="text">Write</button>
-              <button type="button" data-ftab-jump="add" data-memory-focus="photo">Add photo</button>
+              <button id="nearby-memory" type="button" class="outline" disabled>Inspect nearby (E)</button>
+              <button type="button" class="fam-primary" data-ftab-jump="add" data-memory-focus="voice"><span class="mic-dot"></span> Record a story</button>
+              <button type="button" class="outline" data-ftab-jump="add" data-memory-focus="text">Write</button>
+              <button type="button" class="outline" data-ftab-jump="add" data-memory-focus="photo">Add photo</button>
+              <button type="button" id="fam-quick-tools" class="outline">Open Family Tools</button>
+              <span class="scene-note">Private courtyard · visible only to invited relatives.</span>
             </div>
             <div id="fam-dpad" class="fam-dpad" aria-label="Touch movement controls">
               <div class="dpad-grid">
@@ -167,11 +174,6 @@
                 <button type="button" class="dpad-btn" data-dx="1" data-dy="0" aria-label="Walk right">▶</button>
                 <button type="button" class="dpad-btn" data-dx="0" data-dy="1" aria-label="Walk down">▼</button>
               </div>
-            </div>
-            <div class="fam-guide-strip" aria-label="Quick family guide">
-              <button type="button" class="fg-step" data-ftab-jump="memories"><span>1</span> Walk &amp; open memory</button>
-              <button type="button" class="fg-step" data-ftab-jump="add"><span>2</span> Add voice / photo</button>
-              <button type="button" class="fg-step" data-ftab-jump="investigate"><span>3</span> Compare &amp; ask family</button>
             </div>
             <div id="evidence-card" class="evidence-card" aria-labelledby="evidence-title" hidden>
               <h3 id="evidence-title" tabindex="-1"></h3>
@@ -367,7 +369,79 @@
             </div>
           </aside>
         </div>
+
+        <div id="fam-below-stage" hidden>
+          <section class="journey-section" aria-label="Family courtyard guide">
+            <div class="journey-bar">
+              <div class="journey-top">
+                <span class="journey-mode"><strong>Family courtyard flow:</strong> Walk &amp; reveal → Add voice / photo → Compare &amp; invite</span>
+                <div class="journey-top-actions">
+                  <a class="journey-switch" href="/">Open demo museum ↗</a>
+                  <button type="button" class="mini" id="fam-journey-minimize" aria-expanded="true" title="Hide or show guide">Hide</button>
+                </div>
+              </div>
+              <div id="fam-journey-body">
+                <div class="journey-steps">
+                  <button type="button" class="j-step" data-ftab-jump="memories"><span>1</span> Walk &amp; open memory</button>
+                  <button type="button" class="j-step" data-ftab-jump="add" data-memory-focus="voice"><span>2</span> Add voice / photo</button>
+                  <button type="button" class="j-step" data-ftab-jump="investigate"><span>3</span> Compare accounts</button>
+                  <button type="button" class="j-step" data-ftab-jump="circle"><span>4</span> Invite a relative</button>
+                </div>
+                <p class="journey-next">Everything here is private to your family account — only relatives you invite can walk this courtyard.</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="overview-section" aria-label="Explore more spaces in Virasat">
+            <div class="overview-head">
+              <div>
+                <p class="overline">MORE SPACES IN VIRASAT</p>
+                <h2>Gather, compare accounts, or seal memories for later</h2>
+              </div>
+              <p class="intro">Your private courtyard stays calm while every family tool and shared room remains one click away.</p>
+            </div>
+            <div class="overview-grid">
+              <a class="overview-card surface-card" href="/gather">
+                <span class="overview-tag">Bonfire &amp; Voice</span>
+                <h3>Gather</h3>
+                <p>Join live proximity voice around the courtyard fire, arm the consent-first 60-second memory rewind, and review AI curation drafts.</p>
+                <span class="overview-cta">Open Gather →</span>
+              </a>
+              <a class="overview-card surface-card" href="/stories">
+                <span class="overview-tag">Perspectives &amp; Docs</span>
+                <h3>Stories</h3>
+                <p>Compare differing recollections side by side with Sarvam 105B and Prism certainty bars, translate across 10 languages, or scan letters.</p>
+                <span class="overview-cta">Open Stories →</span>
+              </a>
+              <a class="overview-card surface-card" href="/capsules">
+                <span class="overview-tag">Future Releases</span>
+                <h3>Capsules</h3>
+                <p>Seal messages for a milestone, birthday, or future date — with Memory Guardians who confirm life events without seeing contents.</p>
+                <span class="overview-cta">Open Capsules →</span>
+              </a>
+              <a class="overview-card surface-card" href="/">
+                <span class="overview-tag">Fictional Demo</span>
+                <h3>Demo courtyard</h3>
+                <p>Explore all 8 handcrafted sample rooms — Station, Shop, Rasoi, Ghat, Chhat, Baithak, and Bagh — kept separate from your real account.</p>
+                <span class="overview-cta">Open Demo →</span>
+              </a>
+            </div>
+          </section>
+        </div>
       </section>
+
+      <details id="family-help" class="sp-subtle-details">
+        <summary>How to use your family space</summary>
+        <ol>
+          <li>Sign in, then create a family or join one with an invitation code in Family Tools.</li>
+          <li>Use the family name at the top to select a family. Share an invitation code privately with relatives you want to join.</li>
+          <li>Choose Record a story, Write, or Add photo in the courtyard. Review your memory and choose who can see it before saving.</li>
+          <li>Walk with the arrow keys or WASD. Approach a discovery and open it to read or play its memory.</li>
+          <li>Open Historian &amp; questions to compare selected memories and ask your family about a story.</li>
+          <li>Use Search to find people and stories, and Inbox to open replies, invitations and approved discoveries.</li>
+        </ol>
+        <p>Your family space uses real accounts. The demo contains fictional sample memories.</p>
+      </details>
     </main>
 
     <footer class="site-footer">

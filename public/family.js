@@ -273,7 +273,7 @@ function clearMemories() {
   nearbyMemoryId = null;
   closeEvidence();
   $('nearby-memory').disabled = true;
-  $('nearby-memory').textContent = 'Walk near a discovery to open its memory';
+  $('nearby-memory').textContent = 'Inspect nearby (E)';
   worldState.saved = [];
   worldState.draft = [];
   $('memories').replaceChildren();
@@ -305,7 +305,7 @@ const familyWorld = createWorld($('family-map'), () => ({ ...worldState, mode: $
   $('discovered').textContent = '';
   if (evidenceNearby) closeEvidence();
   $('nearby-memory').disabled = !nextId;
-  $('nearby-memory').textContent = nextId ? 'Open nearby memory' : 'Walk near a discovery to open its memory';
+  $('nearby-memory').textContent = nextId ? 'Open nearby memory (E)' : 'Inspect nearby (E)';
 }, position => live.move(position), () => {}, () => !$('family-content').hidden);
 const status = message => { $('status').textContent = message; };
 const run = fn => async event => { event?.preventDefault(); try { await fn(event); } catch (error) { status(error.message || 'Something went wrong.'); } };
@@ -665,12 +665,26 @@ function rememberFamilyLocation() {
   if (familyTabHistory.length > 30) familyTabHistory.shift();
   syncFamilyBack();
 }
+function syncFamilyNavPills() {
+  const activeKey = famDrawerOpen ? familyTab : 'courtyard';
+  document.querySelectorAll('[data-fam-pill]').forEach(btn => {
+    const isActive = btn.dataset.famPill === activeKey;
+    if (isActive) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
+  });
+  const quickBtn = $('fam-quick-tools');
+  if (quickBtn) {
+    quickBtn.setAttribute('aria-expanded', String(famDrawerOpen));
+    quickBtn.textContent = famDrawerOpen ? 'Close Tools' : 'Open Family Tools';
+  }
+}
 function setFamilyDrawerOpen(open) {
   famDrawerOpen = Boolean(open);
   $('family-layout').dataset.drawerOpen = String(famDrawerOpen);
   $('family-drawer').hidden = !famDrawerOpen;
   $('fam-drawer-toggle').setAttribute('aria-expanded', String(famDrawerOpen));
   $('fam-drawer-toggle').textContent = famDrawerOpen ? 'Close Tools' : 'Open Family Tools';
+  syncFamilyNavPills();
 }
 function selectFamilyTab(tab, openDrawer = true, remember = true) {
   const selected = $('ftab-' + tab);
@@ -693,6 +707,7 @@ function selectFamilyTab(tab, openDrawer = true, remember = true) {
   if (tab === 'circle' && $('families').value) {
     Promise.all([refreshMembers(), refreshSentInvites()]).catch(error => status(error.message));
   }
+  syncFamilyNavPills();
   syncFamilyBack();
 }
 function focusFamilyItem(element) {
@@ -789,6 +804,43 @@ function updateSelectedSourcesSummary() {
   }
 }
 $('fam-drawer-toggle')?.addEventListener('click', () => setFamilyDrawerOpen(!famDrawerOpen));
+$('fam-quick-tools')?.addEventListener('click', () => setFamilyDrawerOpen(!famDrawerOpen));
+$('fam-pill-courtyard')?.addEventListener('click', () => {
+  setFamilyDrawerOpen(false);
+  closeEvidence();
+  familyLocation = null;
+  $('family-map')?.focus();
+});
+$('fam-journey-minimize')?.addEventListener('click', () => {
+  const body = $('fam-journey-body');
+  const btn = $('fam-journey-minimize');
+  const nextHidden = !body.hidden;
+  body.hidden = nextHidden;
+  btn.setAttribute('aria-expanded', String(!nextHidden));
+  btn.textContent = nextHidden ? 'Show guide' : 'Hide';
+});
+(() => {
+  const hint = $('fam-move-hint');
+  const closeBtn = $('fam-move-hint-close');
+  if (!hint) return;
+  const KEY = 'virasat_move_hint_dismissed';
+  let dismissed = false;
+  try { dismissed = sessionStorage.getItem(KEY) === 'true'; } catch {}
+  if (dismissed) return;
+  hint.hidden = false;
+  let timer = 0;
+  let gone = false;
+  const dismiss = () => {
+    if (gone) return;
+    gone = true;
+    clearTimeout(timer);
+    try { sessionStorage.setItem(KEY, 'true'); } catch {}
+    hint.classList.add('is-leaving');
+    setTimeout(() => { hint.hidden = true; }, 280);
+  };
+  closeBtn?.addEventListener('click', dismiss);
+  timer = window.setTimeout(dismiss, 35_000);
+})();
 $('fam-drawer-close').addEventListener('click', () => { setFamilyDrawerOpen(false); $('fam-drawer-toggle').focus(); });
 $('fam-drawer-back').onclick = run(familyBack);
 $('fam-drawer-expand')?.addEventListener('click', event => {
@@ -1001,6 +1053,8 @@ function clearCurrentFamily() {
   clearFamilyContext();
   $('family-name').value = ''; $('invite-code').value = '';
   $('family-content').hidden = true;
+  if ($('fam-below-stage')) $('fam-below-stage').hidden = true;
+  if ($('fam-stage-overline')) $('fam-stage-overline').textContent = 'PRIVATE FAMILY SPACE · REAL ACCOUNTS';
   $('family-sidebar-tools').hidden = true;
   $('fam-empty-setup').hidden = true;
   setFamilyDrawerOpen(false);
@@ -1054,6 +1108,11 @@ async function refreshFamilies({ followQuestionLink = false } = {}) {
   if (!user || user.id !== currentUser) return;
   if (target && families.some(f => f.id === target.familyId)) $('families').value = target.familyId;
   $('family-content').hidden = !$('families').value;
+  if ($('fam-below-stage')) $('fam-below-stage').hidden = !$('families').value;
+  const selectedFamName = $('families').selectedOptions?.[0]?.textContent?.trim();
+  if ($('fam-stage-overline')) {
+    $('fam-stage-overline').textContent = selectedFamName ? `${selectedFamName} · PRIVATE FAMILY SPACE` : 'PRIVATE FAMILY SPACE · REAL ACCOUNTS';
+  }
   updateFamilyTools(Boolean($('families').value));
   activeFamilyId = $('families').value;
   $('family-sidebar-tools').hidden = !$('families').value;
@@ -1372,6 +1431,10 @@ $('create-family').onsubmit = run(async () => { const id = checked(await client.
 $('join-family').onsubmit = run(async () => { const id = checked(await client.rpc('virasat_accept_invitation', { invite_token: $('invite-code').value.trim() })); $('invite-code').value = ''; await switchFamily(id, true); status('You joined the family.'); });
 function updateFamilyTools(hasFamily) {
   for (const tab of ['memories', 'add', 'investigate']) $('ftab-' + tab).hidden = !hasFamily;
+  for (const key of ['courtyard', 'memories', 'investigate']) {
+    document.querySelectorAll(`[data-fam-pill="${key}"]`).forEach(el => { el.hidden = !hasFamily; });
+  }
+  document.querySelectorAll('.fam-nav-bar .add-place-btn').forEach(el => { el.hidden = !hasFamily; });
   $('family-rail').hidden = !hasFamily;
   document.body.classList.toggle('has-family-rail', hasFamily);
   $('family-search').disabled = !hasFamily;
@@ -1409,6 +1472,11 @@ async function switchFamily(nextFamily, newlyJoined = false) {
   clearFamilyContext();
   $('fam-empty-setup').hidden = true;
   $('family-content').hidden = false;
+  if ($('fam-below-stage')) $('fam-below-stage').hidden = false;
+  const nextFamName = $('families').selectedOptions?.[0]?.textContent?.trim();
+  if ($('fam-stage-overline')) {
+    $('fam-stage-overline').textContent = nextFamName ? `${nextFamName} · PRIVATE FAMILY SPACE` : 'PRIVATE FAMILY SPACE · REAL ACCOUNTS';
+  }
   $('family-sidebar-tools').hidden = false;
   updateFamilyTools(true);
   return loadFamilyContext(nextFamily, actor);
