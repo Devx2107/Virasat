@@ -88,30 +88,20 @@
           <button type="button" class="help-icon-btn" id="family-help-button" aria-controls="family-help" title="How to use" aria-label="How to use">?</button>
         </div>
       </div>
-      <div class="places-bar">
-        <nav id="primary-nav" class="places-nav" aria-label="Places navigation">
-          <span id="destinations" class="nav-scenes" aria-label="Current space">
-            <a class="dest-btn" href="/family#space" aria-current="page">Family courtyard</a>
-            <a class="dest-btn" href="/">Explore demo</a>
-          </span>
-        </nav>
-        <div class="top-right">
-          <div id="fam-top-controls" hidden>
-            <div class="search-wrap family-search-wrap">
-              <div class="search-bar">
-                <svg class="search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3" stroke-linecap="round"/></svg>
-                <input id="family-search" type="search" maxlength="120" aria-controls="family-search-results" placeholder="Search your family…" aria-label="Search family content" autocomplete="off" title="Search family content (Ctrl+K or Command+K)">
-              </div>
-              <div id="family-search-results" class="search-pop" aria-label="Family search results" hidden>
-                <label class="family-search-scope"><input type="checkbox" id="family-search-all"> All my families</label>
-                <p id="family-search-status" role="status"></p>
-                <div id="family-search-hits"></div>
-              </div>
-            </div>
-            <button id="family-inbox-open" type="button" class="mini" aria-controls="fpanel-inbox">Inbox <span id="inbox-count" hidden></span></button>
-            <button id="fam-drawer-toggle" type="button" class="primary drawer-toggle-btn" aria-expanded="false" aria-controls="family-drawer">Open Family Tools</button>
+      <div id="fam-top-controls" class="fam-inline-bar" hidden>
+        <div class="search-wrap family-search-wrap">
+          <div class="search-bar">
+            <svg class="search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3" stroke-linecap="round"/></svg>
+            <input id="family-search" type="search" maxlength="120" aria-controls="family-search-results" placeholder="Search your family…" aria-label="Search family content" autocomplete="off" title="Search family content (Ctrl+K or Command+K)">
+          </div>
+          <div id="family-search-results" class="search-pop" aria-label="Family search results" hidden>
+            <label class="family-search-scope"><input type="checkbox" id="family-search-all"> All my families</label>
+            <p id="family-search-status" role="status"></p>
+            <div id="family-search-hits"></div>
           </div>
         </div>
+        <button id="family-inbox-open" type="button" class="mini" aria-controls="fpanel-inbox">Inbox <span id="inbox-count" hidden></span></button>
+        <button id="fam-drawer-toggle" type="button" class="primary drawer-toggle-btn" aria-expanded="false" aria-controls="family-drawer">Open Family Tools</button>
       </div>
     </header>
 

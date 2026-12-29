@@ -470,7 +470,15 @@ a:hover { text-decoration: underline; }
   min-width: 0;
   flex-shrink: 0;
 }
-#fam-top-controls:not([hidden]) { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#fam-top-controls:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
 
 .search-bar {
   display: inline-flex;

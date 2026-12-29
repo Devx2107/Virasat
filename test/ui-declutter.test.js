@@ -8,9 +8,15 @@ import { join } from 'node:path';
 
 const readPublic = name => readFile(new URL(`../public/${name}`, import.meta.url), 'utf8');
 
-function assertSharedShell(html, pageName, { isDemo = true } = {}) {
+function assertSharedShell(html, pageName, { isDemo = true, isHome = false } = {}) {
   assert.ok(html.includes('href="/shell.css"'), `${pageName}: missing /shell.css`);
-  assert.ok(html.includes('id="primary-nav"'), `${pageName}: missing #primary-nav`);
+  if (isHome) {
+    assert.ok(html.includes('id="primary-nav"'), `${pageName}: missing #primary-nav on homepage`);
+    assert.ok(html.includes('class="places-bar"'), `${pageName}: missing .places-bar on homepage`);
+  } else {
+    assert.ok(!html.includes('id="primary-nav"'), `${pageName}: places navbar should only appear on homepage`);
+    assert.ok(!html.includes('class="places-bar"'), `${pageName}: .places-bar should only appear on homepage`);
+  }
   for (const href of ['/gather', '/stories', '/capsules', '/family']) {
     assert.ok(html.includes(`href="${href}"`), `${pageName}: missing nav link ${href}`);
   }
@@ -31,7 +37,10 @@ function assertSharedShell(html, pageName, { isDemo = true } = {}) {
   assert.ok(html.includes('<footer class="site-footer">'), `${pageName}: missing <footer class="site-footer">`);
 
   if (isDemo) {
-    for (const id of ['viewer', 'nav-login-link', 'settings', 'global-search', 'search-semantic']) {
+    const requiredIds = isHome
+      ? ['viewer', 'nav-login-link', 'settings', 'global-search', 'search-semantic']
+      : ['viewer', 'nav-login-link', 'settings'];
+    for (const id of requiredIds) {
       assert.ok(html.includes(`id="${id}"`), `${pageName}: missing demo shell control #${id}`);
     }
     const settingsIdx = drawerHtml.indexOf('id="settings"');
@@ -55,7 +64,7 @@ test('main courtyard defaults to collapsed Studio drawer, keeps 3 Studio tabs, 3
     readPublic('world.js'),
   ]);
 
-  assertSharedShell(html, 'index.html', { isDemo: true });
+  assertSharedShell(html, 'index.html', { isDemo: true, isHome: true });
 
   // Courtyard-first default
   assert.ok(html.includes('data-drawer-open="false"'));
