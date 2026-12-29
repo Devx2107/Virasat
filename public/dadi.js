@@ -794,7 +794,7 @@ export function initDadi({ getEra, isReducedMotion, isSoundOff } = {}) {
   let confettiPieces = [];
   let confettiRaf = 0;
 
-  function fireConfettiBurst(double = false) {
+  function fireConfettiBurst(double = false, { coins = false } = {}) {
     if ((typeof isReducedMotion === 'function' && isReducedMotion()) || !confettiCtx) return;
     confettiCanvas.width = window.innerWidth;
     confettiCanvas.height = window.innerHeight;
@@ -811,10 +811,13 @@ export function initDadi({ getEra, isReducedMotion, isSoundOff } = {}) {
         y: confettiCanvas.height - 20,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
-        size: 5 + Math.floor(Math.random() * 6),
+        size: coins ? (8 + Math.floor(Math.random() * 5)) : (5 + Math.floor(Math.random() * 6)),
         rot: Math.random() * Math.PI * 2,
         vrot: (Math.random() - 0.5) * 0.25,
+        spin: Math.random() * Math.PI,
+        vspin: coins ? (0.14 + Math.random() * 0.16) : 0,
         color: colors[i % colors.length],
+        isCoin: Boolean(coins),
         life: 1,
       });
     }
@@ -828,13 +831,29 @@ export function initDadi({ getEra, isReducedMotion, isSoundOff } = {}) {
           p.x += p.vx;
           p.y += p.vy;
           p.rot += p.vrot;
+          p.spin += p.vspin;
           p.life -= 0.008;
           confettiCtx.save();
           confettiCtx.globalAlpha = Math.max(0, p.life);
           confettiCtx.translate(p.x, p.y);
-          confettiCtx.rotate(p.rot);
-          confettiCtx.fillStyle = p.color;
-          confettiCtx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.65);
+          if (p.isCoin) {
+            const wScale = Math.max(0.22, Math.abs(Math.cos(p.spin)));
+            const r = p.size / 2;
+            confettiCtx.fillStyle = '#b9770e';
+            confettiCtx.beginPath();
+            confettiCtx.ellipse(0, 0, r * wScale, r, 0, 0, Math.PI * 2);
+            confettiCtx.fill();
+            confettiCtx.fillStyle = '#ffd85b';
+            confettiCtx.beginPath();
+            confettiCtx.ellipse(0, 0, r * 0.78 * wScale, r * 0.78, 0, 0, Math.PI * 2);
+            confettiCtx.fill();
+            confettiCtx.fillStyle = '#fff9d6';
+            confettiCtx.fillRect(-1 * wScale, -r * 0.45, Math.max(1, 2 * wScale), r * 0.42);
+          } else {
+            confettiCtx.rotate(p.rot);
+            confettiCtx.fillStyle = p.color;
+            confettiCtx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.65);
+          }
           confettiCtx.restore();
         }
         if (confettiPieces.length) confettiRaf = requestAnimationFrame(stepConfetti);
@@ -966,9 +985,14 @@ export function initDadi({ getEra, isReducedMotion, isSoundOff } = {}) {
       </form>
     </section>
     <div id="dadi-bubble" class="dadi-bubble" hidden role="status"></div>
-    <button type="button" id="dadi-launcher" class="dadi-launcher" aria-expanded="false" aria-controls="dadi-panel" aria-label="Talk to Dadi Ji" title="Ask Dadi Ji">
-      <canvas id="dadi-canvas" width="64" height="64" aria-hidden="true"></canvas>
-    </button>
+    <div class="dadi-launcher-wrap">
+      <div class="dadi-gold-orbit" aria-hidden="true">
+        <span></span><span></span><span></span><span></span><span></span><span></span>
+      </div>
+      <button type="button" id="dadi-launcher" class="dadi-launcher" aria-expanded="false" aria-controls="dadi-panel" aria-label="Talk to Dadi Ji" title="Ask Dadi Ji">
+        <canvas id="dadi-canvas" width="64" height="64" aria-hidden="true"></canvas>
+      </button>
+    </div>
   `;
   document.body.appendChild(root);
 
@@ -1028,7 +1052,7 @@ export function initDadi({ getEra, isReducedMotion, isSoundOff } = {}) {
   goldenBadgeEl?.addEventListener('click', () => {
     if (!golden) return;
     triggerCelebrate(4200);
-    fireConfettiBurst(true);
+    fireConfettiBurst(true, { coins: true });
     const lines = [
       '✨ Jeete raho, beta! Extra gold sparkle blessings for you!',
       '💍 See these ruby rings and gold teeth? Straight from the 1978 wedding!',
@@ -1184,7 +1208,7 @@ export function initDadi({ getEra, isReducedMotion, isSoundOff } = {}) {
       } else if (unlockGolden) {
         golden = true;
         markGolden(true);
-        fireConfettiBurst(true);
+        fireConfettiBurst(true, { coins: true });
         syncPartyUI({ announce: false });
       }
       if (toggleParty) setParty(true, { announce: false });

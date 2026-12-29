@@ -883,14 +883,22 @@ function drawPixelPerson(ctx, x, y, color, person, tick, pal, isBackRow = false)
   ctx.fillStyle = 'rgba(0,0,0,0.22)';
   ctx.fillRect(px - 7, Math.round(y) + 4, 14, 4);
 
-  // Active speaking / self highlight ring
+  // Active speaking / self highlight rings (double expanding soundwave!)
   if (person.speaking) {
-    const pulse = shell.isReducedMotion() ? 0 : Math.round(Math.sin(tick * 0.25) * 2);
-    ctx.strokeStyle = 'rgba(86,216,186,0.9)';
+    const rMod = shell.isReducedMotion() ? 0 : (tick * 0.55) % 8;
+    ctx.strokeStyle = 'rgba(86,216,186,0.92)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.ellipse(px, Math.round(y) + 5, 9 + pulse * 0.5, 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(px, Math.round(y) + 5, 10 + rMod, 4 + rMod * 0.35, 0, 0, Math.PI * 2);
     ctx.stroke();
+    if (!shell.isReducedMotion()) {
+      ctx.globalAlpha = Math.max(0, 1 - rMod / 8) * 0.65;
+      ctx.strokeStyle = '#ffe082';
+      ctx.beginPath();
+      ctx.ellipse(px, Math.round(y) + 5, 13 + rMod * 1.15, 5 + rMod * 0.42, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
   }
 
   // Seated legs / shawl base
@@ -932,62 +940,150 @@ function drawBonfireFrame(ctx, w, h, tick) {
   const cy = 92;
   const count = bonfireState.people.length;
   const lit = bonfireState.fireLit || count > 1;
-  const intensity = lit ? Math.min(1.5, 0.72 + (count - 1) * 0.22) : 0.28;
+  const intensity = lit ? Math.min(1.5, 0.85 + (count - 1) * 0.22) : 0.64;
+  const reduced = shell.isReducedMotion();
+  const isSunlit = bonfireState.era === 'afternoon';
 
-  // Sky band
+  // Sky band + soft moon in twilight/1940s
   ctx.fillStyle = pal.sky;
   ctx.fillRect(0, 0, w, 46);
   ctx.fillStyle = pal.skyLow;
   ctx.fillRect(0, 32, w, 16);
 
-  // Subtle twinkling stars (dim in Sunlit mode)
-  if (bonfireState.era !== 'afternoon') {
-    const stars = [[24,14],[68,22],[118,10],[186,18],[236,9],[282,24],[304,13],[44,30],[156,28]];
+  if (!isSunlit) {
+    // Glowing crescent/full moon over courtyard trees
+    ctx.fillStyle = 'rgba(255, 240, 194, 0.16)';
+    ctx.beginPath();
+    ctx.arc(258, 18, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff3c8';
+    ctx.beginPath();
+    ctx.arc(258, 18, 6, 0, Math.PI * 2);
+    ctx.fill();
+    // Twinkling stars
+    const stars = [[24,14],[68,22],[118,10],[186,18],[226,9],[282,24],[304,13],[44,30],[156,28],[96,24],[206,11]];
     stars.forEach(([sx, sy], i) => {
-      ctx.globalAlpha = shell.isReducedMotion() ? 0.5 : (0.35 + 0.45 * Math.sin(tick * 0.08 + i * 1.7));
+      ctx.globalAlpha = reduced ? 0.55 : (0.35 + 0.5 * Math.sin(tick * 0.09 + i * 1.7));
       ctx.fillStyle = pal.star;
       ctx.fillRect(sx, sy, i % 3 === 0 ? 2 : 1, i % 3 === 0 ? 2 : 1);
     });
     ctx.globalAlpha = 1;
   }
 
-  // Courtyard low wall silhouette
-  ctx.fillStyle = bonfireState.era === 'afternoon' ? '#bfa37c' : '#1f2336';
-  ctx.fillRect(0, 42, w, 8);
+  // Courtyard low wall silhouette + festive brass lantern
+  ctx.fillStyle = isSunlit ? '#bfa37c' : '#1f2336';
+  ctx.fillRect(0, 42, w, 10);
   for (let wx = 6; wx < w; wx += 22) {
-    ctx.fillStyle = bonfireState.era === 'afternoon' ? '#cbb088' : '#2a3048';
+    ctx.fillStyle = isSunlit ? '#cbb088' : '#2a3048';
     ctx.fillRect(wx, 39, 10, 4);
   }
+  // Tiny distant veranda roof silhouette center-back
+  ctx.fillStyle = isSunlit ? '#9d5849' : '#231f33';
+  ctx.fillRect(108, 30, 104, 12);
+  ctx.fillStyle = isSunlit ? '#b96e59' : '#2e2942';
+  ctx.fillRect(104, 34, 112, 4);
+  // Warm arched doorway glint in background
+  ctx.fillStyle = 'rgba(255, 198, 96, 0.35)';
+  ctx.fillRect(154, 36, 12, 8);
 
-  // Courtyard ground & warm clearing oval
+  // Courtyard ground & warm cobblestone clearing oval
   ctx.fillStyle = pal.ground;
   ctx.fillRect(0, 48, w, h - 48);
+  // Subtle paving speckles
+  for (let i = 0; i < 18; i++) {
+    ctx.fillStyle = isSunlit ? 'rgba(130, 96, 62, 0.16)' : 'rgba(255, 224, 170, 0.05)';
+    ctx.fillRect((i * 47 + 12) % w, 54 + ((i * 29) % 94), 8, 3);
+  }
   ctx.fillStyle = pal.clearing;
   ctx.beginPath();
   ctx.ellipse(cx, cy + 4, 134, 48, 0, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = isSunlit ? 'rgba(148, 108, 66, 0.25)' : 'rgba(255, 210, 128, 0.14)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 4, 134, 48, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Flanking silhouetted neem/mango trees around clearing edges
+  const leafDark = isSunlit ? '#42663c' : '#182421';
+  const leafMid = isSunlit ? '#57824a' : '#22332c';
+  const trunkCol = isSunlit ? '#5c3f28' : '#201918';
+  const sway = reduced ? 0 : Math.round(Math.sin(tick * 0.05) * 1);
+  // Left tree
+  ctx.fillStyle = trunkCol; ctx.fillRect(18, 22, 10, 56);
+  ctx.fillStyle = leafDark; ctx.fillRect(0, 2, 46 + sway, 32); ctx.fillRect(0, 30, 36 + sway, 14);
+  ctx.fillStyle = leafMid; ctx.fillRect(6 + sway, 6, 30, 18); ctx.fillRect(2, 24, 20, 10);
+  // Right tree
+  ctx.fillStyle = trunkCol; ctx.fillRect(292, 24, 10, 54);
+  ctx.fillStyle = leafDark; ctx.fillRect(272 - sway, 4, 48, 30); ctx.fillRect(284 - sway, 30, 36, 14);
+  ctx.fillStyle = leafMid; ctx.fillRect(280 - sway, 8, 30, 16); ctx.fillRect(296 - sway, 24, 20, 10);
+
+  // Festive overhead string lights between left and right trees
+  const sagPts = [[36,34],[72,42],[112,47],[160,49],[208,47],[248,42],[284,34]];
+  ctx.strokeStyle = isSunlit ? 'rgba(90, 68, 48, 0.55)' : 'rgba(200, 180, 140, 0.45)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  sagPts.forEach(([lx, ly], i) => (i ? ctx.lineTo(lx, ly) : ctx.moveTo(lx, ly)));
+  ctx.stroke();
+  sagPts.forEach(([lx, ly], i) => {
+    const pulse = reduced ? 0.85 : (0.65 + 0.35 * Math.sin(tick * 0.14 + i * 1.1));
+    ctx.globalAlpha = 0.34 * pulse;
+    ctx.fillStyle = '#ffbe4f';
+    ctx.beginPath(); ctx.arc(lx, ly + 1, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = i % 2 === 0 ? '#ffe494' : '#ffaa3b';
+    ctx.fillRect(lx - 1, ly, 2, 2);
+  });
+
+  // Cozy woven charpai (left edge) & clay matka (right edge)
+  ctx.fillStyle = '#5c3c26';
+  ctx.fillRect(36, 70, 3, 10); ctx.fillRect(68, 70, 3, 10);
+  ctx.fillStyle = '#8b5e3c';
+  ctx.fillRect(34, 64, 40, 7);
+  ctx.fillStyle = '#c49664';
+  ctx.fillRect(36, 65, 36, 5);
+  ctx.fillStyle = '#9e4b45';
+  ctx.fillRect(38, 66, 32, 3);
+  // Terracotta matka on right
+  ctx.fillStyle = '#a4573a';
+  ctx.beginPath(); ctx.ellipse(274, 73, 7, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#c97856';
+  ctx.fillRect(270, 66, 8, 3);
+  ctx.fillStyle = '#e09a72';
+  ctx.fillRect(271, 70, 2, 3);
+  // Warm brass floor lantern beside charpai
+  ctx.fillStyle = 'rgba(255, 200, 96, 0.28)';
+  ctx.beginPath(); ctx.arc(84, 73, 12, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#c4923e'; ctx.fillRect(82, 70, 4, 6);
+  ctx.fillStyle = '#fff0b2'; ctx.fillRect(83, 71, 2, 3);
 
   // Warm radial firelight pool
-  const glowR = (lit ? 64 : 30) * intensity + (shell.isReducedMotion() ? 0 : Math.sin(tick * 0.16) * 4);
+  const glowR = (lit ? 68 : 44) * intensity + (reduced ? 0 : Math.sin(tick * 0.16) * 4);
   const grad = ctx.createRadialGradient(cx, cy - 2, 4, cx, cy, glowR);
-  grad.addColorStop(0, lit ? 'rgba(255, 198, 92, 0.58)' : 'rgba(255, 138, 62, 0.28)');
-  grad.addColorStop(0.55, lit ? 'rgba(244, 132, 48, 0.22)' : 'rgba(244, 110, 42, 0.08)');
+  grad.addColorStop(0, lit ? 'rgba(255, 202, 98, 0.62)' : 'rgba(255, 168, 72, 0.44)');
+  grad.addColorStop(0.55, lit ? 'rgba(244, 132, 48, 0.26)' : 'rgba(244, 118, 42, 0.16)');
   grad.addColorStop(1, 'rgba(244, 132, 48, 0)');
   ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.ellipse(cx, cy, glowR * 1.35, glowR * 0.72, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy, glowR * 1.4, glowR * 0.78, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Compute seat positions in a balanced ellipse around the firepit
+  // Compute seat positions — when solo, sit cozily BESIDE the fire so flames always shine clear!
   const visiblePeople = bonfireState.people.slice(0, 8);
   const seats = visiblePeople.map((p, i) => {
-    // Cozy left/right seating when 2 people share the fire; full ring for 3+
+    if (visiblePeople.length === 1) {
+      return {
+        person: p,
+        x: cx - 50,
+        y: cy + 8,
+        color: SHIRT_COLORS[0],
+      };
+    }
     let angle;
-    if (visiblePeople.length === 1) angle = Math.PI / 2;
-    else if (visiblePeople.length === 2) angle = i === 0 ? Math.PI : 0;
+    if (visiblePeople.length === 2) angle = i === 0 ? Math.PI : 0;
     else angle = Math.PI / 2 + (i / visiblePeople.length) * Math.PI * 2;
-    const rx = visiblePeople.length <= 2 ? 54 : 82;
-    const ry = visiblePeople.length <= 2 ? 4 : 28;
+    const rx = visiblePeople.length <= 2 ? 56 : 84;
+    const ry = visiblePeople.length <= 2 ? 6 : 28;
     return {
       person: p,
       x: cx + Math.cos(angle) * rx,
@@ -1017,9 +1113,9 @@ function drawBonfireFrame(ctx, w, h, tick) {
   ctx.fillStyle = pal.logHi;
   ctx.fillRect(cx - 7, cy - 3, 14, 2);
 
-  // Flame layers (small embers when unlit/quiet, tall crackling flames when lit!)
-  const fFlicker = shell.isReducedMotion() ? 0 : Math.sin(tick * 0.35) * 3;
-  const fHeight = lit ? Math.round((16 + fFlicker) * Math.min(1.28, intensity)) : 5;
+  // Flame layers (always a cozy crackling ember fire, soaring higher when lit/unmuted!)
+  const fFlicker = reduced ? 0 : Math.sin(tick * 0.35) * 3;
+  const fHeight = lit ? Math.round((19 + fFlicker) * Math.min(1.28, intensity)) : Math.round(13 + fFlicker * 0.6);
   // Outer orange flame
   ctx.fillStyle = '#e85d22';
   ctx.fillRect(cx - 7, cy - 5, 14, 5);
@@ -1031,15 +1127,15 @@ function drawBonfireFrame(ctx, w, h, tick) {
   ctx.fillStyle = '#fff0b2';
   ctx.fillRect(cx - 2, cy - Math.max(3, Math.round(fHeight * 0.55)), 4, Math.max(2, Math.round(fHeight * 0.45)));
 
-  // Rising sparks / embers when lit
-  if (lit && !shell.isReducedMotion()) {
-    for (let i = 0; i < 6; i++) {
-      const life = ((tick * 1.4 + i * 19) % 44) / 44;
-      const sx = Math.round(cx + Math.sin(tick * 0.09 + i * 2.1) * (6 + life * 12));
-      const sy = Math.round(cy - 10 - life * 34);
+  // Gentle curling embers & rising wisps (always alive when not reduced!)
+  if (!reduced) {
+    for (let i = 0; i < (lit ? 9 : 5); i++) {
+      const life = ((tick * 1.35 + i * 17) % 48) / 48;
+      const sx = Math.round(cx + Math.sin(tick * 0.09 + i * 2.1) * (5 + life * 14));
+      const sy = Math.round(cy - 10 - life * 40);
       ctx.globalAlpha = 1 - life;
-      ctx.fillStyle = i % 2 === 0 ? '#ffd876' : '#ff8f40';
-      ctx.fillRect(sx, sy, 2, 2);
+      ctx.fillStyle = i % 3 === 0 ? '#fff0a8' : (i % 2 === 0 ? '#ffd05c' : '#ff8538');
+      ctx.fillRect(sx, sy, i % 3 === 0 ? 1 : 2, i % 3 === 0 ? 1 : 2);
     }
     ctx.globalAlpha = 1;
   }
@@ -1048,6 +1144,22 @@ function drawBonfireFrame(ctx, w, h, tick) {
   seats.filter(s => s.y >= cy - 2).sort((a, b) => a.y - b.y).forEach(s => {
     drawPixelPerson(ctx, s.x, s.y, s.color, s.person, tick, pal, false);
   });
+
+  // Monsoon rain overlay when global 🌧️ mode is toggled on
+  if (window.__virasatRain && !reduced) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(186, 224, 248, 0.42)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 24; i++) {
+      const rx = ((i * 29 + tick * 5) % (w + 30)) - 15;
+      const ry = ((i * 37 + tick * 12) % (h + 20)) - 10;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - 3, ry + 11);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 }
 
 (() => {

@@ -405,12 +405,43 @@ window.addEventListener('hashchange', () => {
   if (pendingMemoryHash && snapshot) resolveMemoryHash();
 });
 
+let sceneWipeEl = null;
+let sceneWipeTimer = 0;
+
+function playSceneTransition(title, note) {
+  if (state.reducedMotion) return;
+  const frame = document.querySelector('.frame');
+  if (!frame) return;
+  if (!sceneWipeEl) {
+    sceneWipeEl = document.createElement('div');
+    sceneWipeEl.className = 'scene-wipe';
+    sceneWipeEl.setAttribute('aria-hidden', 'true');
+    sceneWipeEl.innerHTML = '<strong class="scene-wipe-title"></strong><span class="scene-wipe-note"></span>';
+    frame.appendChild(sceneWipeEl);
+  }
+  const tEl = sceneWipeEl.querySelector('.scene-wipe-title');
+  const nEl = sceneWipeEl.querySelector('.scene-wipe-note');
+  if (tEl) tEl.textContent = title;
+  if (nEl) nEl.textContent = note;
+  clearTimeout(sceneWipeTimer);
+  sceneWipeEl.classList.remove('is-active');
+  void sceneWipeEl.offsetWidth;
+  sceneWipeEl.classList.add('is-active');
+  sceneWipeTimer = window.setTimeout(() => {
+    sceneWipeEl?.classList.remove('is-active');
+  }, 780);
+}
+
 function setScene(next) {
   const dest = state.destinations.find(d => d.id === next);
   if (!dest) return;
+  const changed = next !== state.scene;
   state.scene = next;
-  $('scene-title').textContent = sceneTitles[next] || dest.label || 'The ancestral home';
-  $('scene-note').textContent = sceneNotes[next] || (dest.year || 'Custom family place');
+  const title = sceneTitles[next] || dest.label || 'The ancestral home';
+  const note = sceneNotes[next] || (dest.year || 'Custom family place');
+  $('scene-title').textContent = title;
+  $('scene-note').textContent = note;
+  if (changed) playSceneTransition(title, note);
   $('evidence').hidden = true;
   if ($('evidence-empty')) $('evidence-empty').hidden = false;
   inspectedItem = null;

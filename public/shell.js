@@ -184,6 +184,83 @@ export function initShell(options = {}) {
   let currentEra = VALID_ERAS.has(storedEra) ? storedEra : 'twilight';
   let reducedMotion = readPref('virasat_motion', 'false') === 'true';
   let soundOff = readPref('virasat_sound', 'false') === 'true';
+  let raining = readPref('virasat_rain', 'false') === 'true';
+  let rainCtx = null;
+  let rainGain = null;
+  let rainSource = null;
+  window.__virasatRain = raining;
+
+  function syncRainAudio() {
+    if (!raining || soundOff) {
+      if (rainGain && rainCtx) {
+        try { rainGain.gain.setTargetAtTime(0, rainCtx.currentTime, 0.12); } catch {}
+      }
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!rainCtx) {
+      try {
+        rainCtx = new AC();
+        const len = rainCtx.sampleRate * 2;
+        const buf = rainCtx.createBuffer(1, len, rainCtx.sampleRate);
+        const data = buf.getChannelData(0);
+        let last = 0;
+        for (let i = 0; i < len; i++) {
+          const white = Math.random() * 2 - 1;
+          last = (last + 0.04 * white) / 1.04;
+          data[i] = last * 1.8;
+        }
+        rainSource = rainCtx.createBufferSource();
+        rainSource.buffer = buf;
+        rainSource.loop = true;
+        const flt = rainCtx.createBiquadFilter();
+        flt.type = 'bandpass';
+        flt.frequency.value = 950;
+        flt.Q.value = 0.6;
+        rainGain = rainCtx.createGain();
+        rainGain.gain.value = 0;
+        rainSource.connect(flt).connect(rainGain).connect(rainCtx.destination);
+        rainSource.start();
+      } catch {
+        return;
+      }
+    }
+    if (rainCtx.state === 'suspended') rainCtx.resume().catch(() => {});
+    try { rainGain.gain.setTargetAtTime(0.055, rainCtx.currentTime, 0.18); } catch {}
+  }
+
+  let rainBtn = null;
+  const topControlsEl = document.querySelector('.top-controls');
+  if (topControlsEl && !document.getElementById('toggle-rain')) {
+    rainBtn = document.createElement('button');
+    rainBtn.type = 'button';
+    rainBtn.id = 'toggle-rain';
+    rainBtn.className = 'emoji-toggle rain-toggle';
+    rainBtn.setAttribute('aria-pressed', String(raining));
+    rainBtn.textContent = raining ? '🌧️' : '🌙';
+    rainBtn.title = raining ? 'Monsoon rain ON (click for clear sky)' : 'Clear sky (click for Monsoon rain)';
+    rainBtn.setAttribute('aria-label', rainBtn.title);
+    const motionBtn = document.getElementById('toggle-motion');
+    if (motionBtn && motionBtn.parentNode === topControlsEl) motionBtn.before(rainBtn);
+    else topControlsEl.appendChild(rainBtn);
+  }
+
+  function applyRain(next, { notify = true } = {}) {
+    raining = Boolean(next);
+    window.__virasatRain = raining;
+    document.documentElement.dataset.rain = String(raining);
+    writePref('virasat_rain', String(raining));
+    if (rainBtn) {
+      rainBtn.setAttribute('aria-pressed', String(raining));
+      rainBtn.textContent = raining ? '🌧️' : '🌙';
+      rainBtn.title = raining ? 'Monsoon rain ON (click for clear sky)' : 'Clear sky (click for Monsoon rain)';
+      rainBtn.setAttribute('aria-label', rainBtn.title);
+    }
+    syncRainAudio();
+    if (notify) window.dispatchEvent(new CustomEvent('virasat:rain-change', { detail: raining }));
+  }
+  rainBtn?.addEventListener('click', () => applyRain(!raining, { notify: true }));
   let keyReady = false;
   let invalidateSearch = () => {};
 
@@ -364,6 +441,7 @@ export function initShell(options = {}) {
         try { activeSpokenAudio.pause(); } catch {}
       }
     }
+    syncRainAudio();
     if (notify) onSoundChange?.(soundOff);
   }
 
@@ -384,6 +462,7 @@ export function initShell(options = {}) {
   applyEra(currentEra, { notify: false });
   applyMotion(reducedMotion, { notify: false });
   applySound(soundOff, { notify: false });
+  applyRain(raining, { notify: false });
 
   function syncDemoLinks(v = currentViewerId) {
     if (!isDemo || !v) return;
@@ -720,6 +799,7 @@ export function initShell(options = {}) {
     getEra: () => currentEra,
     isReducedMotion: () => reducedMotion,
     isSoundOff: () => soundOff,
+    isRaining: () => raining,
     isKeyReady: () => keyReady,
     openKeyDialog,
     closeNavMenu,

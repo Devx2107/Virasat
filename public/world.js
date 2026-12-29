@@ -954,6 +954,163 @@ function drawGhatBoat(ctx,boat,now,chosenChar,discoOn,showHint,isReduced){
   }
 }
 
+function drawMarigoldToran(ctx,now){
+  ctx.save();
+  const sway=now?Math.sin(now/680)*1.2:0;
+  for(let i=0;i<=8;i++){
+    const tx=172+i*8;
+    const dip=Math.sin((i/8)*Math.PI)*5;
+    const ty=Math.round(62+dip+(i%2===0?sway*0.4:0));
+    block(ctx,tx-1,ty,3,4,i%2===0?'#48703e':'#5e8a4c');
+    block(ctx,tx-1,ty+2,3,3,i%3===0?'#ff9824':'#ffd24c');
+    if(i%4===0) block(ctx,tx,ty+5,2,3,'#e65a2a');
+  }
+  ctx.restore();
+}
+
+function drawSparrow(ctx,now){
+  const cycle=now?(now/1800)%6:1;
+  const x=Math.round(108+(cycle<3?cycle*8:(6-cycle)*8));
+  const hop=now&&Math.sin(now/180)>0.65?-2:0;
+  const peck=now&&cycle>2.6&&cycle<3.4?1:0;
+  const dir=cycle<3?1:-1;
+  const y=206+hop;
+  ctx.save();
+  ctx.globalAlpha=0.28;
+  block(ctx,x-3,208,6,2,'#2d241c');
+  ctx.globalAlpha=1;
+  block(ctx,x-3,y-2,6,3,'#7d5b42');
+  block(ctx,x-2,y-1,4,2,'#cbb392');
+  block(ctx,x+(dir>0?2:-4),y-4+peck,3,3,'#5c3f2c');
+  block(ctx,x+(dir>0?5:-5),y-3+peck,2,1,'#e6b347');
+  block(ctx,x+(dir>0?-4:2),y-2,2,1,'#4d3422');
+  ctx.restore();
+}
+
+function drawStationLife(ctx,now){
+  if(!now) return;
+  ctx.save();
+  // Rising soft white locomotive steam puffs
+  for(let i=0;i<5;i++){
+    const life=((now/110+i*14)%40)/40;
+    const sx=322-life*22+Math.sin(now/420+i)*3;
+    const sy=86-life*38;
+    ctx.globalAlpha=(1-life)*0.48;
+    oval(ctx,sx,sy,4+life*7,3+life*4,'#eef2f7');
+  }
+  // Soft pulsing golden locomotive headlight cone
+  const pulse=0.14+0.06*Math.sin(now/420);
+  ctx.globalAlpha=pulse;
+  ctx.fillStyle='#ffe29c';
+  shape(ctx,[[278,122],[210,104],[210,144]],'#ffe29c');
+  ctx.restore();
+}
+
+function drawShopLife(ctx,now){
+  ctx.save();
+  const cols=['#e05a47','#f2b749','#4c969b','#a86ea6','#5ea368'];
+  const flutter=now?Math.sin(now/340)*1.4:0;
+  // Festive bazaar bunting garland overhead across the shop lane
+  for(let x=104;x<296;x+=12){
+    const dip=Math.sin(((x-104)/192)*Math.PI)*7;
+    const y=Math.round(44+dip);
+    const sway=x%24===0?flutter:-flutter;
+    shape(ctx,[[x,y],[x+9,y],[x+4.5+sway,y+7]],cols[Math.floor((x-104)/12)%cols.length]);
+  }
+  // Subtle shimmering glint across silk bolts & gramophone corner
+  if(now){
+    const idx=Math.floor(now/480)%10;
+    const bx=142+(idx%5)*22;
+    const by=64+Math.floor(idx/5)*20;
+    ctx.globalAlpha=0.55;
+    block(ctx,bx+4,by+2,4,2,'#fff8d6');
+    block(ctx,bx+5,by+1,2,4,'#fff8d6');
+  }
+  ctx.restore();
+}
+
+function drawAtmosphere(ctx,now,era,visual){
+  const outdoor=visual!=='kitchen'&&visual!=='veranda';
+  // Sunlit diagonal morning sunbeams + drifting golden pollen
+  if(era==='afternoon'){
+    ctx.save();
+    for(const [sx,sw,alpha] of [[68,42,0.09],[176,56,0.11],[292,38,0.08]]){
+      ctx.fillStyle=`rgba(255,244,196,${alpha})`;
+      shape(ctx,[[sx,0],[sx+sw,0],[sx+sw-48,HEIGHT],[sx-48,HEIGHT]],`rgba(255,242,190,${alpha})`);
+    }
+    if(now){
+      for(let i=0;i<14;i++){
+        const px=((i*59)+(now*0.012))%WIDTH;
+        const py=((i*43)+Math.sin(now/900+i)*8+HEIGHT)%HEIGHT;
+        ctx.globalAlpha=0.45+0.35*Math.sin(now/480+i);
+        block(ctx,px,py,2,2,'#fff6cc');
+      }
+    }
+    ctx.restore();
+  }
+  // 1940s vintage film dust motes & warm sepia edge flicker
+  if(era==='1940s' && now){
+    ctx.save();
+    for(let i=0;i<10;i++){
+      const mx=(i*73+Math.sin(now/1100+i)*24+WIDTH)%WIDTH;
+      const my=(i*41+((now*0.018+i*19)%HEIGHT))%HEIGHT;
+      ctx.globalAlpha=0.22+(i%3)*0.06;
+      block(ctx,mx,my,1,i%4===0?3:1,'#f2dfb8');
+    }
+    ctx.restore();
+  }
+  // Occasional twilight shooting star across sky scenes
+  if(era==='twilight' && outdoor && now && ['courtyard','ghat','terrace','station','orchard'].includes(visual)){
+    const period=(now/1000)%9.5;
+    if(period<0.65){
+      const p=period/0.65;
+      const sx=60+p*210;
+      const sy=12+p*36;
+      ctx.save();
+      ctx.globalAlpha=(1-p)*0.85;
+      ctx.strokeStyle='#fff4cc';
+      ctx.lineWidth=1.5;
+      ctx.beginPath();
+      ctx.moveTo(sx,sy);
+      ctx.lineTo(sx-22,sy-4);
+      ctx.stroke();
+      block(ctx,sx-1,sy-1,2,2,'#ffffff');
+      ctx.restore();
+    }
+  }
+  // Global Monsoon Rain toggle (window.__virasatRain)
+  if(typeof window!=='undefined' && window.__virasatRain){
+    ctx.save();
+    ctx.fillStyle=outdoor?'rgba(28,46,74,0.20)':'rgba(28,42,64,0.08)';
+    ctx.fillRect(0,0,WIDTH,HEIGHT);
+    if(outdoor && now){
+      ctx.strokeStyle='rgba(196,232,255,0.50)';
+      ctx.lineWidth=1;
+      for(let i=0;i<44;i++){
+        const rx=((i*37)+(now*0.18))%(WIDTH+40)-20;
+        const ry=((i*53)+(now*0.36))%(HEIGHT+20)-10;
+        ctx.beginPath();
+        ctx.moveTo(rx,ry);
+        ctx.lineTo(rx-4,ry+13);
+        ctx.stroke();
+      }
+      // Expanding splash ripples on Ghat river or outdoor stones
+      ctx.strokeStyle='rgba(210,242,255,0.48)';
+      const count=visual==='ghat'?10:6;
+      for(let i=0;i<count;i++){
+        const p=((now/420)+i*0.37)%1;
+        const sx=36+((i*67)%328);
+        const sy=visual==='ghat'?(98+(i%5)*11):(142+(i%4)*22);
+        ctx.globalAlpha=(1-p)*0.55;
+        ctx.beginPath();
+        ctx.ellipse(sx,sy,2+p*7,1+p*2.5,0,0,Math.PI*2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+}
+
 export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>{},onPortal=()=>{},isActive=()=>true) {
   const ctx=canvas.getContext('2d');
   const bgs={};
@@ -1160,8 +1317,10 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
         ctx.restore();
       }
       drawTwinkleLights(ctx,now);
+      drawMarigoldToran(ctx,now);
       drawClothesline(ctx,now);
       drawBonfire(ctx,242,208,now);
+      drawSparrow(ctx,now);
       // Subtle proximity earshot ring around player when other relatives are in the courtyard
       if((state.peers||[]).some(p=>p.scene===scene)){
         ctx.save();
@@ -1172,30 +1331,66 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
         ctx.stroke();
         ctx.restore();
       }
+    } else if(visual==='station'){
+      drawStationLife(ctx,now);
+    } else if(visual==='lahore'){
+      drawShopLife(ctx,now);
     } else if(visual==='terrace'){
       drawTwinkleLights(ctx,now);
     } else if(visual==='kitchen'){
-      // Animated chulha hearth ember glow + gentle rising chai steam wisps
+      // Animated chulha hearth ember glow + rising chai steam + glinting copper pots
       const pulse=now?0.7+0.3*Math.sin(now/240):0.85;
       ctx.save();
-      ctx.globalAlpha=0.44*pulse;
+      ctx.globalAlpha=0.46*pulse;
       ctx.fillStyle='#ff9a3b';
-      ctx.beginPath();ctx.arc(63,112,13,0,Math.PI*2);ctx.fill();
+      ctx.beginPath();ctx.arc(63,112,18,0,Math.PI*2);ctx.fill();
+      ctx.globalAlpha=0.18*pulse;
+      ctx.beginPath();ctx.ellipse(63,144,34,12,0,0,Math.PI*2);ctx.fill();
       ctx.globalAlpha=1;
       block(ctx,58,111,10,3,'#ffd36e');
       if(now){
-        for(let i=0;i<3;i++){
-          const life=((now/90+i*11)%28)/28;
-          const sx=60+i*3+Math.sin(now/420+i)*3;
-          const sy=93-life*20;
-          ctx.globalAlpha=(1-life)*0.55;
+        for(let i=0;i<4;i++){
+          const life=((now/85+i*9)%30)/30;
+          const sx=59+i*2.5+Math.sin(now/420+i)*3;
+          const sy=93-life*24;
+          ctx.globalAlpha=(1-life)*0.58;
           block(ctx,sx,sy,3,2,'#fff7ea');
         }
+        // Subtle glint cycling across hanging copper pots
+        const glintPot=[298,324,350][Math.floor(now/700)%3];
+        ctx.globalAlpha=0.72;
+        block(ctx,glintPot-3,83,2,2,'#fff6d6');
       }
       ctx.restore();
     } else if(visual==='ghat'){
-      // Animated river water ripples, shimmering lamp reflections & gently floating golden diyas
+      // Glowing full moon & broken shimmering water reflection (when not Sunlit)
       ctx.save();
+      if(state.era!=='afternoon'){
+        const mx=204,my=28;
+        const mg=ctx.createRadialGradient(mx,my,4,mx,my,36);
+        mg.addColorStop(0,'rgba(255,244,200,0.44)');
+        mg.addColorStop(1,'rgba(255,232,168,0)');
+        ctx.fillStyle=mg;
+        ctx.fillRect(mx-36,0,72,68);
+        oval(ctx,mx,my,11,11,'#fff4cc');
+        oval(ctx,mx-3,my-2,3,3,'#f0dc9e');
+        oval(ctx,mx+4,my+3,2,2,'#f0dc9e');
+        for(let row=0;row<9;row++){
+          const ry=96+row*6;
+          const sway=now?Math.sin(now/600+row*1.1)*4:0;
+          const rw=Math.max(8,28-row*2+(now?Math.sin(now/450+row)*4:0));
+          ctx.globalAlpha=0.28-(row*0.018);
+          block(ctx,mx-rw/2+sway,ry,rw,2,'#ffe9a8');
+        }
+        ctx.globalAlpha=1;
+      }
+      // Tiny distant lantern boat drifting near far bank horizon
+      const dbx=now?((now*0.008)%380+10):142;
+      block(ctx,dbx-5,88,10,3,'#251f33');
+      ctx.globalAlpha=0.6;
+      block(ctx,dbx-1,85,2,2,'#ffd87a');
+      ctx.globalAlpha=1;
+      // Animated river water ripples, shimmering lamp reflections & gently floating golden diyas + marigold petals
       for(let i=0;i<8;i++){
         const rx=((i*53)+(now?now*0.014:0))%360+20;
         const ry=98+(i%5)*11;
@@ -1215,6 +1410,12 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
         ctx.globalAlpha=0.40;ctx.fillStyle='#ffbd4a';
         ctx.beginPath();ctx.arc(dx,dy,7,0,Math.PI*2);ctx.fill();
         ctx.globalAlpha=1;block(ctx,dx-2,dy,4,2,'#b85c3e');block(ctx,dx-1,dy-2,2,2,'#ffe9a3');
+      }
+      // Drifting marigold flower petals downstream
+      for(let i=0;i<7;i++){
+        const px=((i*61)+(now?now*0.018:0))%368+16;
+        const py=104+(i%5)*9+(now?Math.sin(now/800+i)*1.5:0);
+        block(ctx,px,py,2,1,i%2===0?'#ff9824':'#ffd24c');
       }
       ctx.restore();
     } else if(visual==='veranda'){
@@ -1356,10 +1557,11 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
       ctx.restore();
     } else if(state.era==='afternoon'){
       ctx.save();
-      ctx.fillStyle='rgba(255, 224, 162, 0.16)';
+      ctx.fillStyle='rgba(255, 224, 162, 0.14)';
       ctx.fillRect(0,0,WIDTH,HEIGHT);
       ctx.restore();
     }
+    drawAtmosphere(ctx,now,state.era||'twilight',visual);
 
     // Portal prompt detection
     let portal=null;

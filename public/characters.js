@@ -282,6 +282,20 @@ export function drawWorldCharacter(ctx, x, y, t, moving, facing, charId, label =
   } else {
     blockFn(ctx, x - 4, by - 25, 8, 7, c.hair);
   }
+  // Tiny royal crown for the player avatar whenever Golden Dadi is unlocked!
+  if (!label) {
+    let hasGolden = false;
+    try { hasGolden = localStorage.getItem('virasat_golden_dadi') === 'true'; } catch {}
+    if (hasGolden) {
+      const cy = c.style === 'dadi' || c.style === 'aunty' ? by - 31 : by - 29;
+      blockFn(ctx, x - 4, cy, 8, 3, '#b9770e');
+      blockFn(ctx, x - 3, cy + 1, 6, 1, '#ffd85b');
+      blockFn(ctx, x - 4, cy - 2, 2, 2, '#ffd85b');
+      blockFn(ctx, x - 1, cy - 3, 2, 3, '#ffd85b');
+      blockFn(ctx, x + 2, cy - 2, 2, 2, '#ffd85b');
+      blockFn(ctx, x - 1, cy + 1, 1, 1, '#e63946');
+    }
+  }
   if (label) {
     const discoColors = ['#ff6ad5', '#57f0ff', '#ffd85b', '#7eff9b', '#b88cff'];
     tagFn(ctx, label, x, by - 31, disco && t ? discoColors[Math.floor(t / 260) % discoColors.length] : '#f3e6c7', disco && t ? '#1b1428' : '#8b8064');

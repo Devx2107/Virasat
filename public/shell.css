@@ -2507,6 +2507,115 @@ body.is-disco-party .frame {
   animation: ui-groove 1.56s ease-in-out infinite;
 }
 
+/* Brass-corner filigree accent on main canvas stage + RPG scene-travel wipe */
+.frame::before,
+.frame::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  pointer-events: none;
+  border-radius: 17px;
+  z-index: 4;
+}
+.frame::before {
+  background:
+    linear-gradient(var(--gold), var(--gold)) top left / 22px 2.5px no-repeat,
+    linear-gradient(var(--gold), var(--gold)) top left / 2.5px 22px no-repeat,
+    linear-gradient(var(--gold), var(--gold)) top right / 22px 2.5px no-repeat,
+    linear-gradient(var(--gold), var(--gold)) top right / 2.5px 22px no-repeat;
+  opacity: 0.72;
+}
+.frame::after {
+  background:
+    linear-gradient(var(--gold), var(--gold)) bottom left / 22px 2.5px no-repeat,
+    linear-gradient(var(--gold), var(--gold)) bottom left / 2.5px 22px no-repeat,
+    linear-gradient(var(--gold), var(--gold)) bottom right / 22px 2.5px no-repeat,
+    linear-gradient(var(--gold), var(--gold)) bottom right / 2.5px 22px no-repeat;
+  opacity: 0.72;
+}
+
+.scene-wipe {
+  position: absolute;
+  inset: 5px;
+  border-radius: 12px;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  padding: 16px;
+  pointer-events: none;
+  background: var(--surface-overlay);
+  backdrop-filter: blur(4px);
+  color: var(--overlay-ink);
+  opacity: 0;
+}
+.scene-wipe-title {
+  font: 500 clamp(22px, 3vw, 32px)/1.12 var(--serif);
+  letter-spacing: -0.01em;
+}
+.scene-wipe-note {
+  font: 500 12px/1.35 var(--sans);
+  opacity: 0.82;
+}
+@keyframes scene-wipe-anim {
+  0% { opacity: 0; transform: scale(1.02); }
+  22% { opacity: 1; transform: scale(1); }
+  68% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.99); }
+}
+.scene-wipe.is-active {
+  animation: scene-wipe-anim 0.76s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Global Monsoon rain toggle active state */
+.rain-toggle[aria-pressed="true"] {
+  border-color: #7cc6f7 !important;
+  box-shadow: 0 0 0 2px rgba(124, 198, 247, 0.32), 0 0 14px rgba(124, 198, 247, 0.35);
+}
+
+/* Orbiting gold sparkle dust around Golden Dadi launcher */
+.dadi-launcher-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.dadi-gold-orbit {
+  display: none;
+  position: absolute;
+  inset: -12px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.dadi-widget.is-golden .dadi-gold-orbit {
+  display: block;
+  animation: dadi-orbit-spin 8.5s linear infinite;
+}
+.dadi-widget.is-golden.is-party .dadi-gold-orbit {
+  animation-duration: 3.4s;
+}
+.dadi-gold-orbit span {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff6c2;
+  box-shadow: 0 0 8px #ffd85b, 0 0 14px rgba(255, 200, 60, 0.85);
+}
+.dadi-gold-orbit span:nth-child(1) { top: 0; left: 50%; transform: translate(-50%, -50%); }
+.dadi-gold-orbit span:nth-child(2) { top: 24%; right: 4%; width: 4px; height: 4px; }
+.dadi-gold-orbit span:nth-child(3) { bottom: 24%; right: 4%; }
+.dadi-gold-orbit span:nth-child(4) { bottom: 0; left: 50%; transform: translate(-50%, 50%); width: 5px; height: 5px; }
+.dadi-gold-orbit span:nth-child(5) { bottom: 24%; left: 4%; width: 4px; height: 4px; }
+.dadi-gold-orbit span:nth-child(6) { top: 24%; left: 4%; }
+@keyframes dadi-orbit-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
 /* Golden Dadi trophy badge in chat header + royal metallic outlines */
 .dadi-golden-badge {
   display: inline-flex;
@@ -2563,7 +2672,8 @@ body.is-disco-party .frame {
   border-left: 3px solid #e6a926;
 }
 @media (prefers-reduced-motion: reduce) {
-  .dadi-widget.is-golden .dadi-launcher { animation: none; }
+  .dadi-widget.is-golden .dadi-launcher,
+  .dadi-widget.is-golden .dadi-gold-orbit { animation: none; }
 }
 
 /* Brief 3.2s rectangular floating welcome banner (on visit & sign-in) */
