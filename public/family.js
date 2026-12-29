@@ -4,7 +4,7 @@ import { familyMarkers } from './family-world.js';
 import { isFamilyMemoryPublished, publishFamilyMemory } from './family-save.js';
 import { createPrivateDraftWriter, readPrivateDraftPage, readVoiceBackupPreference, writeVoiceBackupPreference, savePrivateDraftAudio } from './family-drafts.js';
 import { clearFamilyPanelContent, createFamilyLive, familyInboxPageSize, quarantineSharedMemories, readFamilyInbox } from './family-live.js';
-import { familyQuestionQuery, memoryFields, questionPageSize, readLibraryPages, readLibraryRowsById, readQuestionReplies } from './family-library.js';
+import { familyQuestionQuery, memoryFields, questionPageSize, readLibraryPages, readLibraryRowsById, readQuestionReplies, saveInvestigationComparison } from './family-library.js';
 import { languages } from './languages.js';
 import { catalog, colors } from './model.js';
 
@@ -60,6 +60,7 @@ let draftListRequest = 0, draftListCursor = null, draftListBusy = false;
 let voicePreferenceRequest = 0, voiceBackupPreference = null, backupOperation = null;
 let memoryVersion = 0;
 let investigationVersion = 0;
+let memberVersion = 0;
 const pendingDiscoveries = new Set();
 let accessibleMemories = [];
 let accessibleArtwork = [];
@@ -689,7 +690,9 @@ function selectFamilyTab(tab, openDrawer = true, remember = true) {
   document.querySelectorAll('.fam-panel').forEach(panel => { panel.hidden = panel.id !== `fpanel-${tab}`; });
   if (tab === 'investigate') updateSelectedSourcesSummary();
   if (tab === 'inbox') refreshInbox();
-  if (tab === 'circle' && $('families').value) refreshSentInvites().catch(error => status(error.message));
+  if (tab === 'circle' && $('families').value) {
+    Promise.all([refreshMembers(), refreshSentInvites()]).catch(error => status(error.message));
+  }
   syncFamilyBack();
 }
 function focusFamilyItem(element) {
@@ -973,7 +976,7 @@ function clearFamilyContext() {
   memoryUpdateGeneration++;
   clearTimeout(memoryUpdateTimer);
   memoryUpdatePending = false;
-  questionVersion++; investigationVersion++;
+  questionVersion++; investigationVersion++; memberVersion++;
   live.stop();
   resetFamilyTabHistory();
   closeVoiceStudio(); clearQuestionVoice(); clearRecording(); clearPhotoDraft();
@@ -1101,10 +1104,13 @@ async function refreshPendingInvites() {
 async function refreshMembers() {
   const familyId = $('families').value, actor = user?.id;
   if (!familyId || !actor) return;
-  const members = checked(await client.rpc('virasat_family_people', { target_family: familyId }));
-  if (familyId !== $('families').value || actor !== user?.id) return;
+  const version = ++memberVersion;
+  const result = await client.rpc('virasat_family_people', { target_family: familyId });
+  if (version !== memberVersion || familyId !== $('families').value || actor !== user?.id) return;
+  const members = checked(result);
   const owner = members.some(member => member.user_id === actor && member.is_owner);
-  $('family-display-name').value = user.user_metadata?.family_display_name || '';
+  const name = $('family-display-name');
+  if (document.activeElement !== name) name.value = user.user_metadata?.family_display_name || '';
   $('family-members').replaceChildren(...members.map(member => {
     const row = document.createElement('p');
     row.id = `person-${member.user_id}`; row.tabIndex = -1;
@@ -1387,7 +1393,7 @@ async function switchFamily(nextFamily, newlyJoined = false) {
   const volatile = cloudDraft?.conflicted || (audioDraft && cloudDraft?.audioBackedUp !== audioDraft) ||
     recorder || captureStarting || photoDraft || questionVoice || $('investigation-title').value.trim() ||
     $('memories').querySelector('article form') ||
-    [...$('family-questions').querySelectorAll('form textarea')].some(field => field.value.trim());
+    [...document.querySelectorAll('#family-questions form textarea, #investigations .question-form textarea')].some(field => field.value.trim());
   if (volatile && !confirm('Switch families and discard unfinished changes in this tab? Backed-up drafts remain in Saved drafts.')) return false;
   if (newlyJoined || ![...familySelect.options].some(option => option.value === nextFamily)) {
     const families = checked(await client.from('virasat_families').select('id,name').order('created_at'));
@@ -1423,7 +1429,7 @@ $('compare-family').onclick = run(async () => {
 });
 async function refreshInvestigations(target = null) {
   const requestVersion = ++investigationVersion;
-  $('investigations').replaceChildren();
+  const ownList = $('investigations');
   $('shared-investigations').replaceChildren();
   const familyId = $('families').value, currentUser = user?.id;
   const ownFields = 'id,title,memory_ids,comparison,neutral_question';
@@ -1443,7 +1449,10 @@ async function refreshInvestigations(target = null) {
     if (match) shared.push(match);
   }
   if (requestVersion !== investigationVersion || !user || user.id !== currentUser || $('families').value !== familyId) return;
-  for (const investigation of rows) {
+  // Move each open composer so typed text, selection and pending submissions survive a refresh.
+  const focused = ownList.contains(document.activeElement) && document.activeElement.closest('.question-form')
+    ? document.activeElement : null;
+  const cards = rows.map(investigation => {
     const item = document.createElement('div'); item.tabIndex = -1;
     item.id = investigation.id ? `investigation-${investigation.id}` : `shared-investigation-${investigation.investigation_id}`;
     const title = document.createElement('span'); title.textContent = investigation.title + ' ';
@@ -1453,8 +1462,12 @@ async function refreshInvestigations(target = null) {
     saveResult.onclick = run(async () => {
       const result = currentComparison;
       if (!result || result.familyId !== familyId || result.version !== memoryVersion || JSON.stringify(result.memoryIds) !== JSON.stringify([...investigation.memory_ids].sort())) throw new Error('Compare this investigation’s sources first.');
-      checked(await client.from('virasat_investigations').update({ comparison: result.comparison, neutral_question: result.neutralQuestion }).eq('id', investigation.id).select('id').single());
-      await refreshInvestigations(); status('AI result saved to this investigation.');
+      const current = () => user?.id === currentUser && $('families').value === familyId;
+      const saved = await saveInvestigationComparison(client, investigation, result);
+      if (!current()) return;
+      if (!saved && currentComparison === result) currentComparison = null;
+      await refreshInvestigations();
+      if (current()) status(saved ? 'AI result saved to this investigation.' : 'This investigation changed or is unavailable. Compare its current sources before saving.');
     });
     const resultText = document.createElement('p');
     if (investigation.comparison) resultText.textContent = `${investigation.comparison}\n\nQuestion to explore: ${investigation.neutral_question || ''}`;
@@ -1488,8 +1501,13 @@ async function refreshInvestigations(target = null) {
       });
       item.append(form); field.focus();
     };
-    item.append(title, open, saveResult, share, ask, remove, resultText); $('investigations').append(item);
-  }
+    item.append(title, open, saveResult, share, ask, remove, resultText);
+    const composer = $(item.id)?.querySelector('.question-form');
+    if (composer) item.append(composer);
+    return item;
+  });
+  ownList.replaceChildren(...cards);
+  if (focused?.isConnected) focused.focus({ preventScroll: true });
   for (const investigation of shared) {
     const item = document.createElement('div'); item.tabIndex = -1;
     item.id = investigation.id ? `investigation-${investigation.id}` : `shared-investigation-${investigation.investigation_id}`;

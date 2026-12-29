@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { familyQuestionQuery, readLibraryPages, readLibraryRowsById, readQuestionReplies } from '../public/family-library.js';
+import { createClient } from '@supabase/supabase-js';
+import { familyQuestionQuery, readLibraryPages, readLibraryRowsById, readQuestionReplies, saveInvestigationComparison } from '../public/family-library.js';
 
 const created_at = '2026-12-29T10:12:00.000+00:00';
 const records = length => Array.from({ length }, (_, index) => ({
@@ -41,6 +42,29 @@ test('metadata lookups read every ID in bounded batches without duplicates', asy
   } });
   assert.deepEqual((await readLibraryRowsById(makeQuery, 'memory_id', [...ids, ids[0]])).map(row => row.memory_id), ids);
   assert.deepEqual(batches, [24, 24, 10]);
+});
+
+test('saving an investigation comparison matches the exact stored source array', async () => {
+  const first = '00000000-0000-4000-8000-000000000001';
+  const second = '00000000-0000-4000-8000-000000000002';
+  const investigation = { id: '00000000-0000-4000-8000-000000000003', memory_ids: [second, first] };
+  const result = { comparison: 'Two perspectives', neutralQuestion: 'What happened next?' };
+  let storedSources = `{${second},${first}}`;
+  const client = createClient('https://example.supabase.co', 'fixture', {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: async (url, request) => {
+      const api = new URL(url);
+      assert.equal(api.pathname, '/rest/v1/virasat_investigations');
+      assert.equal(request.method, 'PATCH');
+      assert.equal(api.searchParams.get('id'), `eq.${investigation.id}`);
+      assert.equal(api.searchParams.get('memory_ids'), `eq.{${second},${first}}`);
+      assert.deepEqual(JSON.parse(request.body), { comparison: result.comparison, neutral_question: result.neutralQuestion });
+      return Response.json(api.searchParams.get('memory_ids') === `eq.${storedSources}` ? [{ id: investigation.id }] : []);
+    } },
+  });
+  assert.deepEqual(await saveInvestigationComparison(client, investigation, result), { id: investigation.id });
+  storedSources = `{${second},${first},00000000-0000-4000-8000-000000000004}`;
+  assert.equal(await saveInvestigationComparison(client, investigation, result), null);
 });
 
 test('family questions bound embedded replies and older replies can be read by thread', async () => {

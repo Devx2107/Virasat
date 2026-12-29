@@ -32,6 +32,16 @@ export async function readLibraryRowsById(makeQuery, column, ids) {
   return rows;
 }
 
+export async function saveInvestigationComparison(client, investigation, result) {
+  // Compare the stored UUID array in its original order as part of the update.
+  const { data, error } = await client.from('virasat_investigations')
+    .update({ comparison: result.comparison, neutral_question: result.neutralQuestion })
+    .eq('id', investigation.id).eq('memory_ids', `{${investigation.memory_ids.join(',')}}`)
+    .select('id').maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
 export function familyQuestionQuery(client, familyId) {
   return client.from('virasat_family_questions')
     .select(`id,family_id,asked_by,question,created_at,replies:virasat_family_question_replies(${replyFields})`)
