@@ -1035,7 +1035,7 @@ function drawBonfireFrame(ctx, w, h, tick) {
     ctx.fillRect(lx - 1, ly, 2, 2);
   });
 
-  // Cozy woven charpai (left edge) & clay matka (right edge)
+  // Cozy woven charpai (left edge) & clay matka (right edge) + steaming steel chai glasses!
   ctx.fillStyle = '#5c3c26';
   ctx.fillRect(36, 70, 3, 10); ctx.fillRect(68, 70, 3, 10);
   ctx.fillStyle = '#8b5e3c';
@@ -1044,6 +1044,18 @@ function drawBonfireFrame(ctx, w, h, tick) {
   ctx.fillRect(36, 65, 36, 5);
   ctx.fillStyle = '#9e4b45';
   ctx.fillRect(38, 66, 32, 3);
+  // Two tiny steaming steel chai tumblers on the charpai corner
+  for (const gx of [46, 53]) {
+    ctx.fillStyle = '#cfd8df'; ctx.fillRect(gx, 60, 4, 5);
+    ctx.fillStyle = '#a46438'; ctx.fillRect(gx + 1, 61, 2, 1);
+    if (!reduced) {
+      const st = ((tick + gx) % 24) / 24;
+      ctx.globalAlpha = (1 - st) * 0.55;
+      ctx.fillStyle = '#fff8ec';
+      ctx.fillRect(gx + 1, Math.round(58 - st * 8), 2, 2);
+      ctx.globalAlpha = 1;
+    }
+  }
   // Terracotta matka on right
   ctx.fillStyle = '#a4573a';
   ctx.beginPath(); ctx.ellipse(274, 73, 7, 6, 0, 0, Math.PI * 2); ctx.fill();
@@ -1056,6 +1068,11 @@ function drawBonfireFrame(ctx, w, h, tick) {
   ctx.beginPath(); ctx.arc(84, 73, 12, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#c4923e'; ctx.fillRect(82, 70, 4, 6);
   ctx.fillStyle = '#fff0b2'; ctx.fillRect(83, 71, 2, 3);
+  // Clickable brass firewood flash when tossed!
+  if (bonfireBurst > 0) {
+    ctx.fillStyle = `rgba(255, 224, 130, ${(bonfireBurst * 0.26).toFixed(2)})`;
+    ctx.beginPath(); ctx.ellipse(cx, cy, 86, 36, 0, 0, Math.PI * 2); ctx.fill();
+  }
 
   // Warm radial firelight pool
   const glowR = (lit ? 68 : 44) * intensity + (reduced ? 0 : Math.sin(tick * 0.16) * 4);
@@ -1127,8 +1144,16 @@ function drawBonfireFrame(ctx, w, h, tick) {
   ctx.fillStyle = '#fff0b2';
   ctx.fillRect(cx - 2, cy - Math.max(3, Math.round(fHeight * 0.55)), 4, Math.max(2, Math.round(fHeight * 0.45)));
 
-  // Gentle curling embers & rising wisps (always alive when not reduced!)
+  // Gentle curling smoke wisps & embers (always alive when not reduced!)
   if (!reduced) {
+    for (let i = 0; i < 4; i++) {
+      const life = ((tick * 0.75 + i * 21) % 60) / 60;
+      const sx = Math.round(cx + Math.sin(tick * 0.05 + i * 1.9) * (3 + life * 10));
+      const sy = Math.round(cy - 18 - life * 48);
+      ctx.globalAlpha = (1 - life) * 0.24;
+      ctx.fillStyle = '#dcd7d0';
+      ctx.fillRect(sx, sy, 4 + Math.floor(life * 4), 3 + Math.floor(life * 2));
+    }
     for (let i = 0; i < (lit ? 9 : 5); i++) {
       const life = ((tick * 1.35 + i * 17) % 48) / 48;
       const sx = Math.round(cx + Math.sin(tick * 0.09 + i * 2.1) * (5 + life * 14));
@@ -1138,6 +1163,31 @@ function drawBonfireFrame(ctx, w, h, tick) {
       ctx.fillRect(sx, sy, i % 3 === 0 ? 1 : 2, i % 3 === 0 ? 1 : 2);
     }
     ctx.globalAlpha = 1;
+  }
+
+  // Extra spark crackle burst particles tossed on click!
+  for (let i = bonfireSparks.length - 1; i >= 0; i--) {
+    const sp = bonfireSparks[i];
+    sp.x += sp.vx;
+    sp.y += sp.vy;
+    sp.vy += 0.14;
+    sp.life -= 0.04;
+    if (sp.life <= 0) { bonfireSparks.splice(i, 1); continue; }
+    ctx.globalAlpha = sp.life;
+    ctx.fillStyle = sp.col;
+    ctx.fillRect(Math.round(sp.x), Math.round(sp.y), 2, 2);
+  }
+  ctx.globalAlpha = 1;
+  if (bonfireBurst > 0) bonfireBurst = Math.max(0, bonfireBurst - 0.06);
+
+  // Subtle Diwali row of clay diyas along courtyard low wall
+  if (window.__virasatDiwali) {
+    for (let dx = 52; dx <= 268; dx += 36) {
+      ctx.fillStyle = '#b85c3e'; ctx.fillRect(dx - 2, 41, 4, 2);
+      ctx.fillStyle = 'rgba(255,204,96,0.36)';
+      ctx.beginPath(); ctx.arc(dx, 39, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffe9a3'; ctx.fillRect(dx - 1, 39, 2, 2);
+    }
   }
 
   // Front-row & side figures (in front of firepit)
@@ -1162,12 +1212,34 @@ function drawBonfireFrame(ctx, w, h, tick) {
   }
 }
 
+const bonfireSparks = [];
+let bonfireBurst = 0;
+
 (() => {
   const canvas = $('bonfire-canvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.imageSmoothingEnabled = false;
+  canvas.style.cursor = 'pointer';
+  canvas.title = 'Click the fire to toss crackling sparks!';
+  canvas.addEventListener('click', () => {
+    bonfireBurst = 1;
+    const cx = canvas.width / 2;
+    const cy = 84;
+    for (let i = 0; i < 18; i++) {
+      const a = -Math.PI * 0.15 - Math.random() * Math.PI * 0.7;
+      const s = 1.6 + Math.random() * 2.8;
+      bonfireSparks.push({
+        x: cx + (Math.random() - 0.5) * 14,
+        y: cy,
+        vx: Math.cos(a) * s,
+        vy: Math.sin(a) * s - 0.8,
+        life: 1,
+        col: i % 3 === 0 ? '#fff5b8' : (i % 2 === 0 ? '#ffd256' : '#ff7b36'),
+      });
+    }
+  });
   let tick = 0;
   let lastDraw = 0;
   function loop(ts) {

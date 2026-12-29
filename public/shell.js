@@ -185,10 +185,12 @@ export function initShell(options = {}) {
   let reducedMotion = readPref('virasat_motion', 'false') === 'true';
   let soundOff = readPref('virasat_sound', 'false') === 'true';
   let raining = readPref('virasat_rain', 'false') === 'true';
+  let diwali = readPref('virasat_diwali', 'false') === 'true';
   let rainCtx = null;
   let rainGain = null;
   let rainSource = null;
   window.__virasatRain = raining;
+  window.__virasatDiwali = diwali;
 
   function syncRainAudio() {
     if (!raining || soundOff) {
@@ -231,6 +233,7 @@ export function initShell(options = {}) {
   }
 
   let rainBtn = null;
+  let diwaliBtn = null;
   const topControlsEl = document.querySelector('.top-controls');
   if (topControlsEl && !document.getElementById('toggle-rain')) {
     rainBtn = document.createElement('button');
@@ -245,6 +248,33 @@ export function initShell(options = {}) {
     if (motionBtn && motionBtn.parentNode === topControlsEl) motionBtn.before(rainBtn);
     else topControlsEl.appendChild(rainBtn);
   }
+  if (topControlsEl && !document.getElementById('toggle-diwali')) {
+    diwaliBtn = document.createElement('button');
+    diwaliBtn.type = 'button';
+    diwaliBtn.id = 'toggle-diwali';
+    diwaliBtn.className = 'emoji-toggle diwali-toggle';
+    diwaliBtn.setAttribute('aria-pressed', String(diwali));
+    diwaliBtn.textContent = '🪔';
+    diwaliBtn.title = diwali ? 'Diwali lantern night ON (click to dim)' : 'Toggle Diwali lantern night';
+    diwaliBtn.setAttribute('aria-label', diwaliBtn.title);
+    const anchor = document.getElementById('toggle-rain') || document.getElementById('toggle-motion');
+    if (anchor && anchor.parentNode === topControlsEl) anchor.before(diwaliBtn);
+    else topControlsEl.appendChild(diwaliBtn);
+  }
+
+  function applyDiwali(next, { notify = true } = {}) {
+    diwali = Boolean(next);
+    window.__virasatDiwali = diwali;
+    document.documentElement.dataset.diwali = String(diwali);
+    writePref('virasat_diwali', String(diwali));
+    if (diwaliBtn) {
+      diwaliBtn.setAttribute('aria-pressed', String(diwali));
+      diwaliBtn.title = diwali ? 'Diwali lantern night ON (click to dim)' : 'Toggle Diwali lantern night';
+      diwaliBtn.setAttribute('aria-label', diwaliBtn.title);
+    }
+    if (notify) window.dispatchEvent(new CustomEvent('virasat:diwali-change', { detail: diwali }));
+  }
+  diwaliBtn?.addEventListener('click', () => applyDiwali(!diwali, { notify: true }));
 
   function applyRain(next, { notify = true } = {}) {
     raining = Boolean(next);
@@ -463,6 +493,7 @@ export function initShell(options = {}) {
   applyMotion(reducedMotion, { notify: false });
   applySound(soundOff, { notify: false });
   applyRain(raining, { notify: false });
+  applyDiwali(diwali, { notify: false });
 
   function syncDemoLinks(v = currentViewerId) {
     if (!isDemo || !v) return;
@@ -800,6 +831,7 @@ export function initShell(options = {}) {
     isReducedMotion: () => reducedMotion,
     isSoundOff: () => soundOff,
     isRaining: () => raining,
+    isDiwali: () => diwali,
     isKeyReady: () => keyReady,
     openKeyDialog,
     closeNavMenu,

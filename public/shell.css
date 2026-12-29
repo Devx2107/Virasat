@@ -2570,10 +2570,67 @@ body.is-disco-party .frame {
   animation: scene-wipe-anim 0.76s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Global Monsoon rain toggle active state */
+/* Global Monsoon rain & Diwali lantern toggle active states */
 .rain-toggle[aria-pressed="true"] {
   border-color: #7cc6f7 !important;
   box-shadow: 0 0 0 2px rgba(124, 198, 247, 0.32), 0 0 14px rgba(124, 198, 247, 0.35);
+}
+.diwali-toggle[aria-pressed="true"] {
+  border-color: #ffae42 !important;
+  box-shadow: 0 0 0 2px rgba(255, 174, 66, 0.38), 0 0 18px rgba(255, 148, 42, 0.52);
+  background: rgba(255, 174, 66, 0.18) !important;
+}
+
+/* Sepia "Thread of Memory" vertical timeline connecting accounts on /stories */
+.sp-story-card .acct {
+  position: relative;
+  margin-left: 14px;
+  padding-left: 14px;
+  border-left: 2px solid var(--line-gold);
+}
+.sp-story-card .acct::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 14px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--gold);
+  border: 2px solid var(--surface-solid);
+  box-shadow: 0 0 0 1px var(--line-gold);
+}
+
+/* Wax-seal heritage accents & golden reveal rays on /capsules */
+.cap-sealed {
+  position: relative;
+  padding-left: 38px;
+}
+.cap-sealed::before {
+  content: '✦';
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: #ffe9b2;
+  background: radial-gradient(circle at 35% 32%, #c94c42, #7a2320 72%);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.34), inset 0 1px 2px rgba(255, 224, 150, 0.35);
+}
+@keyframes wax-reveal-glow {
+  0% { box-shadow: 0 0 0 0 rgba(255, 212, 96, 0.55); transform: scale(0.99); }
+  50% { box-shadow: 0 0 26px 4px rgba(255, 212, 96, 0.25); transform: scale(1); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 212, 96, 0); transform: scale(1); }
+}
+.cap-secret {
+  border: 1.5px solid var(--gold) !important;
+  animation: wax-reveal-glow 1.2s ease-out both;
 }
 
 /* Orbiting gold sparkle dust around Golden Dadi launcher */

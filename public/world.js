@@ -1003,6 +1003,51 @@ function drawStationLife(ctx,now){
   ctx.globalAlpha=pulse;
   ctx.fillStyle='#ffe29c';
   shape(ctx,[[278,122],[210,104],[210,144]],'#ffe29c');
+  ctx.globalAlpha=1;
+
+  // Passing vintage Indian Railways express train along foreground rail tracks (~18s cycle)
+  const cycle=((now/1000)+14)%18;
+  if(cycle<7.2){
+    const tx=Math.round(-310+(cycle/7.2)*(WIDTH+620));
+    const ty=194;
+    // Soft locomotive headlight beam sweeping forward
+    ctx.globalAlpha=0.22;
+    shape(ctx,[[tx+290,ty+14],[tx+356,ty+2],[tx+356,ty+30]],'#ffe4a0');
+    ctx.globalAlpha=1;
+    // Three vintage cream-and-forest-green passenger carriages + engine
+    for(let c=0;c<3;c++){
+      const cx=tx+c*74;
+      block(ctx,cx,ty,70,26,'#315249');
+      block(ctx,cx-1,ty-2,72,4,'#223832');
+      block(ctx,cx,ty+17,70,3,'#d9b468');
+      block(ctx,cx,ty+25,70,3,'#1e2321');
+      for(let wx=cx+8;wx<cx+60;wx+=15){
+        block(ctx,wx,ty+6,10,8,'#ffdf94');
+        block(ctx,wx+1,ty+7,8,6,'#fff4cb');
+      }
+      // Red tail lamp on rear carriage
+      if(c===0){
+        block(ctx,cx-2,ty+10,3,4,'#ff4a4a');
+      }
+      // Coupler link
+      block(ctx,cx+70,ty+20,4,2,'#1e2321');
+    }
+    // Engine cab & dark smokestack
+    const ex=tx+222;
+    block(ctx,ex,ty-2,68,28,'#2a3b38');
+    block(ctx,ex+44,ty-10,8,10,'#1f2927');
+    block(ctx,ex+4,ty-4,24,26,'#9e4b45');
+    block(ctx,ex+8,ty+2,16,9,'#ffe8a3');
+    block(ctx,ex,ty+16,68,3,'#e0b454');
+    block(ctx,ex+66,ty+8,4,6,'#fff4ba');
+    // Drifting smoke puffs behind engine chimney
+    for(let s=0;s<4;s++){
+      const sp=((now/90)+s*0.25)%1;
+      ctx.globalAlpha=(1-sp)*0.44;
+      oval(ctx,ex+46-sp*34,ty-14-sp*16,4+sp*6,3+sp*3,'#eef2f7');
+    }
+    ctx.globalAlpha=1;
+  }
   ctx.restore();
 }
 
@@ -1078,6 +1123,63 @@ function drawAtmosphere(ctx,now,era,visual){
       ctx.restore();
     }
   }
+  // Global Diwali / Festival Lantern Night toggle (window.__virasatDiwali)
+  if(typeof window!=='undefined' && window.__virasatDiwali){
+    ctx.save();
+    // Subtle warm golden festive wash
+    ctx.fillStyle='rgba(255,156,56,0.06)';
+    ctx.fillRect(0,0,WIDTH,HEIGHT);
+    // Flickering row of clay diyas lining each room's iconic ledge
+    const diyaRow=visual==='courtyard'?[[92,99],[124,99],[156,99],[244,99],[276,99],[308,99]]
+      :visual==='ghat'?[[88,155],[124,155],[160,155],[196,155],[232,155],[268,155]]
+      :visual==='lahore'?[[140,106],[164,106],[188,106],[212,106],[236,106],[260,106]]
+      :visual==='terrace'?[[32,98],[88,98],[144,98],[200,98],[256,98],[312,98],[368,98]]
+      :visual==='station'?[[46,186],[98,186],[150,186],[202,186],[254,186]]
+      :[[116,122],[168,122],[232,122],[284,122]];
+    for(const [i,[dx,dy]] of diyaRow.entries()){
+      const f=now?0.75+0.25*Math.sin(now/180+i*1.9):0.9;
+      ctx.globalAlpha=0.38*f;
+      ctx.fillStyle='#ffbd4a';
+      ctx.beginPath();ctx.arc(dx,dy-2,7,0,Math.PI*2);ctx.fill();
+      ctx.globalAlpha=1;
+      block(ctx,dx-2,dy,4,2,'#b85c3e');
+      block(ctx,dx-1,dy-2,2,2,'#ffe9a3');
+    }
+    // Warm glowing sky lanterns drifting upward on outdoor scenes
+    if(outdoor && now){
+      for(let i=0;i<6;i++){
+        const p=((now/5500)+i*0.18)%1;
+        const lx=48+i*58+Math.sin(now/900+i*2.1)*12;
+        const ly=128-p*140;
+        if(ly>-16 && ly<HEIGHT){
+          ctx.globalAlpha=0.32*(1-p*0.4);
+          ctx.fillStyle='#ffae42';
+          ctx.beginPath();ctx.arc(lx,ly,9,0,Math.PI*2);ctx.fill();
+          ctx.globalAlpha=0.92;
+          block(ctx,lx-2,ly-3,5,6,'#ffbe54');
+          block(ctx,lx-1,ly-1,3,3,'#fff3bd');
+        }
+      }
+      // Soft distant pixel fireworks blooming behind skyline!
+      const fwCols=[['#ffd85b','#ff9c2a'],['#ff6ad5','#fff0b8'],['#57f0ff','#ffe5a5'],['#7eff9b','#ffd85b']];
+      for(let f=0;f<2;f++){
+        const cyc=((now/1000)+f*2.2)%4.4;
+        if(cyc<1.35){
+          const p=cyc/1.35;
+          const fx=f===0?116:286;
+          const fy=f===0?38:32;
+          const [c1,c2]=fwCols[(Math.floor(now/4400)+f)%fwCols.length];
+          for(let s=0;s<10;s++){
+            const ang=(s/10)*Math.PI*2;
+            const r=p*22;
+            ctx.globalAlpha=(1-p)*0.9;
+            block(ctx,fx+Math.cos(ang)*r,fy+Math.sin(ang)*r,2,2,s%2===0?c1:c2);
+          }
+        }
+      }
+    }
+    ctx.restore();
+  }
   // Global Monsoon Rain toggle (window.__virasatRain)
   if(typeof window!=='undefined' && window.__virasatRain){
     ctx.save();
@@ -1129,6 +1231,45 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
   let activeVisual='courtyard';
   let activeScene='courtyard';
   let portalHandler=null;
+  const footsteps=[];
+  const customDiyas=[];
+  const bellRings=[];
+  const kettleSparks=[];
+  let kettleWobble=0;
+  let swingAngle=0;
+  let swingVel=0;
+  let lastStepAt=0;
+  let bellAudioCtx=null;
+  function ringAartiBell(bx,by,soundOff=false){
+    bellRings.push({x:bx,y:by,r:4,life:1});
+    bellRings.push({x:bx,y:by,r:1,life:0.85});
+    if(soundOff) return;
+    const AC=typeof window!=='undefined'&&(window.AudioContext||window.webkitAudioContext);
+    if(!AC) return;
+    try{
+      if(!bellAudioCtx) bellAudioCtx=new AC();
+      if(bellAudioCtx.state==='suspended') bellAudioCtx.resume().catch(()=>{});
+      const t0=bellAudioCtx.currentTime;
+      for(const [freq,gainV,dur] of [[528,0.10,1.45],[1056,0.04,0.95],[1584,0.02,0.55]]){
+        const osc=bellAudioCtx.createOscillator();
+        const g=bellAudioCtx.createGain();
+        osc.type='sine';
+        osc.frequency.setValueAtTime(freq,t0);
+        g.gain.setValueAtTime(gainV,t0);
+        g.gain.exponentialRampToValueAtTime(0.0008,t0+dur);
+        osc.connect(g).connect(bellAudioCtx.destination);
+        osc.start(t0);osc.stop(t0+dur+0.02);
+      }
+    }catch{}
+  }
+  function burstKitchenSteam(){
+    kettleWobble=1;
+    for(let i=0;i<14;i++){
+      const a=-Math.PI*0.2-Math.random()*Math.PI*0.6;
+      const sp=0.6+Math.random()*1.4;
+      kettleSparks.push({x:63+(Math.random()-0.5)*10,y:92,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-0.4,life:1,isSteam:i%3!==0});
+    }
+  }
   const player={
     x:204,y:188,facing:'down',
     setDirection(dx=0,dy=0){
@@ -1191,6 +1332,25 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
           boat.autoCruise=false;
           return true;
         }
+        // Click Brass Aarti Bell to chime & emit golden soundwave rings!
+        if(Math.hypot(sx-236,sy-186)<24){
+          ringAartiBell(236,184,Boolean(readState()?.soundOff));
+          return false;
+        }
+        // Click open river water to float your own glowing clay diya!
+        if(sy>=94 && sy<=150 && sx>=46 && sx<=354){
+          if(customDiyas.length>=14) customDiyas.shift();
+          customDiyas.push({x:sx,y:sy,born:performance.now(),phase:Math.random()*Math.PI*2});
+          return true;
+        }
+      }
+      if(activeVisual==='courtyard' && Math.hypot(sx-133,sy-164)<24){
+        swingVel=0.14;
+        return false;
+      }
+      if(activeVisual==='kitchen' && ((sx>=44 && sx<=88 && sy>=86 && sy<=124) || Math.hypot(sx-108,sy-148)<22)){
+        burstKitchenSteam();
+        return false;
       }
       if(activeScene==='lahore' && portalHandler){
         if(sx>=36 && sx<=106 && sy>=52 && sy<=136){
@@ -1227,6 +1387,10 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
       lastScene=scene;
       moveTarget=null;
       resetBoat();
+      footsteps.length=0;
+      customDiyas.length=0;
+      bellRings.length=0;
+      kettleSparks.length=0;
       cloudClearTime.clear();
       player.x=scene==='station'?60:scene==='lahore'?200:204;
       player.y=scene==='station'?154:scene==='lahore'?196:188;
@@ -1294,6 +1458,14 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
         const ny=Math.max(minY,Math.min(maxY,player.y+dy*speed/norm));
         if(!blocked(nx,player.y))player.x=nx;
         if(!blocked(player.x,ny))player.y=ny;
+        if(time-lastStepAt>115 && !(reduced||Boolean(state.reducedMotion))){
+          lastStepAt=time;
+          let hasGold=false;
+          try{hasGold=localStorage.getItem('virasat_golden_dadi')==='true';}catch{}
+          const kind=hasGold?'gold':(typeof window!=='undefined'&&window.__virasatRain?'rain':'dust');
+          if(footsteps.length>26) footsteps.shift();
+          footsteps.push({x:player.x+(Math.random()-0.5)*5,y:player.y+1,life:1,kind});
+        }
         if(time-lastSend>90){
           lastSend=time;
           onMove({scene,x:Math.round(player.x),y:Math.round(player.y),facing:player.facing});
@@ -1321,6 +1493,19 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
       drawClothesline(ctx,now);
       drawBonfire(ctx,242,208,now);
       drawSparrow(ctx,now);
+      // Rocking blue cloth swing rope & arc highlight when clicked!
+      if(Math.abs(swingAngle)>0.004 || Math.abs(swingVel)>0.002){
+        swingVel-=swingAngle*0.04;
+        swingVel*=0.94;
+        swingAngle+=swingVel;
+        const sx=133+Math.sin(swingAngle)*10;
+        ctx.save();
+        ctx.strokeStyle='#ffe29c';
+        ctx.globalAlpha=0.7;
+        ctx.beginPath();ctx.moveTo(126,138);ctx.lineTo(sx-4,167);ctx.moveTo(140,138);ctx.lineTo(sx+4,167);ctx.stroke();
+        block(ctx,sx-6,166,12,3,'#5c93a8');
+        ctx.restore();
+      }
       // Subtle proximity earshot ring around player when other relatives are in the courtyard
       if((state.peers||[]).some(p=>p.scene===scene)){
         ctx.save();
@@ -1360,6 +1545,19 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
         const glintPot=[298,324,350][Math.floor(now/700)%3];
         ctx.globalAlpha=0.72;
         block(ctx,glintPot-3,83,2,2,'#fff6d6');
+      }
+      // Clicked chulha / kettle wobble & burst of fragrant steam + spice sparkles!
+      if(kettleWobble>0.02){
+        const wx=Math.sin(now/40)*2*kettleWobble;
+        oval(ctx,63+wx,100,12,5,'#e0b868');
+        kettleWobble=Math.max(0,kettleWobble-0.04);
+      }
+      for(let i=kettleSparks.length-1;i>=0;i--){
+        const p=kettleSparks[i];
+        p.x+=p.vx;p.y+=p.vy;p.life-=0.028;
+        if(p.life<=0){kettleSparks.splice(i,1);continue;}
+        ctx.globalAlpha=p.life;
+        block(ctx,p.x,p.y,p.isSteam?3:2,p.isSteam?3:2,p.isSteam?'#fff8ee':'#ffd256');
       }
       ctx.restore();
     } else if(visual==='ghat'){
@@ -1416,6 +1614,27 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
         const px=((i*61)+(now?now*0.018:0))%368+16;
         const py=104+(i%5)*9+(now?Math.sin(now/800+i)*1.5:0);
         block(ctx,px,py,2,1,i%2===0?'#ff9824':'#ffd24c');
+      }
+      // Visitor-floated custom clay diyas released by clicking the Ghat river!
+      for(const d of customDiyas){
+        const dx=d.x+(now?((time-d.born)*0.008):0);
+        const dy=d.y+(now?Math.sin(now/700+d.phase)*1.6:0);
+        if(dx>WIDTH+12) d.x=-8;
+        ctx.globalAlpha=0.45;ctx.fillStyle='#ffbd4a';
+        ctx.beginPath();ctx.arc(dx,dy,9,0,Math.PI*2);ctx.fill();
+        ctx.globalAlpha=1;block(ctx,dx-3,dy,6,2,'#b85c3e');block(ctx,dx-1,dy-3,2,3,'#fff0b2');
+      }
+      // Expanding golden soundwave rings from clicking the Brass Aarti Bell!
+      for(let i=bellRings.length-1;i>=0;i--){
+        const b=bellRings[i];
+        b.r+=0.9;b.life-=0.025;
+        if(b.life<=0){bellRings.splice(i,1);continue;}
+        ctx.globalAlpha=b.life;
+        ctx.strokeStyle='#ffe28a';
+        ctx.lineWidth=1.5;
+        ctx.beginPath();
+        ctx.ellipse(b.x,b.y,b.r,b.r*0.55,0,0,Math.PI*2);
+        ctx.stroke();
       }
       ctx.restore();
     } else if(visual==='veranda'){
@@ -1474,6 +1693,16 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
             ctx.beginPath();
             ctx.ellipse(Math.round(item.x),Math.round(item.y-2),catalog[item.kind].radius+12*settle+6,8+4*settle,0,0,Math.PI*2);
             ctx.fill();
+            // Floating sepia Polaroid flash rising off newly revealed memory clue!
+            if(revealAge<1150){
+              const pp=revealAge/1150;
+              const py=Math.round(item.y-26-pp*18);
+              ctx.globalAlpha=(1-pp)*0.95;
+              block(ctx,item.x-8,py,16,18,'#faf1dc');
+              block(ctx,item.x-6,py+2,12,11,'#6f563e');
+              block(ctx,item.x-4,py+4,8,7,'#c49a68');
+              block(ctx,item.x-1,py+6,2,2,'#ffe9a8');
+            }
             ctx.restore();
           }
           if(item.replyCount>0){
@@ -1540,6 +1769,26 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
     }
     if(!(boat.riding && visual==='ghat')){
       actors.push({y:player.y,draw:()=>drawWorldCharacter(ctx,Math.round(player.x),Math.round(player.y),now,Boolean(dx||dy),player.facing,chosenChar,'',discoOn,block,shadow,drawTag)});
+    }
+    // Cute footstep dust puffs / Monsoon rain splashes / Golden Dadi sparkles
+    if(footsteps.length){
+      ctx.save();
+      for(let i=footsteps.length-1;i>=0;i--){
+        const fp=footsteps[i];
+        fp.life-=0.04;
+        if(fp.life<=0){footsteps.splice(i,1);continue;}
+        ctx.globalAlpha=fp.life*0.8;
+        if(fp.kind==='rain'){
+          ctx.strokeStyle='#cfefff';
+          const rr=(1-fp.life)*7+2;
+          ctx.beginPath();ctx.ellipse(fp.x,fp.y,rr,rr*0.4,0,0,Math.PI*2);ctx.stroke();
+        } else if(fp.kind==='gold'){
+          block(ctx,fp.x-1,fp.y-(1-fp.life)*5,2,2,fp.life>0.5?'#fff6b8':'#ffd85b');
+        } else {
+          block(ctx,fp.x-1,fp.y-(1-fp.life)*3,3,2,'#dfd1b4');
+        }
+      }
+      ctx.restore();
     }
     actors.sort((a,b)=>a.y-b.y).forEach(actor=>actor.draw());
     drawFireflies(ctx,state.era==='afternoon'?0:now,scene);
