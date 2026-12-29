@@ -362,7 +362,7 @@ a:hover { text-decoration: underline; }
 .era-btn[aria-pressed="true"] {
   background: var(--gold-soft);
   color: var(--gold-bright);
-  box-shadow: inset 0 0 0 1px rgba(255, 175, 50, 0.36);
+  box-shadow: inset 0 0 0 1px var(--line-gold);
 }
 
 .top-right {
@@ -396,7 +396,7 @@ a:hover { text-decoration: underline; }
 }
 #global-search:focus, #family-search:focus {
   border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(255, 175, 50, 0.14);
+  box-shadow: 0 0 0 3px var(--gold-soft);
   outline: none;
 }
 .sem-toggle {
@@ -897,7 +897,7 @@ input[type="checkbox"] { width: auto; }
 .mt-6 { margin-top: 9px; }
 .w-full { width: 100%; margin-top: 10px; }
 .is-highlighted {
-  box-shadow: 0 0 0 2px var(--gold), 0 0 28px rgba(255, 175, 50, 0.25);
+  box-shadow: 0 0 0 2px var(--gold), 0 0 28px var(--gold-glow);
   border-radius: 12px;
   padding: 12px !important;
 }

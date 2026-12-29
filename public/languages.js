@@ -22,8 +22,23 @@ export function translationRequest(text, target, source = 'auto') {
   return { input, source_language_code: sourceCode, target_language_code: targetCode, model: 'mayura:v1', mode: 'formal' };
 }
 
+export function cleanSpeechText(text) {
+  return String(text ?? '')
+    // Strip Document AI / bracketed provenance labels like "[Document · invite.pdf]"
+    .replace(/\[(?:document|source|note|invitation card)\b[^\]]*\]/gi, ' ')
+    // Unwrap markdown links [label](url) -> label
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    // Strip HTML/XML/empty angle-bracket tags that Bulbul may speak literally
+    .replace(/<[^>]*>/g, ' ')
+    // Strip markdown heading hashes, emphasis stars/underscores, and backticks
+    .replace(/(^|\s)#{1,6}\s+/g, '$1')
+    .replace(/[*_`~]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function speechRequest(text, language) {
-  const input = typeof text === 'string' ? text.trim() : '';
+  const input = cleanSpeechText(text);
   const code = languageCode(language);
   if (!input || input.length > 500) throw new Error('Enter text up to 500 characters.');
   if (!code) throw new Error('Choose a supported language for speech.');

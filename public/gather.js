@@ -342,12 +342,20 @@ function renderCurationDrafts() {
         ? 'Publish approved story to courtyard'
         : `Waiting for all speakers to approve v${d.version}`;
       pub.addEventListener('click', async () => {
-        const r = await fetch(`/api/curation/publish?as=${encodeURIComponent(viewerId)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ draftId: d.id }),
-        });
-        showToast(r.ok ? 'Approved story added to the courtyard.' : (await r.json()).error);
+        pub.disabled = true;
+        try {
+          const r = await fetch(`/api/curation/publish?as=${encodeURIComponent(viewerId)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ draftId: d.id }),
+          });
+          const err = r.ok ? null : await r.json().catch(() => ({}));
+          showToast(r.ok ? 'Approved story added to the courtyard.' : (err?.error || 'Could not publish story.'));
+          if (!r.ok) pub.disabled = false;
+        } catch {
+          pub.disabled = false;
+          showToast('Network error while publishing story.');
+        }
       });
       box.appendChild(pub);
     }
@@ -357,26 +365,39 @@ function renderCurationDrafts() {
 
 async function reviewSeg(draftId, segmentId, decision, extra = {}) {
   const viewerId = shell.getViewerId();
-  const r = await fetch(`/api/curation/review?as=${encodeURIComponent(viewerId)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ draftId, segmentId, decision, ...extra }),
-  });
-  if (!r.ok) showToast((await r.json()).error);
-  else if (decision === 'decline') showToast('Removed declined clip and rebuilt draft. Remaining speakers must approve the new version.');
-  else if (decision === 'crosstalk') showToast('Updated overlapping crosstalk flag and rebuilt draft version (original 7-day expiry kept).');
-  else if (decision === 'trim') showToast('Saved clip trim window and reset approvals for the new draft version.');
-  else showToast('Clip approved.');
+  try {
+    const r = await fetch(`/api/curation/review?as=${encodeURIComponent(viewerId)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ draftId, segmentId, decision, ...extra }),
+    });
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({}));
+      showToast(err.error || 'Could not update clip.');
+    } else if (decision === 'decline') showToast('Removed declined clip and rebuilt draft. Remaining speakers must approve the new version.');
+    else if (decision === 'crosstalk') showToast('Updated overlapping crosstalk flag and rebuilt draft version (original 7-day expiry kept).');
+    else if (decision === 'trim') showToast('Saved clip trim window and reset approvals for the new draft version.');
+    else showToast('Clip approved.');
+  } catch {
+    showToast('Network error while reviewing clip.');
+  }
 }
 
 async function postGather(body) {
   const viewerId = shell.getViewerId();
-  const r = await fetch(`/api/gathering?as=${encodeURIComponent(viewerId)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!r.ok) showToast((await r.json()).error);
+  try {
+    const r = await fetch(`/api/gathering?as=${encodeURIComponent(viewerId)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({}));
+      showToast(err.error || 'Could not update gathering.');
+    }
+  } catch {
+    showToast('Network error while updating gathering.');
+  }
 }
 
 // Memory rewind rolling 60-second buffer (post-consent ONLY; auto-clears on revoke/exit)
@@ -468,7 +489,7 @@ $('rewind-dictate')?.addEventListener('click', async () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ audioBase64, mime: rewindClipBlob.type || 'audio/webm', language: 'auto' }),
     });
-    const d = await r.json();
+    const d = await r.json().catch(() => ({}));
     if (!r.ok) {
       if (r.status === 409) shell.openKeyDialog();
       throw new Error(d.error || 'Could not refine clip.');
@@ -501,7 +522,7 @@ $('rewind-interpret')?.addEventListener('click', async () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ transcript }),
     });
-    const d = await r.json();
+    const d = await r.json().catch(() => ({}));
     if (!r.ok) {
       if (r.status === 409) shell.openKeyDialog();
       throw new Error(d.error || 'Could not interpret transcript.');
@@ -575,7 +596,7 @@ $('rewind-publish')?.addEventListener('click', async () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    const d = await r.json();
+    const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || 'Could not save clip.');
     resetRewindReview();
     showToast('Rewind clip saved to the Courtyard.');
@@ -719,8 +740,10 @@ $('gather-ai')?.addEventListener('click', () => {
 
 $('gather-suggest')?.addEventListener('click', async () => {
   const viewerId = shell.getViewerId();
+  const btn = $('gather-suggest');
   const out = $('gather-prompt-out');
   if (!out) return;
+  if (btn) btn.disabled = true;
   out.hidden = false;
   out.textContent = 'Finding a question grounded only in group-accessible memories…';
   try {
@@ -730,11 +753,13 @@ $('gather-suggest')?.addEventListener('click', async () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ participants: [viewerId, ...peerIds] }),
     });
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.error);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Could not suggest a prompt.');
     out.textContent = `Bonfire prompt: “${d.question}” — ${d.note}${d.elapsedMs ? ` (${d.elapsedMs}ms)` : ''}`;
   } catch (err) {
-    out.textContent = err.message;
+    out.textContent = err.message || 'Could not suggest a prompt.';
+  } finally {
+    if (btn) btn.disabled = false;
   }
 });
 
