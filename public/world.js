@@ -204,7 +204,7 @@ function drawTwilightWash(ctx,kind='courtyard') {
       g.addColorStop(1,'rgba(255,152,54,0)');
       ctx.fillStyle=g;ctx.fillRect(lx-42,45,84,84);
     }
-  } else {
+  } else if(kind==='lahore'){
     const g=ctx.createRadialGradient(200,82,4,200,82,78);
     g.addColorStop(0,'rgba(255,192,84,0.34)');
     g.addColorStop(1,'rgba(255,140,48,0)');
@@ -567,7 +567,8 @@ function drawTerrace(ctx) {
   block(ctx,0,100,WIDTH,18,'#b5936a');
   block(ctx,0,98,WIDTH,4,'#d9bc92');
   for(let x=12;x<WIDTH;x+=28) block(ctx,x,104,16,9,'#9f7c56');
-  // Terracotta rooftop floor tiles
+  // Terracotta rooftop floor tiles (warm grout base first)
+  block(ctx,0,118,WIDTH,HEIGHT-118,'#966048');
   for(let y=118;y<HEIGHT;y+=12){
     for(let x=0;x<WIDTH;x+=16){
       block(ctx,x,y,15,11,((x/16)+(y/12))%2===0?'#b87c5d':'#ad7256');
@@ -587,14 +588,15 @@ function drawTerrace(ctx) {
   block(ctx,308,162,18,8,'#547980');
   // Potted terrace plants along parapet
   for(const px of [104,148,226,348]) planter(ctx,px,120,0.88);
-  drawTwilightWash(ctx,'courtyard');
+  drawTwilightWash(ctx,'soft');
 }
 
 function drawKitchen(ctx) {
   // Warm plaster upper wall
   block(ctx,0,0,WIDTH,124,'#d9c39f');
   block(ctx,0,0,WIDTH,14,'#a37f5a');
-  // Lower ceramic backsplash band
+  // Lower ceramic backsplash band (soft grout base first)
+  block(ctx,0,82,WIDTH,42,'#8fa69b');
   for(let y=82;y<124;y+=10){
     for(let x=0;x<WIDTH;x+=10){
       block(ctx,x,y,9,9,((x+y)/10)%2===0?'#c7d4cb':'#9eb8ad');
@@ -622,7 +624,8 @@ function drawKitchen(ctx) {
     oval(ctx,px,86,7,6,'#b86d46');
     oval(ctx,px-2,84,2,2,'#e6a67c');
   }
-  // Kitchen floor mosaic (terracotta & cream)
+  // Kitchen floor mosaic (warm grout base first)
+  block(ctx,0,124,WIDTH,HEIGHT-124,'#9c7f62');
   for(let y=124;y<HEIGHT;y+=14){
     for(let x=0;x<WIDTH;x+=16){
       block(ctx,x,y,15,13,((x/16)+(y/14))%2===0?'#c4a784':'#b08e6e');
@@ -642,7 +645,7 @@ function drawKitchen(ctx) {
   block(ctx,262,162,84,32,'#b07d52');
   oval(ctx,284,178,8,5,'#ccd4db');oval(ctx,320,178,8,5,'#ccd4db');
   block(ctx,298,172,8,8,'#d4a652');
-  drawTwilightWash(ctx,'courtyard');
+  drawTwilightWash(ctx,'soft');
 }
 
 function drawGhat(ctx) {
@@ -688,7 +691,13 @@ function drawGhat(ctx) {
   block(ctx,148,188,68,20,'#9e4b45');
   block(ctx,154,192,56,12,'#d4a25e');
   oval(ctx,118,198,8,5,'#f09c24');
-  drawTwilightWash(ctx,'station');
+  // Warm glow pools right over the two stone lamp pillars
+  for(const lx of [58,342]){
+    const g=ctx.createRadialGradient(lx,110,2,lx,110,36);
+    g.addColorStop(0,'rgba(255,204,102,0.42)');g.addColorStop(1,'rgba(255,152,54,0)');
+    ctx.fillStyle=g;ctx.fillRect(lx-36,74,72,72);
+  }
+  drawTwilightWash(ctx,'soft');
 }
 
 function drawVeranda(ctx) {
@@ -707,7 +716,8 @@ function drawVeranda(ctx) {
     oval(ctx,fx+fw/2,fy+fh/2-4,4,5,'#7a634f');
     block(ctx,fx+fw/2-6,fy+fh/2+2,12,7,'#5c4a3c');
   }
-  // Classic checkered terrazzo floor
+  // Classic checkered terrazzo floor (warm grout base first)
+  block(ctx,0,116,WIDTH,HEIGHT-116,'#8d8a7a');
   for(let y=116;y<HEIGHT;y+=16){
     for(let x=0;x<WIDTH;x+=16){
       block(ctx,x,y,15,15,((x/16)+(y/16))%2===0?'#d9c9ad':'#5b7573');
@@ -728,7 +738,11 @@ function drawVeranda(ctx) {
   oval(ctx,336,130,10,4,'#a67e3b');
   block(ctx,284,122,34,20,'#7a5136');
   planter(ctx,268,122,0.85);
-  drawTwilightWash(ctx,'courtyard');
+  // Warm glow pool right on the brass standing lamp
+  const lg=ctx.createRadialGradient(336,72,3,336,72,44);
+  lg.addColorStop(0,'rgba(255,214,122,0.38)');lg.addColorStop(1,'rgba(255,168,64,0)');
+  ctx.fillStyle=lg;ctx.fillRect(292,28,88,88);
+  drawTwilightWash(ctx,'soft');
 }
 
 function drawOrchard(ctx) {
@@ -764,7 +778,7 @@ function drawOrchard(ctx) {
   // Low stone well edge on right clearing
   oval(ctx,296,176,18,9,'#6f7e8a');
   oval(ctx,296,174,12,5,'#355c6e');
-  drawTwilightWash(ctx,'courtyard');
+  drawTwilightWash(ctx,'soft');
 }
 
 export function drawCourtyardPreview(canvas, item) {
