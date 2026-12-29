@@ -1916,3 +1916,192 @@ body.has-active-call .shell-toast {
     justify-content: space-between;
   }
 }
+
+/* ==========================================================================
+   Persistent Dadi Ji Pixel-Art Guide Chatbot (bottom-right)
+   ========================================================================== */
+.dadi-widget {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 245;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+  transition: bottom 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dadi-widget > * { pointer-events: auto; }
+body.has-active-call .dadi-widget { bottom: 96px; }
+body.has-active-call .shell-toast { bottom: 174px; }
+body.has-dadi-open:not(.has-active-call) .shell-toast { bottom: 98px; }
+
+.dadi-launcher {
+  width: 68px;
+  height: 68px;
+  padding: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid var(--line-gold);
+  background: var(--surface-solid);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.32), 0 0 0 3px var(--gold-soft);
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.dadi-launcher:hover {
+  transform: translateY(-2px) scale(1.05);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.38), 0 0 0 5px var(--gold-soft);
+}
+.dadi-launcher:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+.dadi-widget.is-celebrating .dadi-launcher {
+  border-color: var(--gold);
+  box-shadow: 0 0 28px rgba(255, 204, 96, 0.72), 0 0 0 5px var(--gold-soft);
+}
+#dadi-canvas,
+#dadi-head-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.dadi-bubble {
+  max-width: 240px;
+  padding: 9px 13px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--surface-solid);
+  border: 1px solid var(--line-gold);
+  box-shadow: var(--shadow-card);
+  font: 500 12.5px/1.4 var(--sans);
+  color: var(--ink);
+  animation: sp-reveal 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dadi-panel {
+  width: min(326px, calc(100vw - 24px));
+  max-height: min(430px, calc(100vh - 130px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--surface-solid);
+  border: 1px solid var(--line-gold);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.36);
+  transform-origin: bottom right;
+  opacity: 0;
+  transform: translateY(10px) scale(0.95);
+  transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dadi-panel.is-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+.dadi-panel[hidden] { display: none !important; }
+
+.dadi-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.dadi-head-portrait {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1.5px solid var(--line-gold);
+  flex-shrink: 0;
+}
+.dadi-head-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-right: auto;
+}
+.dadi-head-meta strong {
+  font: 500 16px/1.15 var(--serif);
+  color: var(--ink);
+}
+.dadi-head-meta small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.dadi-close {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  justify-content: center;
+  font-size: 16px;
+}
+
+.dadi-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 120px;
+}
+.dadi-msg {
+  max-width: 88%;
+  padding: 8px 11px;
+  border-radius: 13px;
+  font: 400 13px/1.45 var(--sans);
+  overflow-wrap: anywhere;
+}
+.dadi-msg-dadi {
+  align-self: flex-start;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  border-bottom-left-radius: 4px;
+}
+.dadi-msg-user {
+  align-self: flex-end;
+  background: var(--gold-soft);
+  border: 1px solid var(--line-gold);
+  color: var(--ink);
+  border-bottom-right-radius: 4px;
+}
+.dadi-msg.is-typing {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.dadi-chips {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding: 0 12px 9px;
+}
+.dadi-form {
+  display: flex;
+  gap: 6px;
+  padding: 9px 10px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.dadi-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  font-size: 12.5px;
+  border-radius: 999px;
+}
+.dadi-form button {
+  padding: 7px 13px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+@media (max-width: 520px) {
+  .dadi-widget { right: 12px; bottom: 12px; }
+  body.has-active-call .dadi-widget { bottom: 88px; }
+  .dadi-launcher { width: 58px; height: 58px; }
+}

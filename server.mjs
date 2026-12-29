@@ -44,6 +44,7 @@ const sarvamRoutes = new Set([
   '/api/dictate',
   '/api/art/propose',
   '/api/gathering/suggest',
+  '/api/dadi',
   '/api/family/transcribe',
   '/api/family/historian',
   '/api/check-sarvam',
@@ -90,6 +91,7 @@ const pages = {
   '/family.css': ['family.css', 'text/css'],
   '/app.js': ['app.js', 'text/javascript'],
   '/shell.js': ['shell.js', 'text/javascript'],
+  '/dadi.js': ['dadi.js', 'text/javascript'],
   '/gather.js': ['gather.js', 'text/javascript'],
   '/stories.js': ['stories.js', 'text/javascript'],
   '/capsules.js': ['capsules.js', 'text/javascript'],
@@ -922,6 +924,44 @@ const server = createServer(async (request, response) => {
         return send(response, 200, { world: store.snapshotFor(viewerId) });
       } catch (error) {
         return send(response, /permission/i.test(error.message) ? 403 : 400, { error: error.message });
+      }
+    }
+    if (url.pathname === '/api/dadi') {
+      const msg = String(body.message || '').trim().slice(0, 240);
+      if (!msg) return send(response, 400, { error: 'Ask Dadi a question first.' });
+      if (!key) {
+        return send(response, 200, {
+          reply: 'Beta, I’m in quiet mode right now. Ask me about walking, recording memories, Stories, Capsules, Gather, or themes — or try saying "chai"!',
+          offline: true,
+        });
+      }
+      try {
+        const dRes = await fetch(base + '/v2/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'api-subscription-key': key },
+          signal: AbortSignal.any([AbortSignal.timeout(10000), responseSignal(response)]),
+          body: JSON.stringify({
+            model: 'sarvam-105b-conversations',
+            max_tokens: 140,
+            temperature: 0.45,
+            messages: [
+              {
+                role: 'system',
+                content: 'You are Dadi Ji, a warm, affectionate elderly Indian grandmother guiding visitors inside Virasat, a pixel-art family memory museum. Never invent private family secrets, dates, or names. Answer in 1 to 2 short gentle sentences in warm English with light Hinglish ("beta", "arre"). Virasat features: courtyard exploration (click/tap or WASD/Arrows, press E to listen), Record memory (10 Indian languages via Sarvam), Gather bonfire (consent-first calls + rewind + private call dock), Stories & perspectives (compare with 105B/Prism, scan letters with Document AI), Time capsules (Memory Guardian), Family space (private real accounts), and Themes (Twilight, 1940s, Sunlit).',
+              },
+              { role: 'user', content: msg },
+            ],
+          }),
+        });
+        if (!dRes.ok) throw new Error('Sarvam unavailable');
+        const dj = await dRes.json();
+        const reply = String(dj.choices?.[0]?.message?.content || '').trim().slice(0, 360);
+        return send(response, 200, { reply: reply || 'Namaste beta! Tell me what you’d like to explore.' });
+      } catch {
+        return send(response, 200, {
+          reply: 'My spectacles fogged up for a second, beta! Ask me about walking, Stories, Capsules, Gather, or recording a memory.',
+          offline: true,
+        });
       }
     }
     if (url.pathname === '/api/gathering/suggest') {

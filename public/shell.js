@@ -1,3 +1,5 @@
+import { initDadi } from './dadi.js';
+
 const VALID_ERAS = new Set(['twilight', '1940s', 'afternoon']);
 const ERA_THEME_COLORS = {
   twilight: '#101420',
@@ -638,6 +640,12 @@ export function initShell(options = {}) {
 
   // Animated custom dropdown enhancer (keeps native <select> intact & synced)
   enhanceSelects();
+
+  // Persistent Dadi Ji pixel-art guide chatbot (Namaste when open, cursor-tracking idle)
+  initDadi({
+    getEra: () => currentEra,
+    isReducedMotion: () => reducedMotion,
+  });
 
   // On pages without connectDemoWorld (e.g. /family), verify any active call in sessionStorage
   if (!isDemo) {

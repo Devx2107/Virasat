@@ -1,0 +1,660 @@
+// Persistent Dadi Ji pixel-art guide chatbot (half-body + face portrait)
+// Idle: gently looks at cursor & blinks. Open: holds Namaste pose with sparkles.
+// Includes hidden Easter eggs (5-tap blessing + secret Hindi/family keywords).
+
+const DADI_W = 64;
+const DADI_H = 64;
+const BLESSED_KEY = 'virasat_dadi_blessed';
+
+const DADI_PALETTES = {
+  twilight: {
+    bg: '#232c4a',
+    bgGlow: '#394670',
+    rim: '#f4ae38',
+    skin: '#cfa079',
+    skinShade: '#b5845d',
+    skinLight: '#dfb692',
+    cheek: '#d48272',
+    hair: '#e6e4df',
+    hairShade: '#b9b6af',
+    hairDark: '#8c8982',
+    gajra: '#fff8e8',
+    bindi: '#b9362c',
+    glasses: '#e5b24d',
+    lens: 'rgba(235, 244, 255, 0.24)',
+    saree: '#f2e8d8',
+    sareeShade: '#d8c9b0',
+    border: '#8f2930',
+    borderGold: '#e7ad44',
+    gold: '#ffd278',
+    sparkle: '#ffe08a',
+  },
+  '1940s': {
+    bg: '#34261c',
+    bgGlow: '#4d3828',
+    rim: '#e5a140',
+    skin: '#ca9a71',
+    skinShade: '#ad7f56',
+    skinLight: '#dab08a',
+    cheek: '#cc7b69',
+    hair: '#e4ddd1',
+    hairShade: '#b6ad9f',
+    hairDark: '#887f72',
+    gajra: '#fdf2dc',
+    bindi: '#a83226',
+    glasses: '#dc9f3d',
+    lens: 'rgba(255, 236, 200, 0.20)',
+    saree: '#efe2cb',
+    sareeShade: '#d0be9f',
+    border: '#7d2825',
+    borderGold: '#dfa13f',
+    gold: '#f8c978',
+    sparkle: '#fbd68d',
+  },
+  afternoon: {
+    bg: '#f2dfc0',
+    bgGlow: '#faeed9',
+    rim: '#d98a18',
+    skin: '#cf9e74',
+    skinShade: '#b48158',
+    skinLight: '#e0b792',
+    cheek: '#d47f6e',
+    hair: '#e6e2da',
+    hairShade: '#bdb8ae',
+    hairDark: '#948f85',
+    gajra: '#fffdf7',
+    bindi: '#b83227',
+    glasses: '#b87f1e',
+    lens: 'rgba(255, 255, 255, 0.38)',
+    saree: '#faf2e4',
+    sareeShade: '#dfd0b8',
+    border: '#8d2a2d',
+    borderGold: '#d58c1f',
+    gold: '#d98a18',
+    sparkle: '#f09c24',
+  },
+};
+
+function readBlessed() {
+  try { return localStorage.getItem(BLESSED_KEY) === 'true'; } catch { return false; }
+}
+function markBlessed() {
+  try { localStorage.setItem(BLESSED_KEY, 'true'); } catch {}
+}
+
+function drawDadiPortrait(ctx, { namaste, tick, lookX, lookY, era, celebrate, reducedMotion }) {
+  const pal = DADI_PALETTES[era] || DADI_PALETTES.twilight;
+  ctx.clearRect(0, 0, DADI_W, DADI_H);
+
+  // Warm cameo backdrop
+  ctx.fillStyle = pal.bg;
+  ctx.fillRect(0, 0, DADI_W, DADI_H);
+  const glow = ctx.createRadialGradient(32, 28, 4, 32, 30, 32);
+  glow.addColorStop(0, celebrate ? 'rgba(255, 210, 120, 0.52)' : pal.bgGlow);
+  glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, DADI_W, DADI_H);
+
+  const breathe = reducedMotion ? 0 : (Math.sin(tick * 0.06) > 0.55 ? 1 : 0);
+  const bow = namaste ? 1 : 0;
+  const hy = breathe + bow; // gentle nod when holding namaste
+
+  // --- Hair bun behind head + white jasmine gajra ---
+  ctx.fillStyle = pal.hairShade;
+  ctx.fillRect(22, 6 + hy, 20, 8);
+  ctx.fillStyle = pal.hair;
+  ctx.fillRect(24, 5 + hy, 16, 7);
+  // Gajra flowers tucked on right side of bun
+  ctx.fillStyle = pal.gajra;
+  ctx.fillRect(38, 9 + hy, 3, 2);
+  ctx.fillRect(40, 11 + hy, 2, 2);
+  ctx.fillRect(37, 11 + hy, 2, 2);
+
+  // --- Half-body saree torso & shoulders (y: 38..64) ---
+  ctx.fillStyle = pal.sareeShade;
+  ctx.fillRect(10, 44 + breathe, 44, 20);
+  ctx.fillStyle = pal.saree;
+  ctx.fillRect(12, 42 + breathe, 40, 22);
+  // Rounded shoulders
+  ctx.fillRect(15, 40 + breathe, 34, 4);
+  ctx.fillRect(19, 38 + breathe, 26, 3);
+  // Maroon blouse hint at collar
+  ctx.fillStyle = pal.border;
+  ctx.fillRect(25, 40 + breathe, 14, 7);
+  ctx.fillStyle = pal.borderGold;
+  ctx.fillRect(25, 40 + breathe, 14, 1);
+
+  // Neck + warm gold chain
+  ctx.fillStyle = pal.skinShade;
+  ctx.fillRect(27, 34 + hy, 10, 7);
+  ctx.fillStyle = pal.skin;
+  ctx.fillRect(28, 34 + hy, 8, 5);
+  // Tiny gold chain / mangalsutra
+  ctx.fillStyle = pal.gold;
+  ctx.fillRect(26, 40 + breathe, 1, 3);
+  ctx.fillRect(27, 43 + breathe, 2, 1);
+  ctx.fillRect(29, 44 + breathe, 6, 1);
+  ctx.fillRect(35, 43 + breathe, 2, 1);
+  ctx.fillRect(37, 40 + breathe, 1, 3);
+  ctx.fillRect(31, 45 + breathe, 2, 2);
+
+  // Draped maroon & gold saree pallu diagonally over left shoulder
+  for (let i = 0; i < 18; i++) {
+    ctx.fillStyle = pal.border;
+    ctx.fillRect(13 + Math.floor(i * 0.65), 42 + breathe + i, 10, 2);
+    ctx.fillStyle = pal.borderGold;
+    ctx.fillRect(22 + Math.floor(i * 0.65), 42 + breathe + i, 2, 2);
+    ctx.fillRect(12 + Math.floor(i * 0.65), 42 + breathe + i, 1, 2);
+  }
+  // Subtle saree fold highlights on right shoulder
+  ctx.fillStyle = pal.sareeShade;
+  ctx.fillRect(42, 46 + breathe, 2, 14);
+  ctx.fillRect(46, 48 + breathe, 2, 12);
+
+  // --- Ears & gold jhumka earrings ---
+  ctx.fillStyle = pal.skinShade;
+  ctx.fillRect(17, 22 + hy, 3, 7);
+  ctx.fillRect(44, 22 + hy, 3, 7);
+  ctx.fillStyle = pal.gold;
+  ctx.fillRect(17, 29 + hy, 2, 2);
+  ctx.fillRect(16, 31 + hy, 4, 2);
+  ctx.fillRect(45, 29 + hy, 2, 2);
+  ctx.fillRect(44, 31 + hy, 4, 2);
+
+  // --- Face (elderly warm rounded oval) ---
+  ctx.fillStyle = pal.skinShade;
+  ctx.fillRect(20, 14 + hy, 24, 21);
+  ctx.fillStyle = pal.skin;
+  ctx.fillRect(21, 13 + hy, 22, 20);
+  ctx.fillRect(23, 33 + hy, 18, 2);
+  ctx.fillRect(25, 35 + hy, 14, 1);
+  // Forehead warmth highlight
+  ctx.fillStyle = pal.skinLight;
+  ctx.fillRect(25, 16 + hy, 14, 4);
+  // Gentle rosy cheeks
+  ctx.fillStyle = pal.cheek;
+  ctx.globalAlpha = 0.35;
+  ctx.fillRect(22, 26 + hy, 4, 3);
+  ctx.fillRect(38, 26 + hy, 4, 3);
+  ctx.globalAlpha = 1;
+
+  // Soft silver hair parted at center framing forehead & temples
+  ctx.fillStyle = pal.hair;
+  ctx.fillRect(20, 11 + hy, 11, 5);
+  ctx.fillRect(33, 11 + hy, 11, 5);
+  ctx.fillRect(18, 14 + hy, 4, 10);
+  ctx.fillRect(42, 14 + hy, 4, 10);
+  ctx.fillRect(22, 10 + hy, 20, 2);
+  // Hair parting line
+  ctx.fillStyle = pal.hairDark;
+  ctx.fillRect(31, 11 + hy, 2, 3);
+  ctx.fillStyle = pal.hairShade;
+  ctx.fillRect(18, 18 + hy, 3, 2);
+  ctx.fillRect(43, 18 + hy, 3, 2);
+
+  // Red bindi
+  ctx.fillStyle = pal.bindi;
+  ctx.fillRect(31, 17 + hy, 2, 2);
+
+  // Gentle silver eyebrows
+  ctx.fillStyle = pal.hairDark;
+  ctx.fillRect(23, 20 + hy, 6, 1);
+  ctx.fillRect(35, 20 + hy, 6, 1);
+
+  // Eyes (blink softly when idle; crinkle warmly during Namaste)
+  const blink = !reducedMotion && !namaste && (tick % 56 === 0 || tick % 56 === 1);
+  const pxOff = namaste ? 0 : Math.max(-1, Math.min(1, lookX));
+  const pyOff = namaste ? 0 : Math.max(-1, Math.min(1, lookY));
+
+  if (blink || namaste) {
+    // Happy curved closed/smiling eyes during blink or warm Namaste
+    ctx.fillStyle = '#3a271c';
+    ctx.fillRect(24, 24 + hy, 4, 1);
+    ctx.fillRect(23, 25 + hy, 1, 1);
+    ctx.fillRect(28, 25 + hy, 1, 1);
+    ctx.fillRect(36, 24 + hy, 4, 1);
+    ctx.fillRect(35, 25 + hy, 1, 1);
+    ctx.fillRect(40, 25 + hy, 1, 1);
+  } else {
+    // Whites
+    ctx.fillStyle = '#fff9f0';
+    ctx.fillRect(24, 23 + hy, 5, 3);
+    ctx.fillRect(35, 23 + hy, 5, 3);
+    // Pupils tracking cursor subtly
+    ctx.fillStyle = '#241812';
+    ctx.fillRect(26 + pxOff, 24 + hy + (pyOff > 0 ? 1 : 0), 2, 2);
+    ctx.fillRect(37 + pxOff, 24 + hy + (pyOff > 0 ? 1 : 0), 2, 2);
+    // Tiny eye glint
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(26 + pxOff, 24 + hy, 1, 1);
+    ctx.fillRect(37 + pxOff, 24 + hy, 1, 1);
+  }
+
+  // Round gold-rimmed spectacles
+  ctx.fillStyle = pal.lens;
+  ctx.fillRect(23, 22 + hy, 7, 5);
+  ctx.fillRect(34, 22 + hy, 7, 5);
+  ctx.fillStyle = pal.glasses;
+  ctx.fillRect(23, 21 + hy, 7, 1);
+  ctx.fillRect(23, 27 + hy, 7, 1);
+  ctx.fillRect(22, 22 + hy, 1, 5);
+  ctx.fillRect(30, 22 + hy, 1, 5);
+  ctx.fillRect(34, 21 + hy, 7, 1);
+  ctx.fillRect(34, 27 + hy, 7, 1);
+  ctx.fillRect(33, 22 + hy, 1, 5);
+  ctx.fillRect(41, 22 + hy, 1, 5);
+  // Bridge
+  ctx.fillRect(31, 23 + hy, 2, 1);
+  // Temple arms
+  ctx.fillRect(20, 23 + hy, 2, 1);
+  ctx.fillRect(42, 23 + hy, 2, 1);
+  // Subtle glass glint
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ctx.fillRect(24, 22 + hy, 1, 1);
+  ctx.fillRect(35, 22 + hy, 1, 1);
+
+  // Soft nose + laugh lines
+  ctx.fillStyle = pal.skinShade;
+  ctx.fillRect(31, 26 + hy, 2, 3);
+  ctx.fillRect(25, 28 + hy, 1, 2);
+  ctx.fillRect(38, 28 + hy, 1, 2);
+
+  // Warm gentle smile
+  ctx.fillStyle = '#8b4338';
+  ctx.fillRect(29, 31 + hy, 6, 1);
+  ctx.fillRect(28, 30 + hy, 1, 1);
+  ctx.fillRect(35, 30 + hy, 1, 1);
+  if (namaste || celebrate) {
+    ctx.fillStyle = '#fff5ea';
+    ctx.fillRect(30, 31 + hy, 4, 1);
+  }
+
+  // --- Hands: HELD NAMASTE (🙏) when chat is open ---
+  if (namaste) {
+    const ny = breathe;
+    // Sleeves / forearms coming softly inward from saree shoulders
+    ctx.fillStyle = pal.border;
+    ctx.fillRect(16, 48 + ny, 9, 7);
+    ctx.fillRect(39, 48 + ny, 9, 7);
+    ctx.fillStyle = pal.borderGold;
+    ctx.fillRect(24, 48 + ny, 1, 7);
+    ctx.fillRect(39, 48 + ny, 1, 7);
+    // Gold bangles at wrists
+    ctx.fillStyle = pal.gold;
+    ctx.fillRect(26, 49 + ny, 2, 6);
+    ctx.fillRect(36, 49 + ny, 2, 6);
+    // Palms pressed together in classic Namaste!
+    ctx.fillStyle = pal.skinShade;
+    ctx.fillRect(28, 43 + ny, 8, 13);
+    ctx.fillStyle = pal.skin;
+    ctx.fillRect(29, 41 + ny, 6, 14);
+    ctx.fillRect(30, 39 + ny, 4, 3);
+    ctx.fillRect(31, 37 + ny, 2, 2); // fingertips pointing softly up
+    // Center seam between joined palms
+    ctx.fillStyle = pal.skinShade;
+    ctx.fillRect(31, 39 + ny, 1, 15);
+    ctx.fillStyle = pal.skinLight;
+    ctx.fillRect(29, 43 + ny, 1, 7);
+    ctx.fillRect(34, 43 + ny, 1, 7);
+
+    // Subtle twinkling golden sparkles around Namaste hands
+    if (!reducedMotion) {
+      const sp = [
+        [22, 40, 0],
+        [42, 41, 14],
+        [19, 49, 28],
+        [45, 48, 8],
+        [32, 35, 19],
+      ];
+      sp.forEach(([sx, sy, off]) => {
+        const phase = (tick + off) % 36;
+        if (phase < 16) {
+          ctx.fillStyle = pal.sparkle;
+          const dy = Math.floor(phase / 6);
+          ctx.fillRect(sx, sy - dy, 2, 2);
+          if (phase < 8) {
+            ctx.fillRect(sx - 1, sy - dy, 1, 1);
+            ctx.fillRect(sx + 2, sy - dy, 1, 1);
+          }
+        }
+      });
+    }
+  }
+
+  // --- Secret Easter Egg Celebration: Golden Halo + Falling Marigolds ---
+  if (celebrate) {
+    ctx.strokeStyle = 'rgba(255, 214, 112, 0.78)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(32, 22 + hy, 18, 19, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (!reducedMotion) {
+      const petals = [
+        [8, 0, '#ff9c2a'],
+        [18, 11, '#ffd256'],
+        [28, 22, '#f07124'],
+        [40, 7, '#ffc43d'],
+        [52, 18, '#ff8e26'],
+        [13, 30, '#ffd86b'],
+        [47, 34, '#f26d21'],
+      ];
+      petals.forEach(([px, off, color]) => {
+        const py = ((tick * 1.6 + off * 4) % 68) - 4;
+        const sway = Math.round(Math.sin(tick * 0.14 + off) * 3);
+        ctx.fillStyle = color;
+        ctx.fillRect(px + sway, Math.round(py), 3, 2);
+        ctx.fillStyle = '#ffe9a3';
+        ctx.fillRect(px + sway + 1, Math.round(py), 1, 1);
+      });
+    }
+  }
+}
+
+function matchEasterEggOrOfflineReply(rawText) {
+  const text = rawText.trim().toLowerCase();
+
+  // Easter eggs (always work online or offline!)
+  if (/\b(namaste|pranam|pranaam|aashirwad|ashirwad|bless|paon)\b/.test(text)) {
+    return {
+      reply: 'Jeete raho, beta! 🙏 May your home always echo with laughter, good stories, and warm tea.',
+      celebrate: true,
+    };
+  }
+  if (/\b(chai|tea|parle|biscuit|adrak)\b/.test(text)) {
+    return {
+      reply: 'Adrak wali chai ready hai! Sit by the courtyard fire and tell me one story before it cools.',
+      celebrate: false,
+    };
+  }
+  if (/\b(achaar|achar|pickle|mango|aam)\b/.test(text)) {
+    return {
+      reply: 'Shhh… the secret is mustard oil, sun on the chhat for seven mornings, and never letting anyone open the jar with a wet spoon. Try checking the Bagh room!',
+      celebrate: true,
+    };
+  }
+  if (/\b(lahore|1947|shutter|partition|fabric)\b/.test(text)) {
+    return {
+      reply: 'Some say the shutters in Lahore were blue, others remember faded green. We keep every voice side by side here — memory is softer than history books.',
+      celebrate: false,
+    };
+  }
+  if (/\b(laddoo|laddu|mithai|gulab|sweet)\b/.test(text)) {
+    return {
+      reply: 'Check the steel dabba on the third shelf behind the chana dal, beta. I kept two extra just for you.',
+      celebrate: true,
+    };
+  }
+  if (/\b(konami|easter|secret|halo|magic|up up)\b/.test(text)) {
+    markBlessed();
+    return {
+      reply: 'Arre wah, you found Dadi’s secret! Marigolds for you, beta. Tip: try clicking my face 5 times quickly too!',
+      celebrate: true,
+    };
+  }
+  if (/\b(radio|sewing|charpai|neem|swing)\b/.test(text)) {
+    return {
+      reply: 'Everything in our courtyard holds someone’s voice — walk close and press E to listen without changing anyone’s version.',
+      celebrate: false,
+    };
+  }
+  if (/\b(sarvam|hackathon|who made|built)\b/.test(text)) {
+    return {
+      reply: 'This whole courtyard was stitched together with love and Sarvam AI — Saaras, 105B, Prism, Dictate, Embeddings, Mayura, Bulbul, and Document AI.',
+      celebrate: true,
+    };
+  }
+
+  // Helpful built-in Virasat guidance
+  if (/\b(walk|move|control|wasd|arrow|key)\b/.test(text)) {
+    return {
+      reply: 'Click/tap anywhere in the courtyard or use WASD / Arrow keys to walk, beta. Step near a glowing clue and press E to listen.',
+    };
+  }
+  if (/\b(record|voice|add|memory|save)\b/.test(text)) {
+    return {
+      reply: 'Tap "Record memory" below the courtyard (or open Studio) to speak in any of 10 Indian languages. You always review before saving.',
+    };
+  }
+  if (/\b(stor|compar|disput|perspect|prism|document|scan)\b/.test(text)) {
+    return {
+      reply: 'Open Menu (☰) → Stories · Perspectives to read every family version side by side, filter disputed stories, compare with AI, or scan letters.',
+    };
+  }
+  if (/\b(capsule|time|lock|seal|guardian|birthday)\b/.test(text)) {
+    return {
+      reply: 'Open Menu (☰) → Capsules · Time locks to seal a letter for a future date, birthday, or milestone confirmed by a Memory Guardian.',
+    };
+  }
+  if (/\b(bonfire|gather|call|private|rewind)\b/.test(text)) {
+    return {
+      reply: 'Visit Menu (☰) → Gather · Bonfire. Everything starts muted with consent off — and if you start a private call, it stays tucked at bottom-right while you browse.',
+    };
+  }
+  if (/\b(family|login|sign|account|invite|share)\b/.test(text)) {
+    return {
+      reply: 'Open Menu (☰) → Family space to sign in to a private real-account courtyard, or use Studio → Invite to send a one-question link.',
+    };
+  }
+  if (/\b(theme|sunlit|1940|twilight|dark|light|still|sound|mute)\b/.test(text)) {
+    return {
+      reply: 'Use the Theme dropdown at the top right for Twilight, 1940s sepia, or warm Sunlit daylight — and toggle ✨ or 🔊 beside it anytime.',
+    };
+  }
+  if (/\b(hello|hi|hey|hii|yo|sup|help)\b/.test(text)) {
+    return {
+      reply: 'Namaste beta! Ask me how to walk, record a memory, compare stories, seal a capsule, or try saying "chai" or "achaar"…',
+    };
+  }
+
+  return null;
+}
+
+export function initDadi({ getEra, isReducedMotion } = {}) {
+  if (typeof document === 'undefined' || document.getElementById('dadi-widget')) return;
+
+  let isOpen = false;
+  let celebrateUntil = 0;
+  let lookX = 0;
+  let lookY = 0;
+  let rapidClicks = [];
+  let busy = false;
+  let blessed = readBlessed();
+
+  const root = document.createElement('div');
+  root.id = 'dadi-widget';
+  root.className = 'dadi-widget';
+  root.innerHTML = `
+    <section id="dadi-panel" class="dadi-panel" aria-label="Chat with Dadi Ji" hidden>
+      <header class="dadi-head">
+        <div class="dadi-head-portrait">
+          <canvas id="dadi-head-canvas" width="64" height="64" aria-hidden="true"></canvas>
+        </div>
+        <div class="dadi-head-meta">
+          <strong>Dadi Ji</strong>
+          <small id="dadi-subtitle">${blessed ? 'Favourite grandchild · Namaste' : 'Your courtyard guide'}</small>
+        </div>
+        <button type="button" id="dadi-close" class="mini dadi-close" aria-label="Close chat with Dadi Ji">×</button>
+      </header>
+      <div id="dadi-messages" class="dadi-messages" role="log" aria-live="polite"></div>
+      <div class="dadi-chips" aria-label="Quick questions">
+        <button type="button" class="mini" data-dadi-q="How do I walk?">How to walk</button>
+        <button type="button" class="mini" data-dadi-q="How do I record a memory?">Add memory</button>
+        <button type="button" class="mini" data-dadi-q="Tell me about chai">Chai?</button>
+      </div>
+      <form id="dadi-form" class="dadi-form">
+        <input id="dadi-input" type="text" maxlength="240" placeholder="Ask Dadi Ji anything…" autocomplete="off" aria-label="Message Dadi Ji">
+        <button type="submit" id="dadi-send" class="primary">Ask</button>
+      </form>
+    </section>
+    <div id="dadi-bubble" class="dadi-bubble" hidden role="status"></div>
+    <button type="button" id="dadi-launcher" class="dadi-launcher" aria-expanded="false" aria-controls="dadi-panel" aria-label="Talk to Dadi Ji" title="Ask Dadi Ji">
+      <canvas id="dadi-canvas" width="64" height="64" aria-hidden="true"></canvas>
+    </button>
+  `;
+  document.body.appendChild(root);
+
+  const panel = root.querySelector('#dadi-panel');
+  const launcher = root.querySelector('#dadi-launcher');
+  const closeBtn = root.querySelector('#dadi-close');
+  const messagesEl = root.querySelector('#dadi-messages');
+  const form = root.querySelector('#dadi-form');
+  const input = root.querySelector('#dadi-input');
+  const sendBtn = root.querySelector('#dadi-send');
+  const bubbleEl = root.querySelector('#dadi-bubble');
+  const subtitleEl = root.querySelector('#dadi-subtitle');
+
+  const btnCanvas = root.querySelector('#dadi-canvas');
+  const headCanvas = root.querySelector('#dadi-head-canvas');
+  const btnCtx = btnCanvas?.getContext('2d');
+  const headCtx = headCanvas?.getContext('2d');
+  if (btnCtx) btnCtx.imageSmoothingEnabled = false;
+  if (headCtx) headCtx.imageSmoothingEnabled = false;
+
+  let bubbleTimer = 0;
+  function showBubble(text, ms = 4200) {
+    if (!bubbleEl) return;
+    bubbleEl.textContent = text;
+    bubbleEl.hidden = false;
+    clearTimeout(bubbleTimer);
+    bubbleTimer = window.setTimeout(() => { bubbleEl.hidden = true; }, ms);
+  }
+
+  function addMessage(role, text) {
+    const row = document.createElement('div');
+    row.className = `dadi-msg dadi-msg-${role}`;
+    row.textContent = text;
+    messagesEl.appendChild(row);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  addMessage('dadi', 'Namaste beta! Ask me how to explore the courtyard, save memories, or find family stories.');
+
+  function triggerCelebrate(ms = 4200) {
+    celebrateUntil = Date.now() + ms;
+    root.classList.add('is-celebrating');
+    window.setTimeout(() => {
+      if (Date.now() >= celebrateUntil) root.classList.remove('is-celebrating');
+    }, ms + 50);
+  }
+
+  function setOpen(next) {
+    isOpen = Boolean(next);
+    root.classList.toggle('is-open', isOpen);
+    document.body.classList.toggle('has-dadi-open', isOpen);
+    launcher.setAttribute('aria-expanded', String(isOpen));
+    if (isOpen) {
+      bubbleEl.hidden = true;
+      panel.hidden = false;
+      requestAnimationFrame(() => requestAnimationFrame(() => panel.classList.add('is-open')));
+      setTimeout(() => input?.focus({ preventScroll: true }), 120);
+    } else {
+      panel.classList.remove('is-open');
+      window.setTimeout(() => {
+        if (!isOpen) panel.hidden = true;
+      }, 220);
+    }
+  }
+
+  launcher.addEventListener('click', () => {
+    const now = Date.now();
+    rapidClicks = rapidClicks.filter(t => now - t < 1800);
+    rapidClicks.push(now);
+
+    if (rapidClicks.length >= 5) {
+      rapidClicks = [];
+      blessed = true;
+      markBlessed();
+      if (subtitleEl) subtitleEl.textContent = 'Favourite grandchild · Blessed';
+      triggerCelebrate(5200);
+      const blessing = 'Arre beta, bas kar! Ek baar mein itni baatein? Jeete raho — here is a shower of marigolds!';
+      if (isOpen) addMessage('dadi', blessing);
+      else showBubble(blessing, 5000);
+      return;
+    }
+
+    setOpen(!isOpen);
+  });
+
+  closeBtn.addEventListener('click', () => setOpen(false));
+
+  // Subtle idle eye tracking toward cursor when chat window is closed
+  document.addEventListener('mousemove', e => {
+    if (isOpen || (typeof isReducedMotion === 'function' && isReducedMotion())) return;
+    const rect = launcher.getBoundingClientRect();
+    const dx = e.clientX - (rect.left + rect.width / 2);
+    const dy = e.clientY - (rect.top + rect.height / 2);
+    lookX = dx < -60 ? -1 : dx > 60 ? 1 : 0;
+    lookY = dy > 30 ? 1 : 0;
+  }, { passive: true });
+
+  async function askDadi(question) {
+    const q = String(question || '').trim();
+    if (!q || busy) return;
+    addMessage('user', q);
+    if (input) input.value = '';
+
+    const local = matchEasterEggOrOfflineReply(q);
+    if (local) {
+      if (local.celebrate) triggerCelebrate(4500);
+      addMessage('dadi', local.reply);
+      return;
+    }
+
+    busy = true;
+    sendBtn.disabled = true;
+    const typing = document.createElement('div');
+    typing.className = 'dadi-msg dadi-msg-dadi is-typing';
+    typing.textContent = 'Dadi is thinking…';
+    messagesEl.appendChild(typing);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+
+    try {
+      const r = await fetch('/api/dadi', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: q }),
+      });
+      const data = await r.json().catch(() => ({}));
+      typing.remove();
+      if (r.ok && data.reply) {
+        addMessage('dadi', data.reply);
+      } else {
+        addMessage('dadi', 'Beta, ask me about walking, recording memories, Stories, Capsules, Gather, or themes — I’m always right here.');
+      }
+    } catch {
+      typing.remove();
+      addMessage('dadi', 'The courtyard signal flickered, beta. Try asking about walking, Stories, Capsules, or say "namaste".');
+    } finally {
+      busy = false;
+      sendBtn.disabled = false;
+    }
+  }
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    askDadi(input.value);
+  });
+
+  root.querySelectorAll('[data-dadi-q]').forEach(btn => {
+    btn.addEventListener('click', () => askDadi(btn.dataset.dadiQ));
+  });
+
+  // Animation loop — Namaste stays held while chat window is open, stops on close
+  let tick = 0;
+  let lastDraw = 0;
+  function loop(ts) {
+    const reduced = typeof isReducedMotion === 'function' ? isReducedMotion() : false;
+    if (reduced || ts - lastDraw >= 90) {
+      lastDraw = ts;
+      tick++;
+      const era = typeof getEra === 'function' ? getEra() : 'twilight';
+      const celebrate = Date.now() < celebrateUntil;
+      const frameOpts = { namaste: isOpen, tick, lookX, lookY, era, celebrate, reducedMotion: reduced };
+      if (btnCtx) drawDadiPortrait(btnCtx, frameOpts);
+      if (isOpen && headCtx) drawDadiPortrait(headCtx, frameOpts);
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+}
