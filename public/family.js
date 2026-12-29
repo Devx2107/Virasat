@@ -935,6 +935,7 @@ function clearCurrentFamily() {
 }
 async function showSession(session) {
   const nextUserId = session?.user?.id;
+  const previousUserId = user?.id;
   if (user && user.id === nextUserId) { user = session.user; return; }
   clearCurrentFamily();
   clearInbox();
@@ -947,7 +948,7 @@ async function showSession(session) {
   if ($('nav-auth-signedout')) $('nav-auth-signedout').hidden = Boolean(user);
   const displayName = user?.user_metadata?.family_display_name?.trim() || (user?.email ? user.email.split('@')[0] : '');
   $('account').textContent = user ? `Logged in · ${displayName}` : '';
-  $('password').value = '';
+  if (previousUserId || nextUserId) $('password').value = '';
   if (user) { refreshUnread(); await refreshFamilies(); }
 }
 async function refreshFamilies() {
@@ -1956,8 +1957,12 @@ $('create-memory').onsubmit = run(async () => {
   await retryMemorySave();
 });
 if (client) {
-  $('signin').disabled = false; $('signup').disabled = false;
-  client.auth.getSession().then(({ data, error }) => { if (error) throw error; return showSession(data.session); }).catch(error => status(error.message));
-  client.auth.onAuthStateChange((_event, session) => { setTimeout(() => showSession(session).catch(error => status(error.message)), 0); });
+  client.auth.onAuthStateChange((event, session) => {
+    if (event !== 'INITIAL_SESSION') setTimeout(() => showSession(session).catch(error => status(error.message)), 0);
+  });
+  client.auth.getSession()
+    .then(({ data, error }) => { if (error) throw error; return showSession(data.session); })
+    .catch(error => status(error.message))
+    .finally(() => { $('signin').disabled = false; $('signup').disabled = false; });
 }
 
