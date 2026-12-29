@@ -1692,16 +1692,6 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
             ctx.beginPath();
             ctx.ellipse(Math.round(item.x),Math.round(item.y-2),catalog[item.kind].radius+12*settle+6,8+4*settle,0,0,Math.PI*2);
             ctx.fill();
-            // Floating sepia Polaroid flash rising off newly revealed memory clue!
-            if(revealAge<1150){
-              const pp=revealAge/1150;
-              const py=Math.round(item.y-26-pp*18);
-              ctx.globalAlpha=(1-pp)*0.95;
-              block(ctx,item.x-8,py,16,18,'#faf1dc');
-              block(ctx,item.x-6,py+2,12,11,'#6f563e');
-              block(ctx,item.x-4,py+4,8,7,'#c49a68');
-              block(ctx,item.x-1,py+6,2,2,'#ffe9a8');
-            }
             ctx.restore();
           }
           if(item.replyCount>0){
