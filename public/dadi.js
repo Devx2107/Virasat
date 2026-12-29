@@ -570,16 +570,43 @@ export function initDadi({ getEra, isReducedMotion } = {}) {
       <span class="disco-beam b2"></span>
       <span class="disco-beam b3"></span>
       <span class="disco-beam b4"></span>
+      <span class="disco-beam b5"></span>
+      <span class="disco-beam b6"></span>
     </div>
     <button type="button" id="dadi-disco-ball" class="dadi-disco-ball" title="Stop disco party" aria-label="Stop disco party">
       <span class="disco-chain"></span>
-      <canvas id="dadi-disco-canvas" width="32" height="32"></canvas>
+      <canvas id="dadi-disco-canvas" width="48" height="48"></canvas>
     </button>
+    <div class="dadi-disco-sparkles">
+      <span></span><span></span><span></span><span></span><span></span><span></span>
+      <span></span><span></span><span></span><span></span><span></span><span></span>
+    </div>
+    <div class="dadi-disco-strobe"></div>
   `;
   document.body.appendChild(discoStage);
   const discoCanvas = discoStage.querySelector('#dadi-disco-canvas');
   const discoCtx = discoCanvas?.getContext('2d');
   if (discoCtx) discoCtx.imageSmoothingEnabled = false;
+
+  // Mount the 🥚 Easter egg toggle right to the right of the volume (#toggle-sound) button
+  let partyBtn = null;
+  const topControls = document.querySelector('.top-controls');
+  if (topControls) {
+    partyBtn = document.createElement('button');
+    partyBtn.type = 'button';
+    partyBtn.id = 'dadi-party-btn';
+    partyBtn.className = 'emoji-toggle dadi-egg-top';
+    partyBtn.setAttribute('aria-pressed', 'false');
+    partyBtn.title = 'Surprise Easter egg';
+    partyBtn.setAttribute('aria-label', 'Toggle disco party Easter egg');
+    partyBtn.textContent = '🥚';
+    const soundBtn = document.getElementById('toggle-sound');
+    if (soundBtn && soundBtn.parentNode === topControls) {
+      soundBtn.after(partyBtn);
+    } else {
+      topControls.appendChild(partyBtn);
+    }
+  }
 
   const root = document.createElement('div');
   root.id = 'dadi-widget';
@@ -594,7 +621,6 @@ export function initDadi({ getEra, isReducedMotion } = {}) {
           <strong>Dadi Ji</strong>
           <small id="dadi-subtitle">${blessed ? 'Favourite grandchild · Namaste' : 'Your courtyard guide'}</small>
         </div>
-        <button type="button" id="dadi-party-btn" class="mini dadi-egg-btn" aria-pressed="false" title="Surprise Easter egg" aria-label="Toggle disco party Easter egg">🥚</button>
         <button type="button" id="dadi-close" class="mini dadi-close" aria-label="Close chat with Dadi Ji">×</button>
       </header>
       <div id="dadi-messages" class="dadi-messages" role="log" aria-live="polite"></div>
@@ -624,7 +650,6 @@ export function initDadi({ getEra, isReducedMotion } = {}) {
   const sendBtn = root.querySelector('#dadi-send');
   const bubbleEl = root.querySelector('#dadi-bubble');
   const subtitleEl = root.querySelector('#dadi-subtitle');
-  const partyBtn = root.querySelector('#dadi-party-btn');
   const discoBallBtn = discoStage.querySelector('#dadi-disco-ball');
 
   function syncPartyUI({ announce = false } = {}) {
@@ -818,30 +843,50 @@ export function initDadi({ getEra, isReducedMotion } = {}) {
   });
 
   // Animation loop — Namaste held while open, Bhangra dance when party mode is ON!
+  // High-detail spinning 48×48 pixel disco ball with intense bright mirror flashes!
   function drawDiscoBall(ctx, tick, reduced) {
-    ctx.clearRect(0, 0, 32, 32);
-    const r = 13;
-    const cx = 16;
-    const cy = 16;
-    const facets = ['#ffffff', '#c7f4ff', '#ffd6f5', '#ffe99d', '#b8ffcf', '#a6b6ff'];
-    for (let y = 2; y < 30; y += 3) {
-      for (let x = 2; x < 30; x += 3) {
+    ctx.clearRect(0, 0, 48, 48);
+    const r = 21;
+    const cx = 24;
+    const cy = 24;
+    const facets = ['#ffffff', '#57f0ff', '#ff6ad5', '#ffe863', '#7eff9b', '#a89eff', '#ff9b52'];
+    // Dark chrome base sphere
+    ctx.fillStyle = '#2c3448';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    for (let y = 3; y < 45; y += 3) {
+      for (let x = 3; x < 45; x += 3) {
         const dx = x + 1.5 - cx;
         const dy = y + 1.5 - cy;
-        if (dx * dx + dy * dy <= r * r) {
-          const idx = (Math.floor(x / 3) + Math.floor(y / 3) * 2 + (reduced ? 0 : Math.floor(tick / 2))) % facets.length;
-          const dist = Math.hypot(dx, dy) / r;
-          ctx.fillStyle = dist > 0.78 ? '#7f8ca8' : facets[idx];
-          ctx.fillRect(x, y, 2, 2);
-          ctx.fillStyle = 'rgba(255,255,255,0.6)';
-          if ((idx + tick) % 7 === 0 && !reduced) ctx.fillRect(x, y, 3, 3);
+        const dist = Math.hypot(dx, dy) / r;
+        if (dist <= 0.96) {
+          const rowShift = reduced ? 0 : Math.floor(tick * 0.9 + y * 0.2);
+          const idx = Math.abs(Math.floor(x / 3) + rowShift + Math.floor(y / 3) * 3) % facets.length;
+          const flash = !reduced && ((idx + tick * 2 + x + y) % 5 === 0);
+          if (flash) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(x - 1, y - 1, 4, 4);
+          } else {
+            ctx.globalAlpha = dist > 0.78 ? 0.6 : 1;
+            ctx.fillStyle = facets[idx];
+            ctx.fillRect(x, y, 2, 2);
+            ctx.globalAlpha = 1;
+          }
         }
       }
     }
-    // Crisp specular shine
+    // Intense top-left starburst specular highlight
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(10, 8, 3, 2);
-    ctx.fillRect(9, 10, 2, 2);
+    ctx.fillRect(14, 10, 5, 3);
+    ctx.fillRect(12, 13, 4, 4);
+    if (!reduced && tick % 2 === 0) {
+      ctx.fillRect(15, 7, 1, 10);
+      ctx.fillRect(10, 12, 11, 1);
+      // Secondary bright sparkle glint
+      ctx.fillRect(31, 27, 1, 7);
+      ctx.fillRect(28, 30, 7, 1);
+    }
   }
 
   let tick = 0;

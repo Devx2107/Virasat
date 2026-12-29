@@ -1994,19 +1994,19 @@ body.has-active-call .shell-toast {
   transition: bottom 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .dadi-widget > * { pointer-events: auto; }
-body.has-active-call .dadi-widget { bottom: 96px; }
-body.has-active-call .shell-toast { bottom: 174px; }
-body.has-dadi-open:not(.has-active-call) .shell-toast { bottom: 98px; }
+body.has-active-call .dadi-widget { bottom: 100px; }
+body.has-active-call .shell-toast { bottom: 198px; }
+body.has-dadi-open:not(.has-active-call) .shell-toast { bottom: 120px; }
 
 .dadi-launcher {
-  width: 68px;
-  height: 68px;
+  width: 92px;
+  height: 92px;
   padding: 0;
   border-radius: 50%;
   overflow: hidden;
-  border: 2px solid var(--line-gold);
+  border: 2.5px solid var(--line-gold);
   background: var(--surface-solid);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.32), 0 0 0 3px var(--gold-soft);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36), 0 0 0 4px var(--gold-soft);
   cursor: pointer;
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
 }
@@ -2072,11 +2072,11 @@ body.has-dadi-open:not(.has-active-call) .shell-toast { bottom: 98px; }
   background: var(--surface);
 }
 .dadi-head-portrait {
-  width: 44px;
-  height: 44px;
+  width: 58px;
+  height: 58px;
   border-radius: 50%;
   overflow: hidden;
-  border: 1.5px solid var(--line-gold);
+  border: 2px solid var(--line-gold);
   flex-shrink: 0;
 }
 .dadi-head-meta {
@@ -2185,32 +2185,21 @@ body.has-dadi-open:not(.has-active-call) .shell-toast { bottom: 98px; }
 }
 @media (max-width: 520px) {
   .dadi-widget { right: 12px; bottom: 12px; }
-  body.has-active-call .dadi-widget { bottom: 88px; }
-  .dadi-launcher { width: 58px; height: 58px; }
+  body.has-active-call .dadi-widget { bottom: 92px; }
+  .dadi-launcher { width: 72px; height: 72px; }
 }
 
 /* ==========================================================================
-   Disco Party Easter Egg (🥚 button in Dadi header or type "disco"/"party")
+   Disco Party Easter Egg (🥚 next to volume button, or type "disco"/"party")
    ========================================================================== */
-.dadi-egg-btn {
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  justify-content: center;
-  font-size: 13px;
-  border-color: transparent;
-  background: transparent;
-  opacity: 0.72;
+.dadi-egg-top[aria-pressed="true"] {
+  border-color: #ff6ad5;
+  box-shadow: 0 0 14px rgba(255, 106, 213, 0.65), 0 0 0 2px rgba(87, 240, 255, 0.45);
+  animation: egg-spin 2.2s linear infinite;
 }
-.dadi-egg-btn:hover {
-  opacity: 1;
-  background: var(--gold-soft);
-  border-color: var(--line-gold);
-}
-.dadi-egg-btn[aria-pressed="true"] {
-  opacity: 1;
-  background: var(--gold-soft);
-  border-color: var(--line-gold);
+@keyframes egg-spin {
+  0%, 100% { transform: scale(1) rotate(-8deg); }
+  50% { transform: scale(1.1) rotate(8deg); }
 }
 
 .dadi-disco-stage {
@@ -2219,10 +2208,36 @@ body.has-dadi-open:not(.has-active-call) .shell-toast { bottom: 98px; }
   pointer-events: none;
   z-index: 220;
   opacity: 0;
-  transition: opacity 0.35s ease;
+  transition: opacity 0.3s ease;
 }
 .dadi-disco-stage.is-active {
   opacity: 1;
+}
+
+/* Intense color-cycling strobe ambiance across the whole viewport */
+.dadi-disco-strobe {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: screen;
+}
+:root[data-era="afternoon"] .dadi-disco-strobe {
+  mix-blend-mode: multiply;
+}
+.dadi-disco-stage.is-active .dadi-disco-strobe {
+  opacity: 0.22;
+  animation: disco-strobe 1.8s linear infinite;
+}
+:root[data-era="afternoon"] .dadi-disco-stage.is-active .dadi-disco-strobe {
+  opacity: 0.14;
+}
+@keyframes disco-strobe {
+  0% { background: radial-gradient(circle at 50% 10%, rgba(255, 72, 204, 0.85), rgba(87, 240, 255, 0.18) 55%, transparent 80%); }
+  25% { background: radial-gradient(circle at 50% 10%, rgba(64, 232, 255, 0.85), rgba(255, 216, 75, 0.2) 55%, transparent 80%); }
+  50% { background: radial-gradient(circle at 50% 10%, rgba(255, 224, 72, 0.9), rgba(255, 86, 178, 0.2) 55%, transparent 80%); }
+  75% { background: radial-gradient(circle at 50% 10%, rgba(124, 255, 148, 0.85), rgba(168, 122, 255, 0.22) 55%, transparent 80%); }
+  100% { background: radial-gradient(circle at 50% 10%, rgba(255, 72, 204, 0.85), rgba(87, 240, 255, 0.18) 55%, transparent 80%); }
 }
 
 .dadi-disco-lights {
@@ -2233,55 +2248,105 @@ body.has-dadi-open:not(.has-active-call) .shell-toast { bottom: 98px; }
 }
 .disco-beam {
   position: absolute;
-  top: -12%;
-  width: 44vw;
-  height: 125vh;
+  top: -14%;
+  width: 38vw;
+  height: 130vh;
   transform-origin: top center;
   opacity: 0;
   mix-blend-mode: screen;
-  filter: blur(18px);
+  filter: blur(14px);
 }
 :root[data-era="afternoon"] .disco-beam {
   mix-blend-mode: multiply;
 }
 .dadi-disco-stage.is-active .disco-beam {
-  opacity: 0.16;
-  animation: disco-sweep 3.8s ease-in-out infinite alternate;
+  opacity: 0.34;
+  animation: disco-sweep 2.4s ease-in-out infinite alternate;
 }
 :root[data-era="afternoon"] .dadi-disco-stage.is-active .disco-beam {
-  opacity: 0.12;
+  opacity: 0.22;
 }
 .disco-beam.b1 {
-  left: 10%;
-  background: linear-gradient(180deg, rgba(255, 86, 204, 0.9), transparent 72%);
-  animation-delay: 0s;
+  left: 2%;
+  background: linear-gradient(180deg, rgba(255, 68, 204, 0.95), transparent 76%);
+  animation-duration: 2.3s;
 }
 .disco-beam.b2 {
-  left: 34%;
-  background: linear-gradient(180deg, rgba(72, 232, 255, 0.9), transparent 72%);
-  animation-delay: -1.1s;
+  left: 22%;
+  background: linear-gradient(180deg, rgba(56, 236, 255, 0.95), transparent 76%);
+  animation-delay: -0.7s;
+  animation-duration: 2.8s;
 }
 .disco-beam.b3 {
-  right: 28%;
-  background: linear-gradient(180deg, rgba(255, 214, 72, 0.9), transparent 72%);
-  animation-delay: -2.2s;
+  left: 40%;
+  background: linear-gradient(180deg, rgba(255, 224, 64, 0.95), transparent 76%);
+  animation-delay: -1.4s;
+  animation-duration: 2.1s;
 }
 .disco-beam.b4 {
-  right: 6%;
-  background: linear-gradient(180deg, rgba(124, 255, 148, 0.85), transparent 72%);
-  animation-delay: -0.6s;
+  right: 22%;
+  background: linear-gradient(180deg, rgba(114, 255, 148, 0.92), transparent 76%);
+  animation-delay: -0.4s;
+  animation-duration: 2.6s;
+}
+.disco-beam.b5 {
+  right: 4%;
+  background: linear-gradient(180deg, rgba(182, 118, 255, 0.95), transparent 76%);
+  animation-delay: -1.8s;
+  animation-duration: 2.5s;
+}
+.disco-beam.b6 {
+  left: 34%;
+  background: linear-gradient(180deg, rgba(255, 128, 72, 0.9), transparent 72%);
+  animation-delay: -1.0s;
+  animation-duration: 3.1s;
 }
 @keyframes disco-sweep {
-  0% { transform: rotate(-22deg) scaleX(0.9); }
-  50% { transform: rotate(8deg) scaleX(1.1); }
-  100% { transform: rotate(24deg) scaleX(0.95); }
+  0% { transform: rotate(-30deg) scaleX(0.95); }
+  50% { transform: rotate(10deg) scaleX(1.18); }
+  100% { transform: rotate(32deg) scaleX(0.95); }
+}
+
+/* Twinkling disco light reflections scattered across screen */
+.dadi-disco-sparkles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.dadi-disco-sparkles span {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  opacity: 0;
+  background: #ffffff;
+  box-shadow: 0 0 14px 4px currentColor;
+}
+.dadi-disco-stage.is-active .dadi-disco-sparkles span {
+  animation: disco-twinkle 1.1s ease-in-out infinite alternate;
+}
+.dadi-disco-sparkles span:nth-child(1) { top: 18%; left: 14%; color: #ff6ad5; animation-delay: 0s; }
+.dadi-disco-sparkles span:nth-child(2) { top: 28%; left: 26%; color: #57f0ff; animation-delay: 0.2s; }
+.dadi-disco-sparkles span:nth-child(3) { top: 14%; right: 20%; color: #ffd85b; animation-delay: 0.4s; }
+.dadi-disco-sparkles span:nth-child(4) { top: 34%; right: 12%; color: #7eff9b; animation-delay: 0.1s; }
+.dadi-disco-sparkles span:nth-child(5) { top: 52%; left: 8%; color: #ffd85b; animation-delay: 0.6s; }
+.dadi-disco-sparkles span:nth-child(6) { top: 64%; left: 22%; color: #b88cff; animation-delay: 0.3s; }
+.dadi-disco-sparkles span:nth-child(7) { top: 48%; right: 26%; color: #ff6ad5; animation-delay: 0.5s; }
+.dadi-disco-sparkles span:nth-child(8) { top: 72%; right: 18%; color: #57f0ff; animation-delay: 0.7s; }
+.dadi-disco-sparkles span:nth-child(9) { top: 22%; left: 60%; color: #ffffff; animation-delay: 0.15s; }
+.dadi-disco-sparkles span:nth-child(10) { top: 42%; left: 42%; color: #7eff9b; animation-delay: 0.35s; }
+.dadi-disco-sparkles span:nth-child(11) { top: 78%; left: 48%; color: #ff9b52; animation-delay: 0.55s; }
+.dadi-disco-sparkles span:nth-child(12) { top: 12%; left: 36%; color: #57f0ff; animation-delay: 0.25s; }
+@keyframes disco-twinkle {
+  0% { opacity: 0; transform: scale(0.4); }
+  100% { opacity: 0.9; transform: scale(1.35); }
 }
 
 .dadi-disco-ball {
   position: absolute;
   top: 0;
   left: 50%;
-  transform: translate(-50%, -180px);
+  transform: translate(-50%, -240px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2290,42 +2355,46 @@ body.has-dadi-open:not(.has-active-call) .shell-toast { bottom: 98px; }
   background: transparent;
   cursor: pointer;
   pointer-events: auto;
-  transition: transform 0.68s cubic-bezier(0.34, 1.56, 0.64, 1);
-  filter: drop-shadow(0 0 22px rgba(255, 224, 145, 0.58));
+  transition: transform 0.65s cubic-bezier(0.34, 1.56, 0.64, 1);
+  filter: drop-shadow(0 0 36px rgba(255, 232, 165, 0.85));
 }
 .dadi-disco-stage.is-active .dadi-disco-ball {
   transform: translate(-50%, 0);
-  animation: disco-sway 2.8s ease-in-out 0.7s infinite alternate;
+  animation: disco-sway 2.1s ease-in-out 0.65s infinite alternate;
 }
 .disco-chain {
-  width: 2px;
-  height: 54px;
-  background: linear-gradient(180deg, rgba(255,255,255,0.28), rgba(255,255,255,0.88));
+  width: 3px;
+  height: 52px;
+  background: linear-gradient(180deg, rgba(255,255,255,0.4), rgba(255,255,255,0.95));
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.6);
 }
 #dadi-disco-canvas {
   display: block;
-  width: 68px;
-  height: 68px;
+  width: 124px;
+  height: 124px;
   image-rendering: pixelated;
   border-radius: 50%;
-  box-shadow: 0 0 32px rgba(255, 214, 120, 0.55), 0 0 60px rgba(96, 228, 255, 0.32);
+  box-shadow:
+    0 0 36px rgba(255, 255, 255, 0.68),
+    0 0 68px rgba(255, 106, 213, 0.52),
+    0 0 96px rgba(87, 240, 255, 0.46);
 }
 @keyframes disco-sway {
-  from { transform: translate(-50%, 0) rotate(-6deg); }
-  to { transform: translate(-50%, 0) rotate(6deg); }
+  from { transform: translate(-50%, 0) rotate(-8deg); }
+  to { transform: translate(-50%, 0) rotate(8deg); }
 }
 
 /* Neon cycling ring on dancing Dadi Ji launcher! */
 @keyframes disco-ring {
-  0% { border-color: #ff6ad5; box-shadow: 0 0 24px rgba(255, 106, 213, 0.72), 0 0 0 4px rgba(255, 106, 213, 0.28); }
-  33% { border-color: #57f0ff; box-shadow: 0 0 24px rgba(87, 240, 255, 0.72), 0 0 0 4px rgba(87, 240, 255, 0.28); }
-  66% { border-color: #ffd85b; box-shadow: 0 0 24px rgba(255, 216, 91, 0.75), 0 0 0 4px rgba(255, 216, 91, 0.30); }
-  100% { border-color: #7eff9b; box-shadow: 0 0 24px rgba(126, 255, 155, 0.72), 0 0 0 4px rgba(126, 255, 155, 0.28); }
+  0% { border-color: #ff6ad5; box-shadow: 0 0 30px rgba(255, 106, 213, 0.88), 0 0 0 5px rgba(255, 106, 213, 0.36); }
+  33% { border-color: #57f0ff; box-shadow: 0 0 30px rgba(87, 240, 255, 0.88), 0 0 0 5px rgba(87, 240, 255, 0.36); }
+  66% { border-color: #ffd85b; box-shadow: 0 0 30px rgba(255, 216, 91, 0.90), 0 0 0 5px rgba(255, 216, 91, 0.38); }
+  100% { border-color: #7eff9b; box-shadow: 0 0 30px rgba(126, 255, 155, 0.88), 0 0 0 5px rgba(126, 255, 155, 0.36); }
 }
 .dadi-widget.is-party .dadi-launcher {
-  animation: disco-ring 1.6s linear infinite, dadi-bob 0.52s ease-in-out infinite alternate;
+  animation: disco-ring 1.1s linear infinite, dadi-bob 0.42s ease-in-out infinite alternate;
 }
 @keyframes dadi-bob {
-  from { transform: translateY(0) rotate(-4deg); }
-  to { transform: translateY(-5px) rotate(4deg); }
+  from { transform: translateY(0) rotate(-6deg) scale(1); }
+  to { transform: translateY(-7px) rotate(6deg) scale(1.06); }
 }
