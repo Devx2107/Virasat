@@ -751,7 +751,10 @@ function renderEvidence(item) {
   state.inspectedId = item.id;
   if ($('evidence-empty')) $('evidence-empty').hidden = true;
   $('evidence').hidden = false;
-  $('ev-translation').hidden = true;
+  const evTr = $('ev-translation');
+  evTr.hidden = true;
+  evTr.dataset.state = '';
+  evTr.replaceChildren();
   $('evidence-title').textContent = item.label;
   $('evidence-origin').textContent = [item.ownerName, item.origin, item.language ? `Saaras ${item.language}` : ''].filter(Boolean).join(' · ');
   $('evidence-photo').hidden = !item.photoUrl;
@@ -819,7 +822,8 @@ function renderEvidence(item) {
 
   if ($('ev-prism-out')) {
     $('ev-prism-out').hidden = true;
-    $('ev-prism-out').textContent = '';
+    $('ev-prism-out').dataset.state = '';
+    $('ev-prism-out').replaceChildren();
   }
 
   const vBox = $('ev-versions-box');
@@ -878,8 +882,10 @@ $('ev-translate').addEventListener('click', async () => {
     shell.openKeyDialog();
     return;
   }
-  $('ev-translation').hidden = false;
-  $('ev-translation').textContent = 'Translating with Mayura…';
+  const trOut = $('ev-translation');
+  trOut.hidden = false;
+  trOut.dataset.state = 'loading';
+  trOut.innerHTML = '<div class="ev-card-head"><span class="ev-card-label">Mayura Translation</span></div><p class="ev-card-loading">Translating…</p>';
   try {
     const r = await fetch('/api/translate', {
       method: 'POST',
@@ -891,10 +897,13 @@ $('ev-translate').addEventListener('click', async () => {
     if (!r.ok) throw new Error(d.error);
     if (!d.translatedText) throw new Error('Translation returned no text. Try again.');
     evidenceTranslation = { text: d.translatedText, language: target };
-    $('ev-translation').textContent = `${languages.find(([code]) => code === target)?.[1]}: ${d.translatedText}`;
+    const langLabel = languages.find(([code]) => code === target)?.[1] || target;
+    trOut.dataset.state = 'ready';
+    trOut.innerHTML = `<div class="ev-card-head"><span class="ev-card-label">Translation</span><span class="ev-card-pill">${escapeHtml(langLabel)}</span></div><p class="ev-card-text">${escapeHtml(d.translatedText)}</p>`;
   } catch (err) {
     if (revision === translationRevision && viewer === viewerId && inspectedItem?.id === item.id) {
-      $('ev-translation').textContent = err.message;
+      trOut.dataset.state = 'error';
+      trOut.innerHTML = `<div class="ev-card-head"><span class="ev-card-label">Translation</span></div><p class="ev-card-text">${escapeHtml(err.message)}</p>`;
     }
   }
 });
@@ -909,7 +918,8 @@ $('ev-prism')?.addEventListener('click', async () => {
   }
   const out = $('ev-prism-out');
   out.hidden = false;
-  out.textContent = 'Checking claim certainty with Sarvam Prism…';
+  out.dataset.state = 'loading';
+  out.innerHTML = '<div class="ev-card-head"><span class="ev-card-label">Sarvam Prism · Certainty</span></div><p class="ev-card-loading">Checking claim certainty…</p>';
   try {
     const r = await fetch('/api/prism/check', {
       method: 'POST',
@@ -918,12 +928,25 @@ $('ev-prism')?.addEventListener('click', async () => {
     });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error);
-    const kind = String(d.memoryKind?.choice || '').replace('_', ' ');
-    const conf = typeof d.memoryKind?.confidence === 'number' ? `${Math.round(d.memoryKind.confidence * 100)}%` : '';
-    const place = typeof d.hasSpecificPlace === 'number' ? ` · Specific place: ${Math.round(d.hasSpecificPlace * 100)}%` : '';
-    out.textContent = `Sarvam Prism (${d.elapsedMs}ms): ${kind}${conf ? ` (${conf})` : ''}${place}`;
+    const kindRaw = String(d.memoryKind?.choice || 'Recall').replace(/_/g, ' ');
+    const kind = kindRaw.charAt(0).toUpperCase() + kindRaw.slice(1);
+    const confNum = typeof d.memoryKind?.confidence === 'number' ? Math.max(0, Math.min(100, Math.round(d.memoryKind.confidence * 100))) : null;
+    const placeNum = typeof d.hasSpecificPlace === 'number' ? Math.max(0, Math.min(100, Math.round(d.hasSpecificPlace * 100))) : null;
+    const latency = typeof d.elapsedMs === 'number' ? `<span class="ev-card-pill ev-mono">${d.elapsedMs}ms</span>` : '';
+    const rows = [];
+    if (confNum !== null) {
+      rows.push(`<div class="ev-meter-row"><span class="ev-meter-name">${escapeHtml(kind)}</span><div class="ev-meter-track"><div class="ev-meter-fill" data-k="conf" style="width:${confNum}%"></div></div><strong class="ev-meter-val">${confNum}%</strong></div>`);
+    } else {
+      rows.push(`<p class="ev-card-text">${escapeHtml(kind)}</p>`);
+    }
+    if (placeNum !== null) {
+      rows.push(`<div class="ev-meter-row"><span class="ev-meter-name">Specific place</span><div class="ev-meter-track"><div class="ev-meter-fill" data-k="place" style="width:${placeNum}%"></div></div><strong class="ev-meter-val">${placeNum}%</strong></div>`);
+    }
+    out.dataset.state = 'ready';
+    out.innerHTML = `<div class="ev-card-head"><span class="ev-card-label">Sarvam Prism · Certainty</span>${latency}</div><div class="ev-meters">${rows.join('')}</div>`;
   } catch (err) {
-    out.textContent = err.message;
+    out.dataset.state = 'error';
+    out.innerHTML = `<div class="ev-card-head"><span class="ev-card-label">Sarvam Prism</span></div><p class="ev-card-text">${escapeHtml(err.message)}</p>`;
   }
 });
 
@@ -1013,7 +1036,10 @@ $('ev-ask')?.addEventListener('click', async () => {
 $('ev-language').addEventListener('change', () => {
   translationRevision++;
   evidenceTranslation = null;
-  $('ev-translation').hidden = true;
+  const evTr = $('ev-translation');
+  evTr.hidden = true;
+  evTr.dataset.state = '';
+  evTr.replaceChildren();
 });
 
 $('ev-speak').addEventListener('click', async () => {

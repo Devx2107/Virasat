@@ -625,6 +625,115 @@ small { display: block; margin-top: 5px; font-size: 11px; color: var(--muted); }
   border-color: var(--teal-line);
   color: var(--teal-ink);
 }
+
+/* Elevated high-contrast cards for Mayura Translation & Sarvam Prism Certainty */
+#ev-translation,
+#ev-prism-out {
+  margin: 10px 0 0;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: var(--surface-solid);
+  border: 1.5px solid var(--line-gold);
+  border-left: 4px solid var(--gold);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.48;
+}
+#ev-prism-out {
+  border-left-color: var(--teal-ink);
+}
+#ev-translation[data-state="error"],
+#ev-prism-out[data-state="error"] {
+  border-color: #c95b4c;
+  border-left-color: #c95b4c;
+}
+.ev-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.ev-card-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ev-card-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--gold-soft);
+  border: 1px solid var(--line-gold);
+  color: var(--gold-text);
+}
+#ev-prism-out .ev-card-pill {
+  background: var(--teal-soft);
+  border-color: var(--teal-line);
+  color: var(--teal-ink);
+}
+.ev-mono {
+  font-variant-numeric: tabular-nums;
+}
+.ev-card-text {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.ev-card-loading {
+  margin: 0;
+  font-size: 12.5px;
+  font-style: italic;
+  color: var(--muted);
+}
+.ev-meters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ev-meter-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 112px) minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 8px;
+}
+.ev-meter-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ev-meter-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--surface-ghost);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.ev-meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--teal-ink);
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ev-meter-fill[data-k="place"] {
+  background: var(--gold);
+}
+.ev-meter-val {
+  font-size: 12px;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
 .evidence-tools { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
 .evidence-tools label { width: 100%; margin: 0 0 2px; }
 .ev-sub-actions {
