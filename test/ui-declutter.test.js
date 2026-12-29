@@ -165,7 +165,9 @@ test('/family uses courtyard-first layout with shared shell, keyboard-accessible
   assert.ok(js.includes('openFamilyLocation('));
   assert.ok(js.includes('rememberFamilyLocation()'));
   assert.ok(html.includes('id="evidence-back"'));
-  assert.ok(js.includes("selectFamilyTab('investigate', true)"));
+  assert.ok(js.includes("window.addEventListener('hashchange'"));
+  assert.ok(html.includes('id="memories-more"'));
+  assert.ok(html.includes('id="questions-more"'));
 });
 
 test('/invite/:token includes shared heritage top bar, 3-step micro-progress strip, and shared footer', async () => {

@@ -14,7 +14,7 @@ Open `/family` for real-account family courtyards. Create a family or join with 
 
 Apply the Supabase migrations in order through `202612290019_family_publish_retry.sql` before deploying the updated family page. Migration 0018 fixes member removal and family deletion. Migration 0019 checks that a retried publish request matches the version already saved.
 
-The initial database setup is in `supabase/migrations/202612260001_family_space.sql`. Virasat's hosted project predates parts of the CLI migration history because earlier migrations were applied through the SQL editor. The family database uses row-level security and is separate from the demo data. For another Supabase project, set both `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in the server environment. The browser and the backend use those same settings. Supply a publishable or legacy anon key. With both variables unset, the app uses the hosted Virasat project.
+The initial database setup is in `supabase/migrations/202612260001_family_space.sql`. Virasat's hosted project predates parts of the CLI migration history because earlier migrations were applied through the SQL editor. The family database uses row-level security and is separate from the demo data. For another Supabase project, set both `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in the local `.env` or the server environment. Server environment values take precedence. The browser and backend use the same project. Supply a publishable or legacy anon key. With both variables unset, the app uses the hosted Virasat project.
 
 Memories are stored in `data/` on the machine running the server. The server is designed for one process at a time. Back up that directory before moving or updating an installation.
 
@@ -71,7 +71,7 @@ Ready-to-use deployment files are included: `render.yaml` (Render Web Service bl
 npm test
 ```
 
-Runs **79 passing unit tests** across the Node test suite (`npm test`), covering backend hardening, HTTP/WS routes, theme contrast (WCAG AA ≥ 4.5:1 across all 3 eras), keyboard guards, Bulbul preflight sanitization, and idempotent/atomic family publication. `test/family-workflow-db.sql` checks the family migrations in an isolated PostgreSQL database with synthetic accounts. It exercises consent, stale edits, rollback, draft cleanup, scope changes, withdrawn content, and unread state. The local Chromium walkthrough used synthetic account and Sarvam responses and browser-generated microphone input.
+The Node suite covers backend routes, local Supabase configuration, keyboard navigation, theme contrast, pagination, draft write ordering, and atomic publication. `test/family-workflow-db.sql` checks the family migrations in an isolated PostgreSQL database with synthetic accounts. It exercises consent, stale edits, rollback, draft cleanup, scope changes, withdrawn content, and unread state.
 
 ## Demo walkthroughs
 
@@ -123,6 +123,8 @@ From **Record a story**, capture up to 30 seconds, pause or resume, and listen b
 In **Add Memory → Private drafts**, choose whether to back up finished recordings automatically. Text saves privately as you type. A failed backup leaves the recording in the current tab and offers a retry. A draft edited in another session can be saved as a new private draft, keeping both versions. Photos stay in the tab until publication. A successful save removes the matching draft and backed-up audio in the same transaction. A retake from an already backed-up recording starts a separate draft, so the older take remains available in **Saved drafts**. Disabling backup stops future uploads. To remove an existing backup, delete its private draft.
 
 Use **Load older drafts** to find earlier saves. If publishing is interrupted, **Return to editor** works offline. Saving again uses the same request. If an earlier version reached the library, the editor keeps your newer changes as a private draft.
+
+The Memories and Investigate panels have controls for older memories, questions, and replies. A shared question link opens its thread when followed. Subsequent updates refresh the thread without moving you away from your current tab.
 
 ### Find family activity
 

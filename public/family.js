@@ -4,6 +4,7 @@ import { familyMarkers } from './family-world.js';
 import { isFamilyMemoryPublished, publishFamilyMemory } from './family-save.js';
 import { createPrivateDraftWriter, readPrivateDraftPage, readVoiceBackupPreference, writeVoiceBackupPreference, savePrivateDraftAudio } from './family-drafts.js';
 import { clearFamilyPanelContent, createFamilyLive, familyInboxPageSize, quarantineSharedMemories, readFamilyInbox } from './family-live.js';
+import { familyQuestionQuery, memoryFields, questionPageSize, readLibraryPages, readLibraryRowsById, readQuestionReplies } from './family-library.js';
 import { languages } from './languages.js';
 import { catalog, colors } from './model.js';
 
@@ -63,6 +64,9 @@ const pendingDiscoveries = new Set();
 let accessibleMemories = [];
 let accessibleArtwork = [];
 let accessiblePhotos = new Map();
+let memoryCursor = null, memoryDepth = 1;
+let questionCursor = null, questionDepth = 1;
+const replyDepth = new Map();
 let nearbyMemoryId = null;
 let activeEvidenceId = null, evidenceNearby = false;
 let currentComparison = null;
@@ -193,6 +197,7 @@ function scheduleMemoryUpdate() {
       if (article.dataset.authorId !== user?.id) { article.querySelectorAll('audio').forEach(audio => audio.pause()); article.remove(); }
     }
     for (const id of ['family-questions','investigations','shared-investigations']) $(id).hidden = true;
+    $('questions-more').hidden = true;
   }
   clearTimeout(memoryUpdateTimer);
   memoryUpdateTimer = setTimeout(async () => {
@@ -219,12 +224,14 @@ function scheduleMemoryUpdate() {
         memoryUpdatePending = false;
       } else {
         $('family-questions').hidden = true; $('recover-questions').hidden = false;
+        $('questions-more').hidden = true;
         $('recover-questions').textContent = questionVoice ? 'Discard recording and refresh questions' : 'Retry refreshing questions';
         $('live-status').textContent = questionVoice ? 'Questions are hidden while access is checked. Your recording is still on this device.' : 'Questions are hidden until they can be refreshed.';
       }
     } catch {
       if (generation !== memoryUpdateGeneration) return;
       $('family-questions').hidden = true;
+      $('questions-more').hidden = true;
       $('investigations').hidden = true; $('shared-investigations').hidden = true;
       $('recover-questions').hidden = false;
       $('live-status').textContent = 'Could not refresh memories; try again.';
@@ -269,6 +276,8 @@ function clearMemories() {
   worldState.saved = [];
   worldState.draft = [];
   $('memories').replaceChildren();
+  $('memories-more').hidden = true;
+  $('memories-more').disabled = false;
   $('discovered').textContent = '';
   $('family-comparison').textContent = '';
   currentComparison = null;
@@ -977,6 +986,11 @@ function clearFamilyContext() {
   $('memory').value = ''; $('audience').value = 'private';
   clearMemories();
   clearFamilyPanelContent($);
+  memoryCursor = questionCursor = null;
+  memoryDepth = questionDepth = 1;
+  replyDepth.clear();
+  $('questions-more').hidden = true;
+  $('questions-more').disabled = false;
 }
 function clearCurrentFamily() {
   activeFamilyId = '';
@@ -1005,19 +1019,34 @@ async function showSession(session) {
   const displayName = user?.user_metadata?.family_display_name?.trim() || (user?.email ? user.email.split('@')[0] : '');
   $('account').textContent = user ? `Logged in · ${displayName}` : '';
   if (previousUserId || nextUserId) $('password').value = '';
-  if (user) { refreshUnread(); await refreshFamilies(); }
+  if (user) { refreshUnread(); await refreshFamilies({ followQuestionLink: true }); }
 }
-async function refreshFamilies() {
+function linkedQuestionId() {
+  const id = new URLSearchParams(location.hash.slice(1)).get('question');
+  return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id || '') ? id : null;
+}
+async function findQuestionLink(id) {
+  const actor = user?.id;
+  const question = checked(await client.from('virasat_family_questions').select('id,family_id').eq('id', id).maybeSingle());
+  if (!actor || user?.id !== actor || linkedQuestionId() !== id) return null;
+  if (!question) { status('This question is no longer available to your account.'); return null; }
+  return { kind: 'question', id: question.id, familyId: question.family_id };
+}
+window.addEventListener('hashchange', run(async () => {
+  const id = linkedQuestionId();
+  if (!user || !id) return;
+  const target = await findQuestionLink(id);
+  if (target) await openFamilyLocation(target);
+}));
+async function refreshFamilies({ followQuestionLink = false } = {}) {
   const currentUser = user?.id;
   const families = checked(await client.from('virasat_families').select('id,name').order('created_at'));
   if (!user || user.id !== currentUser) return;
   $('families').replaceChildren(...families.map(f => new Option(f.name, f.id)));
-  const questionId = new URLSearchParams(location.hash.slice(1)).get('question');
-  if (questionId && /^[0-9a-f-]{36}$/i.test(questionId)) {
-    const target = checked(await client.from('virasat_family_questions').select('family_id').eq('id', questionId).maybeSingle());
-    if (!user || user.id !== currentUser) return;
-    if (target && families.some(f => f.id === target.family_id)) $('families').value = target.family_id;
-  }
+  const questionId = followQuestionLink ? linkedQuestionId() : null;
+  const target = questionId ? await findQuestionLink(questionId) : null;
+  if (!user || user.id !== currentUser) return;
+  if (target && families.some(f => f.id === target.familyId)) $('families').value = target.familyId;
   $('family-content').hidden = !$('families').value;
   updateFamilyTools(Boolean($('families').value));
   activeFamilyId = $('families').value;
@@ -1027,7 +1056,10 @@ async function refreshFamilies() {
   else {
     setFamilyDrawerOpen(false);
     const familyId = activeFamilyId;
-    await loadFamilyContext(familyId, currentUser);
+    const loaded = await loadFamilyContext(familyId, currentUser);
+    if (loaded && target?.familyId === familyId && linkedQuestionId() === target.id && user?.id === currentUser) {
+      await openFamilyLocation(target);
+    }
   }
 }
 async function loadFamilyContext(familyId, actor) {
@@ -1128,172 +1160,201 @@ $('invite-by-email').onsubmit = run(async event => {
     await refreshSentInvites();
   } finally { button.disabled = false; }
 });
-async function refreshMemories(preserveSelection = false, targetId = null) {
-  const selected = preserveSelection ? new Set([...document.querySelectorAll('.investigation-source:checked')].map(input => input.value)) : new Set();
-  clearMemories();
+async function refreshMemories(preserveSelection = false, targetId = null, { more = false, sourceIds = null } = {}) {
+  const list = $('memories'), button = $('memories-more'), cursor = more ? memoryCursor : null;
+  if (more && (!cursor || button.disabled)) return;
+  const selected = new Set(sourceIds ?? (preserveSelection
+    ? [...list.querySelectorAll('.investigation-source:checked')].map(input => input.value) : []));
+  if (!targetId && ['memory', 'discovery'].includes(familyLocation?.kind)) targetId = familyLocation.id;
+  if (!more) clearMemories();
   const requestVersion = memoryVersion, familyId = $('families').value, currentUser = user?.id;
-  const rows = checked(await client.from('virasat_family_memories').select('id,author_id,content,audience,created_at').eq('family_id', familyId).order('created_at', { ascending: false }));
-  if (memoryVersion !== requestVersion || !user || user.id !== currentUser || $('families').value !== familyId) return;
-  const ids = rows.slice(0, 6).map(row => row.id);
-  if (targetId && !rows.some(row => row.id === targetId)) {
-    const target = checked(await client.from('virasat_family_memories').select('id,author_id,content,audience,created_at')
-      .eq('family_id', familyId).eq('id', targetId).maybeSingle());
-    if (target) rows.push(target);
+  const current = () => memoryVersion === requestVersion && user?.id === currentUser && $('families').value === familyId;
+  const query = () => client.from('virasat_family_memories').select(memoryFields).eq('family_id', familyId);
+  const focusMore = document.activeElement === button;
+  button.disabled = true;
+  try {
+    const page = await readLibraryPages(query, { cursor, depth: more ? 1 : memoryDepth });
+    if (!current()) return;
+    const seen = new Set(accessibleMemories.map(row => row.id));
+    const rows = page.rows.filter(row => !seen.has(row.id));
+    for (const row of rows) seen.add(row.id);
+    if (!more) {
+      const missing = [...selected, targetId].filter(id => id && !seen.has(id));
+      rows.push(...await readLibraryRowsById(query, 'id', missing));
+    }
+    if (!current()) return;
+    const ids = rows.map(row => row.id);
+    const [artwork, photos, discoveries] = await Promise.all([
+      readLibraryRowsById(() => client.from('virasat_family_memory_art').select('memory_id,kind,label,color,slot'), 'memory_id', ids),
+      readLibraryRowsById(() => client.from('virasat_family_memory_photos').select('memory_id,mime_type,caption'), 'memory_id', ids)
+        .catch(() => []), // Older installations can lack the photo table.
+      readLibraryRowsById(() => client.from('virasat_family_discoveries').select('memory_id'), 'memory_id', more ? [] : ids.slice(0, 6)),
+    ]);
+    if (!current()) return;
+    accessibleMemories.push(...rows);
+    accessibleArtwork.push(...artwork);
+    for (const photo of photos) accessiblePhotos.set(photo.memory_id, photo);
+    if (!more) worldState.saved = familyMarkers(page.rows, new Set(discoveries.map(row => row.memory_id)), artwork);
+    const artById = new Map(artwork.map(art => [art.memory_id, art]));
+    const cards = rows.map(row => renderMemoryCard(row, selected.has(row.id), artById.get(row.id)));
+    list.append(...cards);
+    memoryCursor = page.next;
+    memoryDepth = more ? memoryDepth + page.pages : page.pages;
+    button.hidden = !memoryCursor;
+    if (focusMore && (document.activeElement === document.body || document.activeElement === button)) {
+      if (cards.length) focusFamilyItem(cards[0]); else $('refresh-memories').focus();
+    }
+    updateSelectedSourcesSummary();
+    for (const select of document.querySelectorAll('.question-memory-select')) updateQuestionMemoryChoices(select);
+  } finally {
+    if (current()) button.disabled = false;
   }
-  const discoveries = ids.length ? checked(await client.from('virasat_family_discoveries').select('memory_id').in('memory_id', ids)) : [];
-  const allIds = rows.map(row => row.id);
-  const artwork = allIds.length ? checked(await client.from('virasat_family_memory_art').select('memory_id,kind,label,color,slot').in('memory_id', allIds)) : [];
-  let photoMetaRows = [];
-  if (allIds.length) {
-    try {
-      const { data: pm, error: pe } = await client.from('virasat_family_memory_photos').select('memory_id,mime_type,caption').in('memory_id', allIds);
-      if (!pe && Array.isArray(pm)) photoMetaRows = pm;
-    } catch { /* Gracefully degrade if migration 0012 is not applied yet. */ }
-  }
-  if (memoryVersion !== requestVersion || !user || user.id !== currentUser || $('families').value !== familyId) return;
-  accessibleMemories = rows;
-  accessibleArtwork = artwork;
-  accessiblePhotos = new Map(photoMetaRows.map(p => [p.memory_id, p]));
-  worldState.saved = familyMarkers(rows, new Set(discoveries.map(item => item.memory_id)), artwork);
-  $('memories').replaceChildren(...rows.map(row => {
-    const article = document.createElement('article'); article.className = 'memory'; article.id = `memory-${row.id}`; article.tabIndex = -1; article.dataset.authorId = row.author_id;
-    const pickLabel = document.createElement('label');
-    const pick = document.createElement('input'); pick.type = 'checkbox'; pick.className = 'investigation-source'; pick.value = row.id;
-    pick.checked = selected.has(row.id);
-    pickLabel.append(pick, document.createTextNode(' Include in comparison')); article.append(pickLabel);
-    const text = document.createElement('div'); text.textContent = row.content;
-    const meta = document.createElement('small'); meta.textContent = `${row.author_id === user.id ? 'Your memory' : 'Family member'} · ${row.audience} · ${new Date(row.created_at).toLocaleDateString()}`;
-    article.append(text, meta);
-    const approvedArt = artwork.find(item => item.memory_id === row.id);
-    const artStatus = document.createElement('p');
-    artStatus.textContent = approvedArt ? `Courtyard object approved: ${approvedArt.label}.` : 'Courtyard object: not approved yet. This memory appears as a neutral marker.';
-    article.append(artStatus);
-    const listen = document.createElement('button'); listen.type = 'button'; listen.textContent = 'Play recording';
-    listen.onclick = run(async () => {
-      if (shell.isSoundOff()) {
-        showToast('Sound is off — click Sound off toggle to enable playback.');
-        return;
-      }
+}
+function renderMemoryCard(row, selected, approvedArt) {
+  const article = document.createElement('article'); article.className = 'memory'; article.id = `memory-${row.id}`; article.tabIndex = -1; article.dataset.authorId = row.author_id;
+  const pickLabel = document.createElement('label');
+  const pick = document.createElement('input'); pick.type = 'checkbox'; pick.className = 'investigation-source'; pick.value = row.id;
+  pick.checked = selected;
+  pickLabel.append(pick, document.createTextNode(' Include in comparison')); article.append(pickLabel);
+  const text = document.createElement('div'); text.textContent = row.content;
+  const meta = document.createElement('small'); meta.textContent = `${row.author_id === user.id ? 'Your memory' : 'Family member'} · ${row.audience} · ${new Date(row.created_at).toLocaleDateString()}`;
+  article.append(text, meta);
+  const artStatus = document.createElement('p');
+  artStatus.textContent = approvedArt ? `Courtyard object approved: ${approvedArt.label}.` : 'Courtyard object: not approved yet. This memory appears as a neutral marker.';
+  article.append(artStatus);
+  const listen = document.createElement('button'); listen.type = 'button'; listen.textContent = 'Play recording';
+  listen.onclick = run(async () => {
+    if (shell.isSoundOff()) {
+      showToast('Sound is off — click Sound off toggle to enable playback.');
+      return;
+    }
+    const version = memoryVersion;
+    const recording = checked(await client.from('virasat_voice_recordings').select('audio_base64,mime_type').eq('memory_id', row.id).maybeSingle());
+    if (version !== memoryVersion) return;
+    if (!recording) { status('No recording is attached to this memory.'); return; }
+    let player = article.querySelector('audio');
+    if (!player) { player = document.createElement('audio'); player.controls = true; article.append(player); }
+    player.src = `data:${recording.mime_type};base64,${recording.audio_base64}`;
+    activeSpokenAudio = player;
+    await player.play();
+  });
+  article.append(listen);
+  const photoMeta = accessiblePhotos.get(row.id);
+  if (photoMeta) {
+    const viewPhoto = document.createElement('button'); viewPhoto.type = 'button'; viewPhoto.textContent = 'View photo';
+    viewPhoto.onclick = run(async () => {
       const version = memoryVersion;
-      const recording = checked(await client.from('virasat_voice_recordings').select('audio_base64,mime_type').eq('memory_id', row.id).maybeSingle());
+      const photo = checked(await client.from('virasat_family_memory_photos').select('photo_base64,mime_type,caption').eq('memory_id', row.id).maybeSingle());
       if (version !== memoryVersion) return;
-      if (!recording) { status('No recording is attached to this memory.'); return; }
-      let player = article.querySelector('audio');
-      if (!player) { player = document.createElement('audio'); player.controls = true; article.append(player); }
-      player.src = `data:${recording.mime_type};base64,${recording.audio_base64}`;
-      activeSpokenAudio = player;
-      await player.play();
-    });
-    article.append(listen);
-    const photoMeta = accessiblePhotos.get(row.id);
-    if (photoMeta) {
-      const viewPhoto = document.createElement('button'); viewPhoto.type = 'button'; viewPhoto.textContent = 'View photo';
-      viewPhoto.onclick = run(async () => {
-        const version = memoryVersion;
-        const photo = checked(await client.from('virasat_family_memory_photos').select('photo_base64,mime_type,caption').eq('memory_id', row.id).maybeSingle());
-        if (version !== memoryVersion) return;
-        if (!photo) { status('This photo is no longer available.'); return; }
-        let img = article.querySelector('.memory-photo');
-        if (!img) { img = document.createElement('img'); img.className = 'memory-photo'; img.alt = photo.caption || 'Attached family memory photo'; article.append(img); }
-        img.src = `data:${photo.mime_type};base64,${photo.photo_base64}`;
-        if (photo.caption && !article.querySelector('.photo-cap')) {
-          const cap = document.createElement('small'); cap.className = 'photo-cap'; cap.textContent = photo.caption; article.append(cap);
-        }
-      });
-      article.append(viewPhoto);
-      if (row.author_id === user.id) {
-        const delPhoto = document.createElement('button'); delPhoto.type = 'button'; delPhoto.textContent = 'Remove photo';
-        delPhoto.onclick = run(async () => {
-          if (!confirm('Remove the attached photo from this memory?')) return;
-          checked(await client.from('virasat_family_memory_photos').delete().eq('memory_id', row.id));
-          await refreshMemories(true); status('Photo removed.');
-        });
-        article.append(delPhoto);
+      if (!photo) { status('This photo is no longer available.'); return; }
+      let img = article.querySelector('.memory-photo');
+      if (!img) { img = document.createElement('img'); img.className = 'memory-photo'; img.alt = photo.caption || 'Attached family memory photo'; article.append(img); }
+      img.src = `data:${photo.mime_type};base64,${photo.photo_base64}`;
+      if (photo.caption && !article.querySelector('.photo-cap')) {
+        const cap = document.createElement('small'); cap.className = 'photo-cap'; cap.textContent = photo.caption; article.append(cap);
       }
-    }
+    });
+    article.append(viewPhoto);
     if (row.author_id === user.id) {
-      const createArt = document.createElement('button'); createArt.type = 'button'; createArt.textContent = approvedArt ? 'Change courtyard object' : 'Preview and approve courtyard object';
-      createArt.onclick = run(async () => {
-        if (article.querySelector('form')) throw new Error('Finish or cancel this memory edit first.');
-        const version = memoryVersion, familyId = $('families').value;
-        const recording = checked(await client.from('virasat_voice_recordings').select('memory_id').eq('memory_id', row.id).maybeSingle());
-        if (!recording) throw new Error('Add a voice recording to this memory first.');
-        if (version !== memoryVersion || familyId !== $('families').value) return;
-        if (!confirm('Send this memory’s transcript to Sarvam to suggest a courtyard object? The preview will not be saved until you approve it.')) return;
-        status('Creating a private preview…');
-        const result = await requestFamilyAI('interpret', { transcript: row.content },
-          () => version === memoryVersion && familyId === $('families').value);
-        if (!result) return;
-        if (!result.objects?.length) throw new Error('No object was found. Edit the transcript or try another memory.');
-        const form = document.createElement('form');
-        const instruction = document.createElement('p'); instruction.textContent = 'Preview only — choose one object, correct it, then click Approve discovery to save it. Sharing the memory alone does not approve an object. The object inherits the memory’s audience.';
-        const source = document.createElement('p'); source.textContent = `Source transcript: ${row.content}`;
-        const makeSelect = (caption, options) => {
-          const label = document.createElement('label'); label.textContent = caption;
-          const select = document.createElement('select');
-          for (const [value, name] of options) select.add(new Option(name, value));
-          label.append(select); form.append(label); return select;
-        };
-        form.append(instruction, source);
-        const suggested = makeSelect('Suggested object', result.objects.map((item, index) => [String(index), item.label]));
-        const kind = makeSelect('Object type', Object.entries(catalog).map(([key, value]) => [key, value.label]));
-        const label = document.createElement('label'); label.textContent = 'Object label';
-        const name = document.createElement('input'); name.required = true; name.maxLength = 48; label.append(name); form.append(label);
-        const color = makeSelect('Colour', [['','Unspecified'], ...Object.keys(colors).map(key => [key,key])]);
-        const position = makeSelect('Courtyard position', [['0','Left'],['1','Centre left'],['2','Centre right'],['3','Right'],['4','Lower left'],['5','Lower centre']]);
-        const drawPreview = () => { const [,x,y] = artSlots[Number(position.value)]; worldState.draft = [{ id:'family-preview', kind:kind.value, label:name.value || 'Memory', color:color.value, x, y }]; };
-        const selectSuggestion = () => { const item = result.objects[Number(suggested.value)]; kind.value = item.kind; name.value = item.label; color.value = item.color || ''; drawPreview(); };
-        suggested.onchange = selectSuggestion; kind.onchange = drawPreview; name.oninput = drawPreview; color.onchange = drawPreview; position.onchange = drawPreview;
-        const approve = document.createElement('button'); approve.type = 'submit'; approve.textContent = 'Approve discovery';
-        const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancel preview'; cancel.onclick = () => { worldState.draft = []; form.remove(); };
-        form.append(approve,cancel); article.append(form); selectSuggestion();
-        form.onsubmit = run(async () => {
-          if (version !== memoryVersion || familyId !== $('families').value) throw new Error('Memory changed; create a new preview.');
-          approve.disabled = true;
-          try {
-            checked(await client.rpc('virasat_approve_memory_art', { target_memory:row.id, source_text:row.content, object_kind:kind.value, object_label:name.value.trim(), object_color:color.value, object_slot:Number(position.value) }));
-            await refreshMemories(); status('Courtyard object approved and saved. Walk near its marker to open the memory.');
-          } finally { approve.disabled = false; }
-        });
-        status('Review the object and its position before approving.');
+      const delPhoto = document.createElement('button'); delPhoto.type = 'button'; delPhoto.textContent = 'Remove photo';
+      delPhoto.onclick = run(async () => {
+        if (!confirm('Remove the attached photo from this memory?')) return;
+        checked(await client.from('virasat_family_memory_photos').delete().eq('memory_id', row.id));
+        await refreshMemories(true); status('Photo removed.');
       });
-      article.append(createArt);
-      const edit = document.createElement('button');
-      edit.type = 'button'; edit.textContent = 'Edit my memory';
-      edit.onclick = () => {
-        if (article.querySelector('form')) return;
-        const form = document.createElement('form');
-        const label = document.createElement('label'); label.textContent = 'Edit memory';
-        const field = document.createElement('textarea'); field.value = row.content; field.required = true; field.maxLength = 10000;
-        label.append(field);
-        const save = document.createElement('button'); save.type = 'submit'; save.textContent = 'Save changes';
-        const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancel'; cancel.onclick = () => form.remove();
-        form.append(label, save, cancel);
-        form.onsubmit = run(async () => {
-          const content = field.value.trim();
-          if (!content) throw new Error('A memory cannot be empty.');
-          // Refuse to overwrite a memory edited since this copy was loaded.
-          const result = await client.from('virasat_family_memories').update({ content }).eq('id', row.id).eq('content', row.content).select('id').maybeSingle();
-          const updated = checked(result);
-          if (!updated) throw new Error('This memory changed or is no longer available. Refresh before editing.');
-          await refreshMemories(); status('Memory updated.');
-        });
-        article.append(form); field.focus();
-      };
-      const visibility = document.createElement('button');
-      visibility.textContent = row.audience === 'private' ? 'Share with family' : 'Make private';
-      visibility.onclick = run(async () => {
-        const audience = row.audience === 'private' ? 'family' : 'private';
-        if (audience === 'family' && !confirm('Share this memory with all members of this family?')) return;
-        checked(await client.from('virasat_family_memories').update({ audience }).eq('id', row.id).select('id').single());
-        await refreshMemories();
-        status(audience === 'family' ? 'Memory shared with your family.' : 'Memory made private.');
-      });
-      const del = document.createElement('button'); del.textContent = 'Delete my memory'; del.onclick = run(async () => { if (!confirm('Permanently delete this memory?')) return; checked(await client.from('virasat_family_memories').delete().eq('id', row.id)); await refreshMemories(); });
-      article.append(edit, visibility, del);
+      article.append(delPhoto);
     }
-    return article;
-  }));
+  }
+  if (row.author_id === user.id) {
+    const createArt = document.createElement('button'); createArt.type = 'button'; createArt.textContent = approvedArt ? 'Change courtyard object' : 'Preview and approve courtyard object';
+    createArt.onclick = run(async () => {
+      if (article.querySelector('form')) throw new Error('Finish or cancel this memory edit first.');
+      const version = memoryVersion, familyId = $('families').value;
+      const recording = checked(await client.from('virasat_voice_recordings').select('memory_id').eq('memory_id', row.id).maybeSingle());
+      if (!recording) throw new Error('Add a voice recording to this memory first.');
+      if (version !== memoryVersion || familyId !== $('families').value) return;
+      if (!confirm('Send this memory’s transcript to Sarvam to suggest a courtyard object? The preview will not be saved until you approve it.')) return;
+      status('Creating a private preview…');
+      const result = await requestFamilyAI('interpret', { transcript: row.content },
+        () => version === memoryVersion && familyId === $('families').value);
+      if (!result) return;
+      if (!result.objects?.length) throw new Error('No object was found. Edit the transcript or try another memory.');
+      const form = document.createElement('form');
+      const instruction = document.createElement('p'); instruction.textContent = 'Preview only — choose one object, correct it, then click Approve discovery to save it. Sharing the memory alone does not approve an object. The object inherits the memory’s audience.';
+      const source = document.createElement('p'); source.textContent = `Source transcript: ${row.content}`;
+      const makeSelect = (caption, options) => {
+        const label = document.createElement('label'); label.textContent = caption;
+        const select = document.createElement('select');
+        for (const [value, name] of options) select.add(new Option(name, value));
+        label.append(select); form.append(label); return select;
+      };
+      form.append(instruction, source);
+      const suggested = makeSelect('Suggested object', result.objects.map((item, index) => [String(index), item.label]));
+      const kind = makeSelect('Object type', Object.entries(catalog).map(([key, value]) => [key, value.label]));
+      const label = document.createElement('label'); label.textContent = 'Object label';
+      const name = document.createElement('input'); name.required = true; name.maxLength = 48; label.append(name); form.append(label);
+      const color = makeSelect('Colour', [['','Unspecified'], ...Object.keys(colors).map(key => [key,key])]);
+      const position = makeSelect('Courtyard position', [['0','Left'],['1','Centre left'],['2','Centre right'],['3','Right'],['4','Lower left'],['5','Lower centre']]);
+      const drawPreview = () => { const [,x,y] = artSlots[Number(position.value)]; worldState.draft = [{ id:'family-preview', kind:kind.value, label:name.value || 'Memory', color:color.value, x, y }]; };
+      const selectSuggestion = () => { const item = result.objects[Number(suggested.value)]; kind.value = item.kind; name.value = item.label; color.value = item.color || ''; drawPreview(); };
+      suggested.onchange = selectSuggestion; kind.onchange = drawPreview; name.oninput = drawPreview; color.onchange = drawPreview; position.onchange = drawPreview;
+      const approve = document.createElement('button'); approve.type = 'submit'; approve.textContent = 'Approve discovery';
+      const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancel preview'; cancel.onclick = () => { worldState.draft = []; form.remove(); };
+      form.append(approve,cancel); article.append(form); selectSuggestion();
+      form.onsubmit = run(async () => {
+        if (version !== memoryVersion || familyId !== $('families').value) throw new Error('Memory changed; create a new preview.');
+        approve.disabled = true;
+        try {
+          checked(await client.rpc('virasat_approve_memory_art', { target_memory:row.id, source_text:row.content, object_kind:kind.value, object_label:name.value.trim(), object_color:color.value, object_slot:Number(position.value) }));
+          await refreshMemories(); status('Courtyard object approved and saved. Walk near its marker to open the memory.');
+        } finally { approve.disabled = false; }
+      });
+      status('Review the object and its position before approving.');
+    });
+    article.append(createArt);
+    const edit = document.createElement('button');
+    edit.type = 'button'; edit.textContent = 'Edit my memory';
+    edit.onclick = () => {
+      if (article.querySelector('form')) return;
+      const form = document.createElement('form');
+      const label = document.createElement('label'); label.textContent = 'Edit memory';
+      const field = document.createElement('textarea'); field.value = row.content; field.required = true; field.maxLength = 10000;
+      label.append(field);
+      const save = document.createElement('button'); save.type = 'submit'; save.textContent = 'Save changes';
+      const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancel'; cancel.onclick = () => form.remove();
+      form.append(label, save, cancel);
+      form.onsubmit = run(async () => {
+        const content = field.value.trim();
+        if (!content) throw new Error('A memory cannot be empty.');
+        // Refuse to overwrite a memory edited since this copy was loaded.
+        const result = await client.from('virasat_family_memories').update({ content }).eq('id', row.id).eq('content', row.content).select('id').maybeSingle();
+        const updated = checked(result);
+        if (!updated) throw new Error('This memory changed or is no longer available. Refresh before editing.');
+        await refreshMemories(); status('Memory updated.');
+      });
+      article.append(form); field.focus();
+    };
+    const visibility = document.createElement('button');
+    visibility.textContent = row.audience === 'private' ? 'Share with family' : 'Make private';
+    visibility.onclick = run(async () => {
+      const audience = row.audience === 'private' ? 'family' : 'private';
+      if (audience === 'family' && !confirm('Share this memory with all members of this family?')) return;
+      checked(await client.from('virasat_family_memories').update({ audience }).eq('id', row.id).select('id').single());
+      await refreshMemories();
+      status(audience === 'family' ? 'Memory shared with your family.' : 'Memory made private.');
+    });
+    const del = document.createElement('button'); del.textContent = 'Delete my memory'; del.onclick = run(async () => { if (!confirm('Permanently delete this memory?')) return; checked(await client.from('virasat_family_memories').delete().eq('id', row.id)); await refreshMemories(); });
+    article.append(edit, visibility, del);
+  }
+  return article;
+}
+async function selectSavedInvestigationSources(ids) {
+  if ($('memories').querySelector('article form')) throw new Error('Finish or cancel the memory edit first.');
+  const familyId = $('families').value, actor = user?.id;
+  await refreshMemories(false, null, { sourceIds: ids });
+  if (familyId !== $('families').value || actor !== user?.id) return;
+  const selected = $('memories').querySelectorAll('.investigation-source:checked').length;
+  status(selected === ids.length ? 'Sources selected. Compare them when ready.' : 'Some investigation sources are no longer available.');
 }
 $('auth-form').onsubmit = run(async () => { const data = checked(await client.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value })); await showSession(data.session); status('Signed in.'); });
 $('signup').onclick = run(async () => { if (!$('auth-form').reportValidity()) return; const data = checked(await client.auth.signUp({ email: $('email').value.trim(), password: $('password').value })); $('password').value = ''; if (data.session) { await showSession(data.session); status('Account created.'); } else status('Check your email to confirm your account, then return here to sign in.'); });
@@ -1345,6 +1406,7 @@ async function switchFamily(nextFamily, newlyJoined = false) {
 }
 $('families').onchange = run(async () => { await switchFamily($('families').value); });
 $('refresh-memories').onclick = run(async () => { await refreshMemories(); status('Family memories refreshed.'); });
+$('memories-more').onclick = run(() => refreshMemories(true, null, { more: true }));
 $('compare-family').onclick = run(async () => {
   const memoryIds = [...document.querySelectorAll('.investigation-source:checked')].map(input => input.value);
   if (memoryIds.length < 2 || memoryIds.length > 6) throw new Error('Select two to six memories to compare.');
@@ -1386,7 +1448,7 @@ async function refreshInvestigations(target = null) {
     item.id = investigation.id ? `investigation-${investigation.id}` : `shared-investigation-${investigation.investigation_id}`;
     const title = document.createElement('span'); title.textContent = investigation.title + ' ';
     const open = document.createElement('button'); open.type = 'button'; open.textContent = 'Select sources';
-    open.onclick = () => { for (const input of document.querySelectorAll('.investigation-source')) input.checked = investigation.memory_ids.includes(input.value); status('Sources selected. Compare them when ready.'); };
+    open.onclick = run(() => selectSavedInvestigationSources(investigation.memory_ids));
     const saveResult = document.createElement('button'); saveResult.type = 'button'; saveResult.textContent = 'Save current AI result';
     saveResult.onclick = run(async () => {
       const result = currentComparison;
@@ -1433,7 +1495,7 @@ async function refreshInvestigations(target = null) {
     item.id = investigation.id ? `investigation-${investigation.id}` : `shared-investigation-${investigation.investigation_id}`;
     const title = document.createElement('span'); title.textContent = investigation.title + ' ';
     const open = document.createElement('button'); open.type = 'button'; open.textContent = 'Select shared sources';
-    open.onclick = () => { for (const input of document.querySelectorAll('.investigation-source')) input.checked = investigation.memory_ids.includes(input.value); status('Shared sources selected. Compare them when ready.'); };
+    open.onclick = run(() => selectSavedInvestigationSources(investigation.memory_ids));
     item.append(title, open);
     if (investigation.owner_id === user.id) {
       const unshare = document.createElement('button'); unshare.type = 'button'; unshare.textContent = 'Stop sharing';
@@ -1444,202 +1506,254 @@ async function refreshInvestigations(target = null) {
   }
 }
 let questionVersion = 0;
-async function refreshQuestions(targetId = null) {
+async function refreshQuestions(targetId = null, { more = false } = {}) {
   // Preserve an in-progress recording or reviewed draft during live refreshes.
-  if (questionVoice) return false;
-  const version = ++questionVersion, familyId = $('families').value, userId = user?.id;
-  const questionFields = 'id,family_id,asked_by,question,created_at';
-  const result = await client.from('virasat_family_questions').select(questionFields).eq('family_id', familyId).order('created_at', { ascending: false });
-  if (result.error) {
-    if (version === questionVersion && familyId === $('families').value && user?.id === userId) status('Could not refresh questions. Your current replies are still here.');
+  if (questionVoice && !more) return false;
+  const list = $('family-questions'), button = $('questions-more'), cursor = more ? questionCursor : null;
+  if (more && (!cursor || button.disabled || list.hidden)) return false;
+  const version = more ? questionVersion : ++questionVersion, familyId = $('families').value, userId = user?.id;
+  const current = () => version === questionVersion && familyId === $('families').value && user?.id === userId;
+  const makeQuery = () => familyQuestionQuery(client, familyId);
+  const focusMore = document.activeElement === button;
+  if (!targetId && familyLocation?.kind === 'question') targetId = familyLocation.id;
+  button.disabled = true;
+  try {
+    const page = await readLibraryPages(makeQuery, { cursor, depth: more ? 1 : questionDepth, pageSize: questionPageSize });
+    if (!current()) return false;
+    const questions = more ? page.rows.filter(question => !$(`question-${question.id}`)) : page.rows;
+    if (!more && targetId && !questions.some(question => question.id === targetId)) {
+      const match = checked(await makeQuery().eq('id', targetId).maybeSingle());
+      if (match) questions.push(match);
+    }
+    const threads = await Promise.all(questions.map(question =>
+      readQuestionReplies(client, question, { depth: replyDepth.get(question.id) || 1 })));
+    if (!current() || (questionVoice && !more)) return false;
+    // Capture after the fetch so a refresh preserves typing and current selections.
+    const previous = new Map([...list.querySelectorAll('article[id^="question-"]')]
+      .map(article => [article.id, {
+        text: article.querySelector('form textarea')?.value || '',
+        recording: article.querySelector('.question-memory-select')?.value || '',
+      }]));
+    const cards = questions.map((question, index) => {
+      replyDepth.set(question.id, threads[index].pages);
+      return renderQuestionCard(question, threads[index], familyId, userId, previous.get(`question-${question.id}`));
+    });
+    if (more) list.append(...cards); else list.replaceChildren(...cards);
+    questionCursor = page.next;
+    questionDepth = more ? questionDepth + page.pages : page.pages;
+    button.hidden = !questionCursor;
+    if (focusMore && (document.activeElement === document.body || document.activeElement === button)) {
+      if (cards.length) focusFamilyItem(cards[0]); else $('refresh-questions').focus();
+    }
+    return true;
+  } catch {
+    if (current()) status('Could not load questions. Your current replies are still here.');
     return false;
+  } finally {
+    if (current()) button.disabled = false;
   }
-  const questions = result.data;
-  if (targetId && !questions.some(question => question.id === targetId)) {
-    const match = checked(await client.from('virasat_family_questions').select(questionFields)
-      .eq('family_id', familyId).eq('id', targetId).maybeSingle());
-    if (match) questions.push(match);
+}
+function updateQuestionMemoryChoices(select, selection = select.value) {
+  select.replaceChildren(new Option('Choose a saved memory with a recording', ''));
+  for (const memory of accessibleMemories.filter(memory => memory.author_id === user?.id)) {
+    select.add(new Option(`${memory.content.slice(0, 100)} · ${memory.audience}`, memory.id));
   }
-  const ids = questions.map(q => q.id);
-  const replies = ids.length ? checked(await client.from('virasat_family_question_replies').select('id,question_id,memory_id,created_at').in('question_id', ids).order('created_at')) : [];
-  // Load reply text independently: a concurrent live memory refresh can clear
-  // the main list while this thread is being rendered.
-  const replyIds = replies.map(reply => reply.memory_id);
-  const replyMemories = replyIds.length ? checked(await client.from('virasat_family_memories').select('id,author_id,content').eq('family_id', familyId).in('id', replyIds)) : [];
-  if (version !== questionVersion || familyId !== $('families').value || user?.id !== userId || questionVoice) return false;
-  // Capture at the end of the request so typing during the fetch is retained.
-  const pendingReplies = new Map([...$('family-questions').querySelectorAll('article[id^="question-"]')]
-    .map(article => [article.id, article.querySelector('form textarea')?.value || '']));
-  const memoryById = new Map(replyMemories.map(m => [m.id, m]));
-  $('family-questions').replaceChildren(...questions.map(q => {
-    const article = document.createElement('article'); article.className = 'memory'; article.id = `question-${q.id}`; article.tabIndex = -1;
-    const text = document.createElement('p'); text.textContent = q.question; article.append(text);
-    const voiceLabel = document.createElement('label'); voiceLabel.textContent = 'Question language for spoken playback';
-    const voiceLanguage = document.createElement('select');
-    for (const [code, name] of languages) voiceLanguage.add(new Option(name, code));
-    voiceLabel.append(voiceLanguage);
-    const speak = document.createElement('button'); speak.type = 'button'; speak.textContent = 'Listen to question';
-    const spokenAudio = document.createElement('audio'); spokenAudio.controls = true; spokenAudio.hidden = true;
-    speak.onclick = run(async () => {
+  if ([...select.options].some(option => option.value === selection)) select.value = selection;
+}
+function renderQuestionCard(q, thread, familyId, userId, pendingReply) {
+  const article = document.createElement('article'); article.className = 'memory'; article.id = `question-${q.id}`; article.tabIndex = -1;
+  const text = document.createElement('p'); text.textContent = q.question; article.append(text);
+  const voiceLabel = document.createElement('label'); voiceLabel.textContent = 'Question language for spoken playback';
+  const voiceLanguage = document.createElement('select');
+  for (const [code, name] of languages) voiceLanguage.add(new Option(name, code));
+  voiceLabel.append(voiceLanguage);
+  const speak = document.createElement('button'); speak.type = 'button'; speak.textContent = 'Listen to question';
+  const spokenAudio = document.createElement('audio'); spokenAudio.controls = true; spokenAudio.hidden = true;
+  speak.onclick = run(async () => {
+    if (shell.isSoundOff()) {
+      showToast('Sound is off — click Sound off toggle to enable playback.');
+      return;
+    }
+    speak.disabled = true;
+    try {
+      const response = await fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: q.question, language: voiceLanguage.value }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.audioBase64) throw new Error(data.error || 'Could not create spoken audio.');
+      if (familyId !== $('families').value || user?.id !== userId) return;
+      if (activeSpokenAudio && activeSpokenAudio !== spokenAudio) {
+        try { activeSpokenAudio.pause(); } catch {}
+      }
+      spokenAudio.src = `data:audio/wav;base64,${data.audioBase64}`;
+      spokenAudio.hidden = false;
+      activeSpokenAudio = spokenAudio;
       if (shell.isSoundOff()) {
         showToast('Sound is off — click Sound off toggle to enable playback.');
         return;
       }
-      speak.disabled = true;
-      try {
-        const response = await fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: q.question, language: voiceLanguage.value }) });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok || !data.audioBase64) throw new Error(data.error || 'Could not create spoken audio.');
-        if (familyId !== $('families').value || user?.id !== userId) return;
-        if (activeSpokenAudio && activeSpokenAudio !== spokenAudio) {
-          try { activeSpokenAudio.pause(); } catch {}
-        }
-        spokenAudio.src = `data:audio/wav;base64,${data.audioBase64}`;
-        spokenAudio.hidden = false;
-        activeSpokenAudio = spokenAudio;
-        if (shell.isSoundOff()) {
-          showToast('Sound is off — click Sound off toggle to enable playback.');
-          return;
-        }
-        await spokenAudio.play();
-      } finally { speak.disabled = false; }
-    });
-    const spokenNote = document.createElement('small'); spokenNote.textContent = 'Playback sends this question to Sarvam. Choose the language of the question; it is not translated.';
-    article.append(voiceLabel, speak, spokenNote, spokenAudio);
-    const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Show question link';
-    copy.onclick = () => { $('question-link').value = `${location.origin}/family#question=${encodeURIComponent(q.id)}`; $('question-link-wrap').hidden = false; $('question-link').select(); };
-    article.append(copy);
-    for (const r of replies.filter(r => r.question_id === q.id)) {
-      const memory = memoryById.get(r.memory_id); if (!memory) continue;
-      const entry = document.createElement('p'); entry.textContent = `${memory.author_id === userId ? 'Your reply' : 'Family reply'}: ${memory.content}`; article.append(entry);
-      const play = document.createElement('button'); play.type = 'button'; play.textContent = 'Play reply recording';
-      const replyAudio = document.createElement('audio'); replyAudio.controls = true; replyAudio.hidden = true;
-      play.onclick = run(async () => {
-        if (shell.isSoundOff()) {
-          showToast('Sound is off — click Sound off toggle to enable playback.');
-          return;
-        }
-        const recording = checked(await client.from('virasat_voice_recordings').select('audio_base64,mime_type').eq('memory_id', r.memory_id).maybeSingle());
-        if (familyId !== $('families').value || user?.id !== userId) return;
-        if (!recording) throw new Error('This reply has no recording, or it is no longer available.');
-        replyAudio.src = `data:${recording.mime_type};base64,${recording.audio_base64}`; replyAudio.hidden = false;
-        activeSpokenAudio = replyAudio;
-        await replyAudio.play();
-      });
-      article.append(play, replyAudio);
-      if (q.asked_by === userId) {
-        const add = document.createElement('button'); add.type = 'button'; add.textContent = 'Add reply to investigation';
-        add.onclick = run(async () => { checked(await client.rpc('virasat_add_reply_source', { target_question: q.id, target_reply: r.id })); await refreshInvestigations(); status('Reply added. Select sources and compare again; the previous AI result was cleared.'); });
-        article.append(add);
+      await spokenAudio.play();
+    } finally { speak.disabled = false; }
+  });
+  const spokenNote = document.createElement('small'); spokenNote.textContent = 'Playback sends this question to Sarvam. Choose the language of the question; it is not translated.';
+  article.append(voiceLabel, speak, spokenNote, spokenAudio);
+  const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Show question link';
+  copy.onclick = () => { $('question-link').value = `${location.origin}/family#question=${encodeURIComponent(q.id)}`; $('question-link-wrap').hidden = false; $('question-link').select(); };
+  article.append(copy);
+  function renderReply(r) {
+    const memory = r.memory;
+    const item = document.createElement('div');
+    item.dataset.replyId = r.id; item.tabIndex = -1;
+    const entry = document.createElement('p'); entry.textContent = `${memory.author_id === userId ? 'Your reply' : 'Family reply'}: ${memory.content}`; item.append(entry);
+    const play = document.createElement('button'); play.type = 'button'; play.textContent = 'Play reply recording';
+    const replyAudio = document.createElement('audio'); replyAudio.controls = true; replyAudio.hidden = true;
+    play.onclick = run(async () => {
+      if (shell.isSoundOff()) {
+        showToast('Sound is off — click Sound off toggle to enable playback.');
+        return;
       }
-    }
-    const form = document.createElement('form');
-    const label = document.createElement('label'); label.textContent = 'Your reply, visible to this family';
-    const field = document.createElement('textarea'); field.required = true; field.maxLength = 10000;
-    field.value = pendingReplies.get(article.id) || ''; label.append(field);
-    const record = document.createElement('button'); record.type = 'button'; record.textContent = 'Record voice reply';
-    const discard = document.createElement('button'); discard.type = 'button'; discard.textContent = 'Discard recording'; discard.hidden = true;
-    const transcribe = document.createElement('button'); transcribe.type = 'button'; transcribe.textContent = 'Transcribe with Sarvam'; transcribe.hidden = true;
-    const preview = document.createElement('audio'); preview.controls = true; preview.hidden = true;
-    const note = document.createElement('small'); note.textContent = 'Record up to 30 seconds. Your draft stays on this device until you share. Transcription sends audio to Sarvam.';
-    const reset = () => { record.textContent = 'Record voice reply'; discard.hidden = true; transcribe.hidden = true; preview.hidden = true; preview.removeAttribute('src'); };
-    record.onclick = run(async () => {
-      if (questionVoice?.questionId === q.id && questionVoice.recorder?.state === 'recording') { questionVoice.recorder.stop(); return; }
-      clearQuestionVoice();
-      const generation = questionVoiceGeneration;
-      const mime = ['audio/webm','audio/ogg','audio/mp4'].find(type => MediaRecorder.isTypeSupported(type));
-      if (!mime) throw new Error('This browser cannot record a supported audio format.');
-      record.disabled = true;
-      let stream;
-      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-      finally { record.disabled = false; }
-      if (generation !== questionVoiceGeneration || version !== questionVersion || !article.isConnected || familyId !== $('families').value || user?.id !== userId) { stream.getTracks().forEach(t => t.stop()); return; }
-      const rec = new MediaRecorder(stream, { mimeType: mime }), chunks = [];
-      const draft = { questionId: q.id, stream, recorder: rec, blob: null, url: '', timer: null, reset };
-      questionVoice = draft;
-      rec.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-      rec.onstop = () => {
-        stream.getTracks().forEach(t => t.stop()); clearTimeout(draft.timer);
-        if (generation !== questionVoiceGeneration || questionVoice !== draft) return;
-        draft.recorder = null; draft.blob = new Blob(chunks, { type: mime });
-        if (!draft.blob.size || draft.blob.size > 4000000) { clearQuestionVoice(); status('Recording is empty or larger than 4 MB.'); return; }
-        draft.url = URL.createObjectURL(draft.blob); preview.src = draft.url; preview.hidden = false;
-        record.textContent = 'Record again'; discard.hidden = false; transcribe.hidden = false;
-        status('Review your recording and transcript before sharing.');
-      };
-      rec.start(); record.textContent = 'Stop recording'; discard.hidden = false;
-      draft.timer = setTimeout(() => { if (rec.state === 'recording') rec.stop(); }, 29500);
+      const recording = checked(await client.from('virasat_voice_recordings').select('audio_base64,mime_type').eq('memory_id', r.memory_id).maybeSingle());
+      if (familyId !== $('families').value || user?.id !== userId || !item.isConnected) return;
+      if (!recording) throw new Error('This reply has no recording, or it is no longer available.');
+      replyAudio.src = `data:${recording.mime_type};base64,${recording.audio_base64}`; replyAudio.hidden = false;
+      activeSpokenAudio = replyAudio;
+      await replyAudio.play();
     });
-    discard.onclick = () => { if (questionVoice?.questionId === q.id) clearQuestionVoice(); };
-    transcribe.onclick = run(async () => {
-      const draft = questionVoice, generation = questionVoiceGeneration;
-      if (!draft || draft.questionId !== q.id || !draft.blob) throw new Error('Record and stop your reply first.');
-      if (field.value.trim() && !confirm('Replace the current reply text with Sarvam’s transcription?')) return;
-      const session = checked(await client.auth.getSession()).session;
-      if (!session) throw new Error('Sign in again to transcribe.');
-      const audioBase64 = await blobBase64(draft.blob);
-      if (questionVoice !== draft || generation !== questionVoiceGeneration) return;
-      transcribe.disabled = true;
-      try {
-        const response = await fetch('/api/family/transcribe', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ audioBase64, mimeType: draft.blob.type }) });
-        const data = await response.json().catch(() => ({}));
-        if (questionVoice !== draft || generation !== questionVoiceGeneration) return;
-        if (!response.ok) throw new Error(data.error || 'Transcription failed.');
-        field.value = data.transcript; status(data.transcript ? 'Review and correct the transcript before sharing.' : 'No speech detected; enter the transcript yourself.');
-      } finally { transcribe.disabled = false; }
-    });
-    const submit = document.createElement('button'); submit.textContent = 'Share reply';
-    form.append(note, record, discard, transcribe, preview, label, submit);
-    form.onsubmit = run(async () => {
-      if (!field.value.trim()) throw new Error('Enter a reply.');
-      const draft = questionVoice?.questionId === q.id ? questionVoice : null;
-      if (draft?.recorder) throw new Error('Stop recording before sharing.');
-      if (!confirm(draft?.blob ? 'Share your recording and transcript as a memory with this family?' : 'Share your reply as a memory with this family?')) return;
-      submit.disabled = true;
-      try {
-        if (draft?.blob) {
-          const audioBase64 = await blobBase64(draft.blob);
-          if (questionVoice !== draft || familyId !== $('families').value || user?.id !== userId) return;
-          checked(await client.rpc('virasat_voice_reply_to_question', { target_question: q.id, reply_text: field.value.trim(), audio_base64: audioBase64, mime_type: draft.blob.type }));
-          clearQuestionVoice();
-        } else checked(await client.rpc('virasat_reply_to_question', { target_question: q.id, reply_text: field.value.trim() }));
-      } finally { submit.disabled = false; }
-      field.value = '';
-      await refreshMemories(); await refreshQuestions(); status('Reply shared as your family memory.');
-    });
-    article.append(form);
-    const attachForm = document.createElement('form');
-    const attachLabel = document.createElement('label'); attachLabel.textContent = 'Attach one of your existing recordings';
-    const attachSelect = document.createElement('select');
-    attachSelect.add(new Option('Choose a saved memory with a recording', ''));
-    for (const memory of accessibleMemories.filter(m => m.author_id === userId)) {
-      attachSelect.add(new Option(`${memory.content.slice(0, 100)} · ${memory.audience}`, memory.id));
-    }
-    attachLabel.append(attachSelect);
-    const attachButton = document.createElement('button'); attachButton.textContent = 'Share recording as reply';
-    const attachNote = document.createElement('small'); attachNote.textContent = 'The selected memory must have a recording. Sharing makes both its audio and transcript visible to this family.';
-    attachForm.append(attachLabel, attachNote, attachButton);
-    attachForm.onsubmit = run(async () => {
-      if (!attachSelect.value) throw new Error('Choose one of your saved recordings.');
-      if (!confirm('Share this recording and transcript with this family and attach it to this question?')) return;
-      attachButton.disabled = true;
-      try { checked(await client.rpc('virasat_attach_voice_reply', { target_question: q.id, target_memory: attachSelect.value })); }
-      finally { attachButton.disabled = false; }
-      await refreshMemories(); await refreshQuestions(); status('Recording shared and attached to the question.');
-    });
-    article.append(attachForm);
+    item.append(play, replyAudio);
     if (q.asked_by === userId) {
-      const close = document.createElement('button'); close.type = 'button'; close.textContent = 'Close question';
-      close.onclick = run(async () => { if (!confirm('Close this question? Replies remain as family memories.')) return; checked(await client.rpc('virasat_close_question', { target_question: q.id })); if (questionVoice?.questionId === q.id) clearQuestionVoice(); await refreshQuestions(); status('Question closed.'); });
-      article.append(close);
+      const add = document.createElement('button'); add.type = 'button'; add.textContent = 'Add reply to investigation';
+      add.onclick = run(async () => { checked(await client.rpc('virasat_add_reply_source', { target_question: q.id, target_reply: r.id })); await refreshInvestigations(); status('Reply added. Select sources and compare again; the previous AI result was cleared.'); });
+      item.append(add);
     }
-    return article;
-  }));
-  const linked = new URLSearchParams(location.hash.slice(1)).get('question');
-  if (linked) { selectFamilyTab('investigate', true); document.getElementById(`question-${linked}`)?.scrollIntoView({ block: 'center' }); }
-  return true;
+    return item;
+  }
+  let replyCursor = thread.next;
+  const replies = document.createElement('div');
+  const older = document.createElement('button'); older.type = 'button'; older.textContent = 'Load older replies';
+  older.hidden = !replyCursor;
+  replies.append(...thread.rows.filter(row => row.memory).reverse().map(renderReply));
+  older.onclick = run(async () => {
+    if (!replyCursor || older.disabled) return;
+    const version = questionVersion, restoreFocus = document.activeElement === older;
+    older.disabled = true;
+    try {
+      const page = await readQuestionReplies(client, q, { cursor: replyCursor });
+      if (version !== questionVersion || !article.isConnected || user?.id !== userId || $('families').value !== familyId) return;
+      const seen = new Set([...replies.children].map(item => item.dataset.replyId));
+      const cards = page.rows.filter(row => row.memory && !seen.has(row.id)).reverse().map(renderReply);
+      replies.prepend(...cards);
+      replyDepth.set(q.id, (replyDepth.get(q.id) || 1) + page.pages);
+      replyCursor = page.next;
+      older.hidden = !replyCursor;
+      if (restoreFocus && (document.activeElement === document.body || document.activeElement === older)) {
+        focusFamilyItem(cards.at(-1) || replies.firstElementChild || article);
+      }
+    } finally { older.disabled = false; }
+  });
+  article.append(older, replies);
+  const form = document.createElement('form');
+  const label = document.createElement('label'); label.textContent = 'Your reply, visible to this family';
+  const field = document.createElement('textarea'); field.required = true; field.maxLength = 10000;
+  field.value = pendingReply?.text || ''; label.append(field);
+  const record = document.createElement('button'); record.type = 'button'; record.textContent = 'Record voice reply';
+  const discard = document.createElement('button'); discard.type = 'button'; discard.textContent = 'Discard recording'; discard.hidden = true;
+  const transcribe = document.createElement('button'); transcribe.type = 'button'; transcribe.textContent = 'Transcribe with Sarvam'; transcribe.hidden = true;
+  const preview = document.createElement('audio'); preview.controls = true; preview.hidden = true;
+  const note = document.createElement('small'); note.textContent = 'Record up to 30 seconds. Your draft stays on this device until you share. Transcription sends audio to Sarvam.';
+  const reset = () => { record.textContent = 'Record voice reply'; discard.hidden = true; transcribe.hidden = true; preview.hidden = true; preview.removeAttribute('src'); };
+  record.onclick = run(async () => {
+    if (questionVoice?.questionId === q.id && questionVoice.recorder?.state === 'recording') { questionVoice.recorder.stop(); return; }
+    clearQuestionVoice();
+    const generation = questionVoiceGeneration;
+    const mime = ['audio/webm','audio/ogg','audio/mp4'].find(type => MediaRecorder.isTypeSupported(type));
+    if (!mime) throw new Error('This browser cannot record a supported audio format.');
+    record.disabled = true;
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    finally { record.disabled = false; }
+    if (generation !== questionVoiceGeneration || version !== questionVersion || !article.isConnected || familyId !== $('families').value || user?.id !== userId) { stream.getTracks().forEach(t => t.stop()); return; }
+    const rec = new MediaRecorder(stream, { mimeType: mime }), chunks = [];
+    const draft = { questionId: q.id, stream, recorder: rec, blob: null, url: '', timer: null, reset };
+    questionVoice = draft;
+    rec.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+    rec.onstop = () => {
+      stream.getTracks().forEach(t => t.stop()); clearTimeout(draft.timer);
+      if (generation !== questionVoiceGeneration || questionVoice !== draft) return;
+      draft.recorder = null; draft.blob = new Blob(chunks, { type: mime });
+      if (!draft.blob.size || draft.blob.size > 4000000) { clearQuestionVoice(); status('Recording is empty or larger than 4 MB.'); return; }
+      draft.url = URL.createObjectURL(draft.blob); preview.src = draft.url; preview.hidden = false;
+      record.textContent = 'Record again'; discard.hidden = false; transcribe.hidden = false;
+      status('Review your recording and transcript before sharing.');
+    };
+    rec.start(); record.textContent = 'Stop recording'; discard.hidden = false;
+    draft.timer = setTimeout(() => { if (rec.state === 'recording') rec.stop(); }, 29500);
+  });
+  discard.onclick = () => { if (questionVoice?.questionId === q.id) clearQuestionVoice(); };
+  transcribe.onclick = run(async () => {
+    const draft = questionVoice, generation = questionVoiceGeneration;
+    if (!draft || draft.questionId !== q.id || !draft.blob) throw new Error('Record and stop your reply first.');
+    if (field.value.trim() && !confirm('Replace the current reply text with Sarvam’s transcription?')) return;
+    const session = checked(await client.auth.getSession()).session;
+    if (!session) throw new Error('Sign in again to transcribe.');
+    const audioBase64 = await blobBase64(draft.blob);
+    if (questionVoice !== draft || generation !== questionVoiceGeneration) return;
+    transcribe.disabled = true;
+    try {
+      const response = await fetch('/api/family/transcribe', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ audioBase64, mimeType: draft.blob.type }) });
+      const data = await response.json().catch(() => ({}));
+      if (questionVoice !== draft || generation !== questionVoiceGeneration) return;
+      if (!response.ok) throw new Error(data.error || 'Transcription failed.');
+      field.value = data.transcript; status(data.transcript ? 'Review and correct the transcript before sharing.' : 'No speech detected; enter the transcript yourself.');
+    } finally { transcribe.disabled = false; }
+  });
+  const submit = document.createElement('button'); submit.textContent = 'Share reply';
+  form.append(note, record, discard, transcribe, preview, label, submit);
+  form.onsubmit = run(async () => {
+    if (!field.value.trim()) throw new Error('Enter a reply.');
+    const draft = questionVoice?.questionId === q.id ? questionVoice : null;
+    if (draft?.recorder) throw new Error('Stop recording before sharing.');
+    if (!confirm(draft?.blob ? 'Share your recording and transcript as a memory with this family?' : 'Share your reply as a memory with this family?')) return;
+    submit.disabled = true;
+    try {
+      if (draft?.blob) {
+        const audioBase64 = await blobBase64(draft.blob);
+        if (questionVoice !== draft || familyId !== $('families').value || user?.id !== userId) return;
+        checked(await client.rpc('virasat_voice_reply_to_question', { target_question: q.id, reply_text: field.value.trim(), audio_base64: audioBase64, mime_type: draft.blob.type }));
+        clearQuestionVoice();
+      } else checked(await client.rpc('virasat_reply_to_question', { target_question: q.id, reply_text: field.value.trim() }));
+    } finally { submit.disabled = false; }
+    field.value = '';
+    await refreshMemories(); await refreshQuestions(); status('Reply shared as your family memory.');
+  });
+  article.append(form);
+  const attachForm = document.createElement('form');
+  const attachLabel = document.createElement('label'); attachLabel.textContent = 'Attach one of your existing recordings';
+  const attachSelect = document.createElement('select');
+  attachSelect.className = 'question-memory-select';
+  updateQuestionMemoryChoices(attachSelect, pendingReply?.recording);
+  attachLabel.append(attachSelect);
+  const attachButton = document.createElement('button'); attachButton.textContent = 'Share recording as reply';
+  const attachNote = document.createElement('small'); attachNote.textContent = 'Load older memories in the Memories tab to find earlier recordings. Sharing makes the audio and transcript visible to this family.';
+  attachForm.append(attachLabel, attachNote, attachButton);
+  attachForm.onsubmit = run(async () => {
+    if (!attachSelect.value) throw new Error('Choose one of your saved recordings.');
+    if (!confirm('Share this recording and transcript with this family and attach it to this question?')) return;
+    attachButton.disabled = true;
+    try { checked(await client.rpc('virasat_attach_voice_reply', { target_question: q.id, target_memory: attachSelect.value })); }
+    finally { attachButton.disabled = false; }
+    await refreshMemories(); await refreshQuestions(); status('Recording shared and attached to the question.');
+  });
+  article.append(attachForm);
+  if (q.asked_by === userId) {
+    const close = document.createElement('button'); close.type = 'button'; close.textContent = 'Close question';
+    close.onclick = run(async () => { if (!confirm('Close this question? Replies remain as family memories.')) return; checked(await client.rpc('virasat_close_question', { target_question: q.id })); if (questionVoice?.questionId === q.id) clearQuestionVoice(); await refreshQuestions(); status('Question closed.'); });
+    article.append(close);
+  }
+  return article;
 }
-$('refresh-questions').onclick = run(async () => { await refreshMemories(true); await refreshQuestions(); status('Family questions refreshed.'); });
+$('refresh-questions').onclick = run(async () => {
+  await refreshMemories(true);
+  if (await refreshQuestions()) status('Family questions refreshed.');
+});
+$('questions-more').onclick = run(() => refreshQuestions(null, { more: true }));
 $('save-investigation').onclick = run(async () => {
   const memoryIds = [...document.querySelectorAll('.investigation-source:checked')].map(input => input.value);
   const title = $('investigation-title').value.trim();
@@ -1802,10 +1916,13 @@ function queueVoiceBackup() {
         return;
       }
       const encoded = await blobBase64(blob);
-      if (!current() || voiceBackupPreference !== true) return;
-      state.audioAttempted = true;
-      await savePrivateDraftAudio(client, state.id, state.writer.getRevision(), encoded, blob.type);
-      if (!current()) return;
+      const uploaded = await state.writer.withRevision(async revision => {
+        if (!current() || voiceBackupPreference !== true) return false;
+        state.audioAttempted = true;
+        await savePrivateDraftAudio(client, state.id, revision, encoded, blob.type);
+        return true;
+      });
+      if (!uploaded || !current()) return;
       state.audioBackedUp = blob;
       $('voice-draft-feedback').textContent = 'Recording backed up privately.';
     } catch (error) {

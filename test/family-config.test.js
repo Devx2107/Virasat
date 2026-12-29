@@ -2,15 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-async function withApp(env, inspect) {
+async function withApp(env, inspect, script = 'server.mjs') {
   const dataDir = await mkdtemp(join(tmpdir(), 'virasat-family-config-'));
   const port = 20700 + Math.floor(Math.random() * 1000);
-  const child = spawn(process.execPath, ['server.mjs'], {
+  const child = spawn(process.execPath, [script], {
     env: { ...process.env, PORT: String(port), HOST: '127.0.0.1',
       VIRASAT_DATA_DIR: dataDir, SUPABASE_URL: '', SUPABASE_PUBLISHABLE_KEY: '', ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -25,6 +26,32 @@ async function withApp(env, inspect) {
     await rm(dataDir, { recursive: true, force: true });
   }
 }
+
+test('a local .env selects its Supabase project with process configuration taking precedence', async () => {
+  const repo = fileURLToPath(new URL('../', import.meta.url));
+  const data = join(repo, 'data');
+  await mkdir(data, { recursive: true });
+  const app = await mkdtemp(join(data, 'family-env-'));
+  try {
+    await Promise.all(['server.mjs', 'store.mjs', 'public', 'auth', 'package.json'].map(path =>
+      cp(join(repo, path), join(app, path), { recursive: true })));
+    const fileOrigin = 'https://dotenv-family.example';
+    await writeFile(join(app, '.env'), `SUPABASE_URL="${fileOrigin}"\nSUPABASE_PUBLISHABLE_KEY="sb_publishable_dotenv"\nPORT=1\n`);
+    const script = join(app, 'server.mjs');
+    await withApp({ SUPABASE_URL: undefined, SUPABASE_PUBLISHABLE_KEY: undefined }, async base => {
+      const config = await fetch(`${base}/api/family/config`);
+      assert.equal(config.status, 200);
+      assert.deepEqual(await config.json(), { supabaseUrl: fileOrigin, publishableKey: 'sb_publishable_dotenv' });
+    }, script);
+    await withApp({ SUPABASE_URL: 'https://process-family.example', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_process' }, async base => {
+      const config = await fetch(`${base}/api/family/config`);
+      assert.equal(config.status, 200);
+      assert.deepEqual(await config.json(), { supabaseUrl: 'https://process-family.example', publishableKey: 'sb_publishable_process' });
+    }, script);
+  } finally {
+    await rm(app, { recursive: true, force: true });
+  }
+});
 
 test('the browser project configuration and server identity checks share the same Supabase override', async () => {
   const calls = [];

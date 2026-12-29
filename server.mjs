@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
-import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { loadEnvFile } from 'node:process';
 import { WebSocket, WebSocketServer } from 'ws';
 import { catalog, normalizeObjects } from './public/model.js';
 import { PIXEL_PALETTE, matchPresetSprite, sanitizeSprite } from './public/pixel-art.js';
@@ -8,6 +8,12 @@ import { VirasatStore, isMember, MEMBER_MAP, evidenceFingerprint } from './store
 import { translationRequest, speechRequest, languageCode } from './public/languages.js';
 import { verifyIdentity } from './auth/identity.mjs';
 import { loadFamilySources } from './auth/family-sources.mjs';
+
+try {
+  loadEnvFile(new URL('./.env', import.meta.url));
+} catch (error) {
+  if (error.code !== 'ENOENT') throw error;
+}
 
 const port = Number(process.env.PORT || 8784);
 const host = process.env.HOST || '127.0.0.1';
@@ -99,16 +105,10 @@ const pages = {
   '/family-save.js': ['family-save.js', 'text/javascript'],
   '/family-drafts.js': ['family-drafts.js', 'text/javascript'],
   '/family-live.js': ['family-live.js', 'text/javascript'],
+  '/family-library.js': ['family-library.js', 'text/javascript'],
 };
 
 let key = process.env.SARVAM_API_KEY || '';
-if (!key && existsSync(new URL('./.env', import.meta.url))) {
-  try {
-    const envText = await readFile(new URL('./.env', import.meta.url), 'utf8');
-    const match = envText.match(/^\s*SARVAM_API_KEY\s*=\s*(.+?)\s*$/m);
-    if (match) key = match[1].replace(/^["']|["']$/g, '').trim();
-  } catch { /* Ignore unreadable local .env. */ }
-}
 
 function familyProjectConfig() {
   const url = process.env.SUPABASE_URL?.trim();

@@ -40,19 +40,25 @@ export function createPrivateDraftWriter(client, identity, initialRevision = nul
     revision = saved.revision;
     return saved;
   }
+  function enqueue(operation) {
+    const result = queue.catch(() => {}).then(async () => {
+      if (uncertain) { await write(uncertain); uncertain = null; }
+      return operation();
+    });
+    queue = result;
+    return result;
+  }
   return {
     save(snapshot) {
       const next = { content: snapshot.content, audience: snapshot.audience, caption: snapshot.caption };
-      const operation = queue.catch(() => {}).then(async () => {
-        if (uncertain) { await write(uncertain); uncertain = null; }
+      return enqueue(async () => {
         uncertain = next;
         const saved = await write(next);
         uncertain = null;
         return saved;
       });
-      queue = operation;
-      return operation;
     },
+    withRevision(operation) { return enqueue(() => operation(revision)); },
     getRevision() { return revision; },
   };
 }

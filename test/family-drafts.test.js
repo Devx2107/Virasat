@@ -3,9 +3,16 @@ import assert from 'node:assert/strict';
 import { savePrivateTextDraft, createPrivateDraftWriter, readPrivateDraftPage, readVoiceBackupPreference, writeVoiceBackupPreference, savePrivateDraftAudio } from '../public/family-drafts.js';
 
 function fakeClient() {
-  let row = null, loseResponse = false;
+  let row = null, loseResponse = false, delayedUpdate;
   return {
     loseNextResponse() { loseResponse = true; },
+    delayNextUpdate() {
+      let release, started;
+      const wait = new Promise(resolve => { release = resolve; });
+      const applied = new Promise(resolve => { started = resolve; });
+      delayedUpdate = { wait, started };
+      return { applied, release };
+    },
     from() {
       let operation = 'read', payload, revision;
       const execute = () => {
@@ -23,7 +30,16 @@ function fakeClient() {
         select() { return this; }, eq(key, value) { if (key === 'revision') revision = value; return this; },
         insert(value) { operation = 'insert'; payload = value; return this; },
         update(value) { operation = 'update'; payload = value; return this; },
-        maybeSingle: async () => execute(), single: async () => execute(),
+        async maybeSingle() {
+          const result = execute();
+          if (operation === 'update' && delayedUpdate) {
+            const delay = delayedUpdate; delayedUpdate = null;
+            delay.started();
+            await delay.wait;
+          }
+          return result;
+        },
+        single: async () => execute(),
       };
     },
   };
@@ -86,6 +102,31 @@ test('queued edits recover an uncertain write before saving newer text', async (
   assert.equal(writer.getRevision(), 2);
 });
 
+test('audio backup uses the latest same-tab revision and holds later saves until it returns', async () => {
+  const client = fakeClient();
+  const writer = createPrivateDraftWriter(client, { id: 'd', familyId: 'f', authorId: 'a' });
+  const snapshot = content => ({ content, audience: 'private', caption: '' });
+  await writer.save(snapshot('First'));
+
+  const update = client.delayNextUpdate();
+  const change = writer.save(snapshot('Second'));
+  await update.applied;
+  assert.equal(writer.getRevision(), 1, 'the committed update response has not arrived');
+
+  let entered, finishUpload;
+  const uploading = new Promise(resolve => { entered = resolve; });
+  const release = new Promise(resolve => { finishUpload = resolve; });
+  const backup = writer.withRevision(async revision => { entered(revision); await release; });
+  const next = writer.save(snapshot('Third'));
+  update.release();
+
+  assert.equal(await uploading, 2);
+  assert.equal((await change).revision, 2);
+  assert.equal(writer.getRevision(), 2, 'the third write is still behind the audio upload');
+  finishUpload();
+  await backup;
+  assert.equal((await next).revision, 3);
+});
 test('voice backup has no default consent and stores an explicit account choice', async () => {
   const rows = new Map();
   const client = { from() { let userId; return {
