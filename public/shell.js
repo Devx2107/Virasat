@@ -639,6 +639,11 @@ export function initShell(options = {}) {
   // Animated custom dropdown enhancer (keeps native <select> intact & synced)
   enhanceSelects();
 
+  // On pages without connectDemoWorld (e.g. /family), verify any active call in sessionStorage
+  if (!isDemo) {
+    restoreActiveCallFromServer();
+  }
+
   return {
     getViewerId: () => currentViewerId,
     setViewerId,
@@ -683,6 +688,7 @@ export function connectDemoWorld({
       if (!r.ok || closed || seq !== snapshotSeq) return;
       const data = await r.json();
       if (!closed && seq === snapshotSeq && resolveViewer() === viewerId) {
+        syncActiveCallDock(data, viewerId);
         onSnapshot?.(data);
       }
     } catch { /* WebSocket will still deliver snapshot */ }
@@ -710,6 +716,7 @@ export function connectDemoWorld({
       try { msg = JSON.parse(e.data); } catch { return; }
       if (msg.event === 'world') {
         snapshotSeq++;
+        syncActiveCallDock(msg.data, resolveViewer());
         onSnapshot?.(msg.data);
       } else if (msg.event === 'presence') {
         onPresence?.(msg.peers || []);
@@ -895,4 +902,149 @@ export function enhanceSelects(root = document) {
       if (activeSelectCloser && !e.target.closest('.vs-select')) activeSelectCloser(false);
     });
   }
+}
+
+// Persistent bottom-right active private call popup (synced with server across all pages)
+const ACTIVE_CALL_KEY = 'virasat_active_call';
+let callDockTimer = 0;
+let callDockState = null;
+
+function readActiveCall() {
+  try {
+    const raw = sessionStorage.getItem(ACTIVE_CALL_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && parsed.viewerId && parsed.peerName ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeActiveCall(state) {
+  try {
+    if (state) sessionStorage.setItem(ACTIVE_CALL_KEY, JSON.stringify(state));
+    else sessionStorage.removeItem(ACTIVE_CALL_KEY);
+  } catch {}
+}
+
+function formatCallElapsed(startedAt) {
+  const sec = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+  const m = String(Math.floor(sec / 60)).padStart(2, '0');
+  const s = String(sec % 60).padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+function renderActiveCallDock(state) {
+  if (typeof document === 'undefined') return;
+  callDockState = state || null;
+  let dock = document.getElementById('active-call-dock');
+  if (!state) {
+    clearInterval(callDockTimer);
+    callDockTimer = 0;
+    document.body.classList.remove('has-active-call');
+    if (dock) dock.hidden = true;
+    return;
+  }
+  if (!dock) {
+    dock = document.createElement('aside');
+    dock.id = 'active-call-dock';
+    dock.className = 'active-call-dock';
+    dock.setAttribute('aria-label', 'Active private call');
+    dock.innerHTML = `<span class="call-dock-dot" aria-hidden="true"></span>
+      <div class="call-dock-meta">
+        <span class="call-dock-eyebrow">Private call</span>
+        <span class="call-dock-peer" id="call-dock-peer"></span>
+        <span class="call-dock-timer" id="call-dock-timer">00:00</span>
+      </div>
+      <div class="call-dock-actions">
+        <a class="mini" id="call-dock-open" href="/gather">Bonfire</a>
+        <button type="button" class="mini danger" id="call-dock-end">End</button>
+      </div>`;
+    document.body.appendChild(dock);
+
+    dock.querySelector('#call-dock-end')?.addEventListener('click', async () => {
+      const active = callDockState;
+      if (!active) return;
+      const btn = dock.querySelector('#call-dock-end');
+      if (btn) btn.disabled = true;
+      try {
+        const r = await fetch(`/api/gathering?as=${encodeURIComponent(active.viewerId)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ endPrivateCall: true }),
+        });
+        if (!r.ok) {
+          const err = await r.json().catch(() => ({}));
+          throw new Error(err.error || 'Could not end private call.');
+        }
+        writeActiveCall(null);
+        renderActiveCallDock(null);
+        window.dispatchEvent(new CustomEvent('virasat:call-ended'));
+        showToast('Private call ended. Mic remains muted.');
+      } catch (err) {
+        showToast(err.message || 'Network error while ending call.');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+  }
+
+  const peerEl = dock.querySelector('#call-dock-peer');
+  const openLink = dock.querySelector('#call-dock-open');
+  const timerEl = dock.querySelector('#call-dock-timer');
+  if (peerEl) peerEl.textContent = `with ${state.peerName}`;
+  if (openLink) {
+    openLink.href = `/gather?as=${encodeURIComponent(state.viewerId)}`;
+    openLink.hidden = location.pathname === '/gather';
+  }
+  if (timerEl) timerEl.textContent = formatCallElapsed(state.startedAt);
+  dock.hidden = false;
+  document.body.classList.add('has-active-call');
+
+  if (!callDockTimer) {
+    callDockTimer = window.setInterval(() => {
+      if (!callDockState) {
+        clearInterval(callDockTimer);
+        callDockTimer = 0;
+        return;
+      }
+      const el = document.getElementById('call-dock-timer');
+      if (el) el.textContent = formatCallElapsed(callDockState.startedAt);
+    }, 1000);
+  }
+}
+
+export function syncActiveCallDock(worldData, viewerId) {
+  if (!worldData || !viewerId) return;
+  const members = worldData.gathering?.privateCall?.members;
+  if (!Array.isArray(members) || !members.includes(viewerId)) {
+    writeActiveCall(null);
+    renderActiveCallDock(null);
+    return;
+  }
+  const peerId = members.find(id => id !== viewerId) || '';
+  const peer = (worldData.members || []).find(m => m.id === peerId);
+  const peerName = peer?.name || peerId || 'Relative';
+  const prev = readActiveCall();
+  const startedAt = (prev && prev.viewerId === viewerId && prev.peerId === peerId && Number.isFinite(prev.startedAt))
+    ? prev.startedAt
+    : Date.now();
+  const next = { viewerId, peerId, peerName, startedAt };
+  writeActiveCall(next);
+  renderActiveCallDock(next);
+}
+
+async function restoreActiveCallFromServer() {
+  const saved = readActiveCall();
+  if (!saved) return;
+  renderActiveCallDock(saved);
+  try {
+    const r = await fetch(`/api/world?as=${encodeURIComponent(saved.viewerId)}`);
+    if (!r.ok) {
+      writeActiveCall(null);
+      renderActiveCallDock(null);
+      return;
+    }
+    const data = await r.json();
+    syncActiveCallDock(data, saved.viewerId);
+  } catch { /* Keep current state if momentarily offline */ }
 }

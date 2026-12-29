@@ -797,6 +797,11 @@ $('private-end')?.addEventListener('click', () => {
   postGather({ endPrivateCall: true });
 });
 
+window.addEventListener('virasat:call-ended', () => {
+  micMuted = true;
+  stopLocalMic();
+});
+
 // =========================================================================
 // Animated Pixel-Art Bonfire Clearing (shows fire intensity & seated peers)
 // =========================================================================
