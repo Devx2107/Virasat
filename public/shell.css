@@ -2857,17 +2857,26 @@ body.is-disco-party .frame {
 /* Sepia "Thread of Memory" vertical timeline connecting accounts on /stories */
 .sp-story-card .acct {
   position: relative;
-  margin-left: 14px;
-  padding-left: 14px;
+  margin: 0 0 0 14px;
+  padding: 6px 0 16px 16px;
   border-left: 2px solid var(--line-gold);
 }
+.sp-story-card :not(.acct) + .acct {
+  margin-top: 12px;
+}
+.sp-story-card .acct:has(+ :not(.acct)),
+.sp-story-card .acct:last-child {
+  margin-bottom: 12px;
+  padding-bottom: 4px;
+}
 .sp-story-card .acct::before {
+  box-sizing: border-box;
   content: '';
   position: absolute;
-  left: -6px;
-  top: 14px;
-  width: 10px;
-  height: 10px;
+  left: -7px;
+  top: 9px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   background: var(--gold);
   border: 2px solid var(--surface-solid);
