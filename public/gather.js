@@ -825,6 +825,7 @@ const BONFIRE_PALETTES = {
     logHi: '#7b5030',
     labelBg: 'rgba(14,18,30,0.78)',
     labelInk: '#f8f4ec',
+    selfLabelInk: '#ffd278',
   },
   '1940s': {
     sky: '#241a13',
@@ -839,6 +840,7 @@ const BONFIRE_PALETTES = {
     logHi: '#76492a',
     labelBg: 'rgba(24,18,13,0.82)',
     labelInk: '#f9eedc',
+    selfLabelInk: '#f8c978',
   },
   afternoon: {
     sky: '#ead8b8',
@@ -851,8 +853,9 @@ const BONFIRE_PALETTES = {
     stoneHi: '#aba090',
     log: '#6d4528',
     logHi: '#8d5d38',
-    labelBg: 'rgba(255,252,246,0.88)',
+    labelBg: 'rgba(255,252,246,0.92)',
     labelInk: '#252019',
+    selfLabelInk: '#8a4b00',
   },
 };
 
@@ -871,7 +874,7 @@ function updateBonfireScene({ people, fireLit, era }) {
   }
 }
 
-function drawPixelPerson(ctx, x, y, color, person, tick, pal) {
+function drawPixelPerson(ctx, x, y, color, person, tick, pal, isBackRow = false) {
   const bob = shell.isReducedMotion() ? 0 : (Math.sin(tick * 0.08 + x * 0.1) > 0.35 ? -1 : 0);
   const py = Math.round(y) + bob;
   const px = Math.round(x);
@@ -911,14 +914,14 @@ function drawPixelPerson(ctx, x, y, color, person, tick, pal) {
   ctx.fillRect(px - 2, py - 11, 1, 1);
   ctx.fillRect(px + 1, py - 11, 1, 1);
 
-  // Name tag
+  // Name tag (above head for back-row figures so the fire never overlaps it)
   const shortName = String(person.isSelf ? 'You' : (person.name || 'Guest')).split(' ')[0].slice(0, 10);
   ctx.font = '600 8px "Instrument Sans", sans-serif';
   const tw = ctx.measureText(shortName).width;
-  const tagY = Math.round(y) + 12;
+  const tagY = isBackRow ? (py - 22) : (Math.round(y) + 14);
   ctx.fillStyle = pal.labelBg;
   ctx.fillRect(Math.round(px - tw / 2 - 4), tagY - 7, Math.round(tw + 8), 10);
-  ctx.fillStyle = person.isSelf ? '#ffd278' : pal.labelInk;
+  ctx.fillStyle = person.isSelf ? pal.selfLabelInk : pal.labelInk;
   ctx.textAlign = 'center';
   ctx.fillText(shortName, px, tagY + 1);
 }
@@ -978,13 +981,13 @@ function drawBonfireFrame(ctx, w, h, tick) {
   // Compute seat positions in a balanced ellipse around the firepit
   const visiblePeople = bonfireState.people.slice(0, 8);
   const seats = visiblePeople.map((p, i) => {
-    // Anchor "You" at bottom-center; distribute peers around the arc
-    const startAngle = Math.PI / 2;
-    const angle = visiblePeople.length === 1
-      ? startAngle
-      : startAngle + (i / visiblePeople.length) * Math.PI * 2;
-    const rx = visiblePeople.length <= 2 ? 48 : 82;
-    const ry = visiblePeople.length <= 2 ? 22 : 28;
+    // Cozy left/right seating when 2 people share the fire; full ring for 3+
+    let angle;
+    if (visiblePeople.length === 1) angle = Math.PI / 2;
+    else if (visiblePeople.length === 2) angle = i === 0 ? Math.PI : 0;
+    else angle = Math.PI / 2 + (i / visiblePeople.length) * Math.PI * 2;
+    const rx = visiblePeople.length <= 2 ? 54 : 82;
+    const ry = visiblePeople.length <= 2 ? 4 : 28;
     return {
       person: p,
       x: cx + Math.cos(angle) * rx,
@@ -994,8 +997,8 @@ function drawBonfireFrame(ctx, w, h, tick) {
   });
 
   // Back-row figures (behind the firepit)
-  seats.filter(s => s.y < cy).sort((a, b) => a.y - b.y).forEach(s => {
-    drawPixelPerson(ctx, s.x, s.y, s.color, s.person, tick, pal);
+  seats.filter(s => s.y < cy - 2).sort((a, b) => a.y - b.y).forEach(s => {
+    drawPixelPerson(ctx, s.x, s.y, s.color, s.person, tick, pal, true);
   });
 
   // Stone firepit ring
@@ -1041,9 +1044,9 @@ function drawBonfireFrame(ctx, w, h, tick) {
     ctx.globalAlpha = 1;
   }
 
-  // Front-row figures (in front of firepit)
-  seats.filter(s => s.y >= cy).sort((a, b) => a.y - b.y).forEach(s => {
-    drawPixelPerson(ctx, s.x, s.y, s.color, s.person, tick, pal);
+  // Front-row & side figures (in front of firepit)
+  seats.filter(s => s.y >= cy - 2).sort((a, b) => a.y - b.y).forEach(s => {
+    drawPixelPerson(ctx, s.x, s.y, s.color, s.person, tick, pal, false);
   });
 }
 
