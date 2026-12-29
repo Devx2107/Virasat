@@ -193,7 +193,7 @@ export function initShell(options = {}) {
   window.__virasatDiwali = diwali;
 
   function syncRainAudio() {
-    if (!raining || soundOff) {
+    if (!stageFrame || !raining || soundOff) {
       if (rainGain && rainCtx) {
         try { rainGain.gain.setTargetAtTime(0, rainCtx.currentTime, 0.12); } catch {}
       }
@@ -302,8 +302,8 @@ export function initShell(options = {}) {
 
   function applyRain(next, { notify = true } = {}) {
     raining = Boolean(next);
-    window.__virasatRain = raining;
-    document.documentElement.dataset.rain = String(raining);
+    window.__virasatRain = Boolean(stageFrame) && raining;
+    document.documentElement.dataset.rain = String(window.__virasatRain);
     writePref('virasat_rain', String(raining));
     if (rainBtn) {
       rainBtn.setAttribute('aria-pressed', String(raining));
