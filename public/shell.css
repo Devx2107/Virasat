@@ -2040,8 +2040,8 @@ body.has-dadi-open:not(.has-active-call) .shell-toast { bottom: 164px; }
   padding: 9px 13px;
   border-radius: 14px 14px 4px 14px;
   background: var(--surface-solid);
-  border: 1px solid var(--line-gold);
-  box-shadow: var(--shadow-card);
+  border: 2px solid var(--gold);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34), 0 0 0 1px var(--surface-solid), 0 0 0 4px var(--gold-soft);
   font: 500 12.5px/1.4 var(--sans);
   color: var(--ink);
   animation: sp-reveal 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -2055,12 +2055,12 @@ body.has-dadi-open:not(.has-active-call) .shell-toast { bottom: 164px; }
   border-radius: 18px;
   overflow: hidden;
   background: var(--surface-solid);
-  border: 1px solid var(--line-gold);
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.36);
+  border: 2px solid var(--gold);
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.42), 0 0 0 1px var(--gold-soft), 0 0 22px rgba(255, 204, 96, 0.14);
   transform-origin: bottom right;
   opacity: 0;
   transform: translateY(12px) scale(0.94);
-  transition: opacity 0.28s ease, transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.28s ease, transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease;
 }
 .dadi-panel.is-open {
   opacity: 1;
@@ -2507,18 +2507,63 @@ body.is-disco-party .frame {
   animation: ui-groove 1.56s ease-in-out infinite;
 }
 
-/* Golden Dadi trophy badge in chat header */
+/* Golden Dadi trophy badge in chat header + royal metallic outlines */
 .dadi-golden-badge {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
   background: linear-gradient(180deg, #ffe388, #e69d1f);
+  border: 1px solid #fff3b0;
   color: #1c1205;
   font: 700 9.5px/1.2 var(--sans);
   margin-left: 4px;
   vertical-align: middle;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(255, 200, 72, 0.42);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.dadi-golden-badge:hover {
+  transform: translateY(-1px) scale(1.06);
+  box-shadow: 0 4px 14px rgba(255, 208, 86, 0.65);
+}
+.dadi-bling-chip {
+  border-color: #f3bf47 !important;
+  background: rgba(255, 216, 91, 0.18) !important;
+}
+@keyframes dadi-gold-pulse {
+  0%, 100% { box-shadow: 0 18px 44px rgba(0, 0, 0, 0.42), 0 0 0 5px rgba(255, 216, 91, 0.34), 0 0 22px rgba(255, 200, 72, 0.45); }
+  50% { box-shadow: 0 18px 44px rgba(0, 0, 0, 0.42), 0 0 0 6px rgba(255, 232, 140, 0.56), 0 0 34px rgba(255, 216, 91, 0.72); }
+}
+.dadi-widget.is-golden .dadi-launcher {
+  border: 3.5px solid #ffd85b;
+  animation: dadi-gold-pulse 2.6s ease-in-out infinite;
+}
+.dadi-widget.is-golden.is-party .dadi-launcher {
+  animation: disco-ring 1.1s linear infinite, dadi-bob 0.52s ease-in-out infinite;
+}
+.dadi-widget.is-golden .dadi-bubble {
+  border: 2.5px solid #ffd85b;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.38), 0 0 0 2px rgba(255, 216, 91, 0.34), 0 0 24px rgba(255, 204, 72, 0.34);
+}
+.dadi-widget.is-golden .dadi-panel {
+  border: 2.5px solid #ffd85b;
+  box-shadow: 0 24px 58px rgba(0, 0, 0, 0.48), 0 0 0 2px rgba(255, 216, 91, 0.36), 0 0 32px rgba(255, 200, 72, 0.24);
+}
+.dadi-widget.is-golden .dadi-head {
+  background: linear-gradient(135deg, rgba(255, 216, 91, 0.16), var(--surface) 62%);
+  border-bottom-color: rgba(255, 216, 91, 0.48);
+}
+.dadi-widget.is-golden .dadi-head-portrait {
+  border: 3px solid #ffd85b;
+  box-shadow: 0 0 16px rgba(255, 216, 91, 0.42);
+}
+.dadi-widget.is-golden .dadi-msg-dadi {
+  border-left: 3px solid #e6a926;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dadi-widget.is-golden .dadi-launcher { animation: none; }
 }
 
 /* Brief 3.2s rectangular floating welcome banner (on visit & sign-in) */

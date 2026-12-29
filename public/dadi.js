@@ -95,8 +95,11 @@ function writeParty(on) {
 function readGolden() {
   try { return localStorage.getItem(GOLDEN_KEY) === 'true'; } catch { return false; }
 }
-function markGolden() {
-  try { localStorage.setItem(GOLDEN_KEY, 'true'); } catch {}
+function markGolden(on = true) {
+  try {
+    if (on) localStorage.setItem(GOLDEN_KEY, 'true');
+    else localStorage.removeItem(GOLDEN_KEY);
+  } catch {}
 }
 
 function drawDadiPortrait(ctx, { namaste, party, golden, shadesDrop = 0, tick, lookX, lookY, era, celebrate, reducedMotion }) {
@@ -157,7 +160,7 @@ function drawDadiPortrait(ctx, { namaste, party, golden, shadesDrop = 0, tick, l
   ctx.fillRect(27, 34 + hy, 10, 7);
   ctx.fillStyle = pal.skin;
   ctx.fillRect(28, 34 + hy, 8, 5);
-  // Tiny gold chain / mangalsutra
+  // Tiny gold chain / mangalsutra — upgraded to royal layered Rani Haar when Golden Dadi!
   ctx.fillStyle = pal.gold;
   ctx.fillRect(26, 40 + breathe, 1, 3);
   ctx.fillRect(27, 43 + breathe, 2, 1);
@@ -165,6 +168,20 @@ function drawDadiPortrait(ctx, { namaste, party, golden, shadesDrop = 0, tick, l
   ctx.fillRect(35, 43 + breathe, 2, 1);
   ctx.fillRect(37, 40 + breathe, 1, 3);
   ctx.fillRect(31, 45 + breathe, 2, 2);
+  if (golden) {
+    // Gleaming layered Rani Haar + ruby center pendant
+    ctx.fillStyle = '#ffd85b';
+    ctx.fillRect(24, 40 + breathe, 1, 5);
+    ctx.fillRect(25, 45 + breathe, 2, 2);
+    ctx.fillRect(27, 47 + breathe, 10, 2);
+    ctx.fillRect(37, 45 + breathe, 2, 2);
+    ctx.fillRect(39, 40 + breathe, 1, 5);
+    ctx.fillStyle = '#e63946';
+    ctx.fillRect(31, 48 + breathe, 2, 2);
+    ctx.fillStyle = '#fff5b8';
+    ctx.fillRect(28, 47 + breathe, 1, 1);
+    ctx.fillRect(35, 47 + breathe, 1, 1);
+  }
 
   // Draped maroon & gold saree pallu diagonally over left shoulder
   for (let i = 0; i < 18; i++) {
@@ -179,15 +196,23 @@ function drawDadiPortrait(ctx, { namaste, party, golden, shadesDrop = 0, tick, l
   ctx.fillRect(42, 46 + breathe, 2, 14);
   ctx.fillRect(46, 48 + breathe, 2, 12);
 
-  // --- Ears & gold jhumka earrings ---
+  // --- Ears & gold jhumka earrings (oversized chandbali hoops when Golden Dadi!) ---
   ctx.fillStyle = pal.skinShade;
   ctx.fillRect(17, 22 + hy, 3, 7);
   ctx.fillRect(44, 22 + hy, 3, 7);
-  ctx.fillStyle = pal.gold;
+  ctx.fillStyle = golden ? '#ffd85b' : pal.gold;
   ctx.fillRect(17, 29 + hy, 2, 2);
   ctx.fillRect(16, 31 + hy, 4, 2);
   ctx.fillRect(45, 29 + hy, 2, 2);
   ctx.fillRect(44, 31 + hy, 4, 2);
+  if (golden) {
+    ctx.fillStyle = '#fff3b0';
+    ctx.fillRect(16, 33 + hy, 4, 1);
+    ctx.fillRect(44, 33 + hy, 4, 1);
+    ctx.fillStyle = '#e63946';
+    ctx.fillRect(17, 34 + hy, 2, 1);
+    ctx.fillRect(45, 34 + hy, 2, 1);
+  }
 
   // --- Face (elderly warm rounded oval) ---
   ctx.fillStyle = pal.skinShade;
@@ -326,22 +351,65 @@ function drawDadiPortrait(ctx, { namaste, party, golden, shadesDrop = 0, tick, l
     ctx.fillStyle = '#2ecc71';
     ctx.fillRect(25, 10 + cy, 2, 1);
     ctx.fillRect(37, 10 + cy, 2, 1);
+    // Sweeping shimmer glint across the royal crown peaks
+    if (!reducedMotion) {
+      const sp = tick % 24;
+      if (sp < 6) {
+        ctx.fillStyle = '#ffffff';
+        const gx = sp < 2 ? 24 : sp < 4 ? 31 : 39;
+        const gy = sp < 2 ? 4 : sp < 4 ? 2 : 4;
+        ctx.fillRect(gx, gy + cy, 1, 3);
+        ctx.fillRect(gx - 1, gy + 1 + cy, 3, 1);
+      }
+    }
   }
 
-  // Soft nose + laugh lines
+  // Soft nose + laugh lines (+ dainty gold nose ring/nath when Golden Dadi!)
   ctx.fillStyle = pal.skinShade;
   ctx.fillRect(31, 26 + hy, 2, 3);
   ctx.fillRect(25, 28 + hy, 1, 2);
   ctx.fillRect(38, 28 + hy, 1, 2);
+  if (golden) {
+    ctx.fillStyle = '#ffd85b';
+    ctx.fillRect(33, 28 + hy, 2, 1);
+    ctx.fillRect(34, 29 + hy, 1, 1);
+    ctx.fillStyle = '#fff9d6';
+    ctx.fillRect(34, 28 + hy, 1, 1);
+  }
 
-  // Warm gentle smile
-  ctx.fillStyle = '#8b4338';
-  ctx.fillRect(29, 31 + hy, 6, 1);
-  ctx.fillRect(28, 30 + hy, 1, 1);
-  ctx.fillRect(35, 30 + hy, 1, 1);
-  if (namaste || celebrate || party) {
-    ctx.fillStyle = '#fff5ea';
-    ctx.fillRect(30, 31 + hy, 4, 1);
+  // Warm gentle smile — iconic gleaming GOLD TEETH grin when Golden Dadi!
+  if (golden) {
+    ctx.fillStyle = '#6f2e24';
+    ctx.fillRect(28, 30 + hy, 8, 3);
+    ctx.fillStyle = '#ffd85b';
+    ctx.fillRect(29, 31 + hy, 6, 2);
+    ctx.fillStyle = '#c4830a';
+    ctx.fillRect(30, 31 + hy, 1, 2);
+    ctx.fillRect(33, 31 + hy, 1, 2);
+    // Specular tooth highlights
+    ctx.fillStyle = '#fff9c4';
+    ctx.fillRect(29, 31 + hy, 1, 1);
+    ctx.fillRect(31, 31 + hy, 2, 1);
+    ctx.fillRect(34, 31 + hy, 1, 1);
+    // Cheeky corner grin curve
+    ctx.fillStyle = '#8b4338';
+    ctx.fillRect(27, 30 + hy, 1, 1);
+    ctx.fillRect(36, 30 + hy, 1, 1);
+    // Animated tooth *bling!* starburst glint
+    if (!reducedMotion && (tick % 20 < 4)) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(35, 30 + hy, 1, 3);
+      ctx.fillRect(34, 31 + hy, 3, 1);
+    }
+  } else {
+    ctx.fillStyle = '#8b4338';
+    ctx.fillRect(29, 31 + hy, 6, 1);
+    ctx.fillRect(28, 30 + hy, 1, 1);
+    ctx.fillRect(35, 30 + hy, 1, 1);
+    if (namaste || celebrate || party) {
+      ctx.fillStyle = '#fff5ea';
+      ctx.fillRect(30, 31 + hy, 4, 1);
+    }
   }
 
   // --- Hands: BHANGRA DANCE when party mode is ON, or HELD NAMASTE when chat is open ---
@@ -353,21 +421,41 @@ function drawDadiPortrait(ctx, { namaste, party, golden, shadesDrop = 0, tick, l
     // Left arm
     ctx.fillStyle = pal.border;
     ctx.fillRect(9, lArmY + 8, 8, 9);
-    ctx.fillStyle = pal.gold;
-    ctx.fillRect(10, lArmY + 6, 5, 2);
+    ctx.fillStyle = golden ? '#ffd85b' : pal.gold;
+    ctx.fillRect(10, lArmY + (golden ? 5 : 6), 5, golden ? 3 : 2);
     ctx.fillStyle = pal.skin;
     ctx.fillRect(9, lArmY, 6, 7);
     ctx.fillRect(8, lArmY - 2, 2, 3);
     ctx.fillRect(14, lArmY - 2, 2, 3);
+    if (golden) {
+      // Chunky diamond & ruby gold rings on dancing left hand
+      ctx.fillStyle = '#ffd85b';
+      ctx.fillRect(8, lArmY + 1, 3, 2);
+      ctx.fillRect(13, lArmY + 1, 3, 2);
+      ctx.fillStyle = '#e63946';
+      ctx.fillRect(9, lArmY, 1, 1);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(14, lArmY, 1, 1);
+    }
     // Right arm
     ctx.fillStyle = pal.border;
     ctx.fillRect(47, rArmY + 8, 8, 9);
-    ctx.fillStyle = pal.gold;
-    ctx.fillRect(49, rArmY + 6, 5, 2);
+    ctx.fillStyle = golden ? '#ffd85b' : pal.gold;
+    ctx.fillRect(49, rArmY + (golden ? 5 : 6), 5, golden ? 3 : 2);
     ctx.fillStyle = pal.skin;
     ctx.fillRect(49, rArmY, 6, 7);
     ctx.fillRect(48, rArmY - 2, 2, 3);
     ctx.fillRect(54, rArmY - 2, 2, 3);
+    if (golden) {
+      // Chunky emerald & diamond gold rings on dancing right hand
+      ctx.fillStyle = '#ffd85b';
+      ctx.fillRect(48, rArmY + 1, 3, 2);
+      ctx.fillRect(53, rArmY + 1, 3, 2);
+      ctx.fillStyle = '#2ecc71';
+      ctx.fillRect(49, rArmY, 1, 1);
+      ctx.fillStyle = '#57f0ff';
+      ctx.fillRect(54, rArmY, 1, 1);
+    }
   } else if (namaste) {
     const ny = breathe;
     // Sleeves / forearms coming softly inward from saree shoulders
@@ -377,10 +465,15 @@ function drawDadiPortrait(ctx, { namaste, party, golden, shadesDrop = 0, tick, l
     ctx.fillStyle = pal.borderGold;
     ctx.fillRect(24, 48 + ny, 1, 7);
     ctx.fillRect(39, 48 + ny, 1, 7);
-    // Gold bangles at wrists
-    ctx.fillStyle = pal.gold;
-    ctx.fillRect(26, 49 + ny, 2, 6);
-    ctx.fillRect(36, 49 + ny, 2, 6);
+    // Gold bangles at wrists (stacked royal kadas when Golden Dadi!)
+    ctx.fillStyle = golden ? '#ffd85b' : pal.gold;
+    ctx.fillRect(golden ? 25 : 26, 49 + ny, golden ? 3 : 2, 6);
+    ctx.fillRect(36, 49 + ny, golden ? 3 : 2, 6);
+    if (golden) {
+      ctx.fillStyle = '#fff3b0';
+      ctx.fillRect(25, 50 + ny, 1, 4);
+      ctx.fillRect(38, 50 + ny, 1, 4);
+    }
     // Palms pressed together in classic Namaste!
     ctx.fillStyle = pal.skinShade;
     ctx.fillRect(28, 43 + ny, 8, 13);
@@ -394,6 +487,24 @@ function drawDadiPortrait(ctx, { namaste, party, golden, shadesDrop = 0, tick, l
     ctx.fillStyle = pal.skinLight;
     ctx.fillRect(29, 43 + ny, 1, 7);
     ctx.fillRect(34, 43 + ny, 1, 7);
+    // Jeweled gold rings gleaming along Namaste fingers when Golden Dadi!
+    if (golden) {
+      ctx.fillStyle = '#ffd85b';
+      ctx.fillRect(28, 43 + ny, 3, 2);
+      ctx.fillRect(33, 45 + ny, 3, 2);
+      ctx.fillRect(29, 47 + ny, 2, 2);
+      ctx.fillStyle = '#e63946'; // ruby ring
+      ctx.fillRect(29, 43 + ny, 1, 1);
+      ctx.fillStyle = '#2ecc71'; // emerald ring
+      ctx.fillRect(34, 45 + ny, 1, 1);
+      ctx.fillStyle = '#ffffff'; // solitaire diamond ring
+      ctx.fillRect(29, 47 + ny, 1, 1);
+      if (!reducedMotion && (tick % 16 < 4)) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(28, 42 + ny, 1, 3);
+        ctx.fillRect(27, 43 + ny, 3, 1);
+      }
+    }
 
     // Subtle twinkling golden sparkles around Namaste hands
     if (!reducedMotion) {
@@ -510,10 +621,26 @@ function matchEasterEggOrOfflineReply(rawText) {
       toggleParty: true,
     };
   }
-  if (/\b(konami|golden|crown|secret code|up up)\b/.test(text) || /↑\s*↑\s*↓\s*↓/.test(rawText)) {
-    markGolden();
+  if (/\b(golden off|remove crown|normal dadi|take off crown)\b/.test(text)) {
+    markGolden(false);
     return {
-      reply: '👑 Golden Dadi unlocked! Jeete raho, legend — you got the royal crown (works with ↑ ↑ ↓ ↓ ← → ← → too)!',
+      reply: 'Accha beta, putting the crown, gold teeth, and rings back in the steel almirah for now. Type "golden" anytime to bring the bling back!',
+      celebrate: false,
+      lockGolden: true,
+    };
+  }
+  if (/\b(bling|gold teeth|teeth|tooth|rings|ring|necklace|rani haar|drip|flex)\b/.test(text)) {
+    markGolden(true);
+    return {
+      reply: 'Heh heh! Look at the 24-karat smile, ruby-emerald rings, stacked kadas, and Rani Haar, beta — Dadi Ji never loses her shine! ✨👑',
+      celebrate: true,
+      unlockGolden: true,
+    };
+  }
+  if (/\b(konami|golden|crown|secret code|up up)\b/.test(text) || /↑\s*↑\s*↓\s*↓/.test(rawText)) {
+    markGolden(true);
+    return {
+      reply: '👑 Golden Dadi unlocked! Jeete raho, legend — check out the royal crown, gleaming gold teeth, jeweled rings, and Rani Haar (works with ↑ ↑ ↓ ↓ ← → ← → too)!',
       celebrate: true,
       unlockGolden: true,
     };
@@ -821,7 +948,7 @@ export function initDadi({ getEra, isReducedMotion, isSoundOff } = {}) {
           <canvas id="dadi-head-canvas" width="64" height="64" aria-hidden="true"></canvas>
         </div>
         <div class="dadi-head-meta">
-          <strong>Dadi Ji <span id="dadi-golden-badge" class="dadi-golden-badge"${golden ? '' : ' hidden'}>👑 Golden</span></strong>
+          <strong>Dadi Ji <button type="button" id="dadi-golden-badge" class="dadi-golden-badge" title="Click for a royal gold blessing!"${golden ? '' : ' hidden'}>👑 Golden</button></strong>
           <small id="dadi-subtitle">${blessed ? 'Favourite grandchild · Namaste' : 'Your courtyard guide'}</small>
         </div>
         <button type="button" id="dadi-close" class="mini dadi-close" aria-label="Close chat with Dadi Ji">×</button>
@@ -831,6 +958,7 @@ export function initDadi({ getEra, isReducedMotion, isSoundOff } = {}) {
         <button type="button" class="mini" data-dadi-q="How do I walk?">How to walk</button>
         <button type="button" class="mini" data-dadi-q="How do I record a memory?">Add memory</button>
         <button type="button" class="mini" data-dadi-q="Tell me about chai">Chai?</button>
+        <button type="button" id="dadi-bling-chip" class="mini dadi-bling-chip" data-dadi-q="Show me your bling"${golden ? '' : ' hidden'}>✨ Bling</button>
       </div>
       <form id="dadi-form" class="dadi-form">
         <input id="dadi-input" type="text" maxlength="240" placeholder="Ask Dadi Ji anything…" autocomplete="off" aria-label="Message Dadi Ji">
@@ -854,11 +982,14 @@ export function initDadi({ getEra, isReducedMotion, isSoundOff } = {}) {
   const bubbleEl = root.querySelector('#dadi-bubble');
   const subtitleEl = root.querySelector('#dadi-subtitle');
   const goldenBadgeEl = root.querySelector('#dadi-golden-badge');
+  const blingChipEl = root.querySelector('#dadi-bling-chip');
   const discoBallBtn = discoStage.querySelector('#dadi-disco-ball');
 
   function syncPartyUI({ announce = false, burst = false } = {}) {
     document.body.classList.toggle('is-disco-party', partyOn);
+    document.body.classList.toggle('is-golden-dadi', golden);
     root.classList.toggle('is-party', partyOn);
+    root.classList.toggle('is-golden', golden);
     discoStage.classList.toggle('is-active', partyOn);
     discoStage.setAttribute('aria-hidden', String(!partyOn));
     if (partyBtn) {
@@ -872,6 +1003,7 @@ export function initDadi({ getEra, isReducedMotion, isSoundOff } = {}) {
         : (golden ? 'Golden Dadi · Legend' : (blessed ? 'Favourite grandchild · Namaste' : 'Your courtyard guide'));
     }
     if (goldenBadgeEl) goldenBadgeEl.hidden = !golden;
+    if (blingChipEl) blingChipEl.hidden = !golden;
     if (partyOn) {
       startBeat();
       if (burst) fireConfettiBurst(false);
@@ -893,6 +1025,17 @@ export function initDadi({ getEra, isReducedMotion, isSoundOff } = {}) {
   partyBtn?.addEventListener('click', () => setParty(!partyOn, { announce: true }));
   discoBallBtn?.addEventListener('click', () => setParty(false, { announce: true }));
   marqueeBtn?.addEventListener('click', () => setParty(false, { announce: true }));
+  goldenBadgeEl?.addEventListener('click', () => {
+    if (!golden) return;
+    triggerCelebrate(4200);
+    fireConfettiBurst(true);
+    const lines = [
+      '✨ Jeete raho, beta! Extra gold sparkle blessings for you!',
+      '💍 See these ruby rings and gold teeth? Straight from the 1978 wedding!',
+      '👑 24-karat aashirwad incoming — call your Nani too!',
+    ];
+    addMessage('dadi', lines[Math.floor(Math.random() * lines.length)]);
+  });
   syncPartyUI({ announce: false });
 
   // Secret Konami Code (↑ ↑ ↓ ↓ ← → ← →) unlocks permanent GOLDEN DADI crown!
@@ -1030,13 +1173,17 @@ export function initDadi({ getEra, isReducedMotion, isSoundOff } = {}) {
     const minPause = reduced ? 120 : (780 + Math.min(360, q.length * 10));
     const startedAt = Date.now();
 
-    const finishReply = async (reply, celebrate = false, toggleParty = false, unlockGolden = false) => {
+    const finishReply = async (reply, celebrate = false, toggleParty = false, unlockGolden = false, lockGolden = false) => {
       const remaining = minPause - (Date.now() - startedAt);
       if (remaining > 0) await wait(remaining);
       typing.remove();
-      if (unlockGolden) {
+      if (lockGolden) {
+        golden = false;
+        markGolden(false);
+        syncPartyUI({ announce: false });
+      } else if (unlockGolden) {
         golden = true;
-        markGolden();
+        markGolden(true);
         fireConfettiBurst(true);
         syncPartyUI({ announce: false });
       }
@@ -1050,7 +1197,7 @@ export function initDadi({ getEra, isReducedMotion, isSoundOff } = {}) {
     try {
       const local = matchEasterEggOrOfflineReply(q);
       if (local) {
-        await finishReply(local.reply, Boolean(local.celebrate), Boolean(local.toggleParty), Boolean(local.unlockGolden));
+        await finishReply(local.reply, Boolean(local.celebrate), Boolean(local.toggleParty), Boolean(local.unlockGolden), Boolean(local.lockGolden));
         return;
       }
 
