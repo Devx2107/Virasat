@@ -605,15 +605,17 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
     }
     if(state.mode==='refine'){ dx=dy=0; moveTarget=null; }
     const savedInScene=state.saved.filter(i=>(i.scene||'courtyard')===scene);
+    const activeDest=(state.destinations||[]).find(d=>d.id===scene);
+    const visual=activeDest?.layout||(['courtyard','station','lahore'].includes(scene)?scene:'courtyard');
     if(dx||dy){
       player.facing=dx?(dx<0?'left':'right'):(dy<0?'up':'down');
       const norm=Math.hypot(dx,dy),speed=.082*delta;
-      const staticBlockers=scene==='courtyard'?[[324,152,19],[64,162,12],[72,132,10]]:[];
+      const staticBlockers=visual==='courtyard'?[[324,152,19],[64,162,12],[72,132,10]]:[];
       const blocked=(x,y)=>[...staticBlockers,...savedInScene.filter(i=>i.revealed&&!i.offMap).map(i=>[i.x,i.y,Math.max(4,Math.round(catalog[i.kind].radius*.72))])].some(([cx,cy,r])=>Math.hypot(x-cx,y-cy)<r);
-      const minX=scene==='courtyard'?47:20;
-      const maxX=scene==='courtyard'?355:380;
-      const minY=scene==='courtyard'?116:scene==='station'?116:132;
-      const maxY=scene==='courtyard'?218:scene==='station'?182:222;
+      const minX=visual==='courtyard'?47:20;
+      const maxX=visual==='courtyard'?355:380;
+      const minY=visual==='courtyard'?116:visual==='station'?116:132;
+      const maxY=visual==='courtyard'?218:visual==='station'?182:222;
       const nx=Math.max(minX,Math.min(maxX,player.x+dx*speed/norm));
       const ny=Math.max(minY,Math.min(maxY,player.y+dy*speed/norm));
       if(!blocked(nx,player.y))player.x=nx;
@@ -623,10 +625,10 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
         onMove({scene,x:Math.round(player.x),y:Math.round(player.y),facing:player.facing});
       }
     }
-    ctx.drawImage(bgs[scene]||bgs.courtyard,0,0);
+    ctx.drawImage(bgs[visual]||bgs.courtyard,0,0);
     const isReduced = reduced || Boolean(state.reducedMotion);
     const now=isReduced?0:time;
-    if(scene==='courtyard') {
+    if(visual==='courtyard') {
       // Dynamic veranda shutter color restored from accessible memory versions (e.g. blue vs green shutters)
       if(state.shutterColor && colors[state.shutterColor]){
         const sc=colors[state.shutterColor];
@@ -643,7 +645,7 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
       drawClothesline(ctx,now);
       drawBonfire(ctx,242,208,now);
       // Subtle proximity earshot ring around player when other relatives are in the courtyard
-      if((state.peers||[]).some(p=>p.scene==='courtyard')){
+      if((state.peers||[]).some(p=>p.scene===scene)){
         ctx.save();
         ctx.strokeStyle='#5de0c466';
         ctx.setLineDash([3,3]);
@@ -653,7 +655,7 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
         ctx.restore();
       }
     }
-    const clouds=sceneClouds[scene]||[];
+    const clouds=sceneClouds[visual]||[];
     for(const [index,[x,y,r]] of clouds.entries()) {
       const key=`${scene}-${index}`;
       const clearer=savedInScene.find(item=>item.revealed&&!item.offMap&&Math.hypot(item.x-x,item.y-y)<42);

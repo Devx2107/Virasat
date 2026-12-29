@@ -56,36 +56,41 @@
 
   <div class="shell">
     <header class="top">
-      <div class="top-left">
-        <button type="button" id="nav-menu-toggle" class="outline icon-btn" aria-expanded="false" aria-controls="nav-menu-drawer" aria-label="Open menu">☰</button>
-        <a class="brand" href="/" data-demo-link>Virasat <span lang="hi">विरासत</span></a>
-      </div>
-      <nav id="primary-nav" class="primary-nav" aria-label="Main navigation">
-        <span id="destinations" class="nav-scenes" aria-label="Courtyard scenes"></span>
-        <span class="nav-pages">
-          <a class="dest-btn" data-nav="family" href="/family">Family space</a>
-          <a class="dest-btn" data-nav="gather" data-demo-link href="/gather">Gather</a>
-          <a class="dest-btn" data-nav="stories" data-demo-link href="/stories">Stories</a>
-          <a class="dest-btn" data-nav="capsules" data-demo-link href="/capsules">Capsules</a>
-        </span>
-      </nav>
-      <div class="top-controls">
-        <div class="era-pill" role="group" aria-label="Era lighting">
-          <button type="button" class="era-btn" data-era="twilight" aria-pressed="true">Twilight</button>
-          <button type="button" class="era-btn" data-era="1940s" aria-pressed="false">1940s</button>
-          <button type="button" class="era-btn" data-era="afternoon" aria-pressed="false">Sunlit</button>
+      <div class="top-row-main">
+        <div class="top-left">
+          <button type="button" id="nav-menu-toggle" class="outline icon-btn" aria-expanded="false" aria-controls="nav-menu-drawer" aria-label="Open menu">☰</button>
+          <a class="brand" href="/" data-demo-link aria-label="Virasat · विरासत" lang="hi">विरासत</a>
         </div>
-        <button type="button" id="toggle-motion" class="mini" aria-pressed="false" title="Reduce animations">Still mode</button>
-        <button type="button" id="toggle-sound" class="mini" aria-pressed="false" title="Mute spoken playback">Sound on</button>
-      </div>
-      <div class="top-right">
-        <button type="button" class="mini" id="open-journey-help" aria-controls="journey-body">How to play</button>
-        <div class="search-wrap">
-          <input id="global-search" type="search" placeholder="Search memories…" aria-label="Search accessible memories" autocomplete="off">
-          <button type="button" id="search-semantic" class="mini sem-toggle" aria-pressed="false" title="Toggle multilingual semantic search (Sarvam Embeddings)">✨</button>
-          <div id="search-results" class="search-pop" hidden role="listbox"></div>
+        <div class="top-controls">
+          <label class="theme-pick" for="theme-select">
+            <span>Theme</span>
+            <select id="theme-select" aria-label="Theme">
+              <option value="twilight">Twilight</option>
+              <option value="1940s">1940s</option>
+              <option value="afternoon">Sunlit</option>
+            </select>
+          </label>
+          <button type="button" id="toggle-motion" class="emoji-toggle" aria-pressed="false" title="Animations ON (click for Still mode)" aria-label="Toggle Still mode">✨</button>
+          <button type="button" id="toggle-sound" class="emoji-toggle" aria-pressed="false" title="Sound ON (click to mute)" aria-label="Toggle Sound">🔊</button>
+          <button type="button" class="help-icon-btn" id="open-journey-help" aria-controls="journey-body" title="How to play" aria-label="How to play">?</button>
         </div>
-        <button type="button" class="primary drawer-toggle-btn" id="drawer-toggle" aria-expanded="false" aria-controls="workspace-drawer">Open Studio</button>
+      </div>
+      <div class="places-bar">
+        <nav id="primary-nav" class="places-nav" aria-label="Places navigation">
+          <span id="destinations" class="nav-scenes" aria-label="Courtyard scenes"></span>
+          <button type="button" id="add-place-btn" class="add-place-btn" aria-haspopup="dialog" aria-controls="add-place-dialog">+ Add place</button>
+        </nav>
+        <div class="top-right">
+          <div class="search-wrap">
+            <div class="search-bar">
+              <svg class="search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3" stroke-linecap="round"/></svg>
+              <input id="global-search" type="search" placeholder="Search memories…" aria-label="Search accessible memories" autocomplete="off">
+              <button type="button" id="search-semantic" class="sem-toggle" aria-pressed="false" title="Toggle multilingual semantic search (Sarvam Embeddings)">✦ AI</button>
+            </div>
+            <div id="search-results" class="search-pop" hidden role="listbox"></div>
+          </div>
+          <button type="button" class="primary drawer-toggle-btn" id="drawer-toggle" aria-expanded="false" aria-controls="workspace-drawer">Open Studio</button>
+        </div>
       </div>
     </header>
 
@@ -390,6 +395,32 @@
         <button type="button" id="remove-key" class="outline">Clear key</button>
         <button type="button" id="test-key" class="outline">Test key</button>
         <button class="primary" value="save">Connect</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="add-place-dialog">
+    <form method="dialog" id="add-place-form">
+      <div class="dialog-heading"><h2>Add a family place</h2><button type="button" id="close-add-place" class="outline" aria-label="Close">×</button></div>
+      <p>Create a new room or destination beyond the Courtyard, Station, and Lahore.</p>
+      <label for="place-name">Place name</label>
+      <input id="place-name" maxlength="40" placeholder="e.g. Nani’s Terrace, Amritsar" required>
+      <label for="place-year" class="mt-6">Year or short note (optional)</label>
+      <input id="place-year" maxlength="48" placeholder="e.g. 1970s summers · imagined layout">
+      <label for="place-layout" class="mt-6">Visual layout</label>
+      <select id="place-layout">
+        <option value="courtyard">Ancestral Courtyard</option>
+        <option value="station">Railway Station</option>
+        <option value="lahore">Old Bazaar Lane</option>
+      </select>
+      <label for="place-audience" class="mt-6">Who can visit?</label>
+      <select id="place-audience">
+        <option value="family">Family circle (excluding guests)</option>
+        <option value="private">Only me (private)</option>
+      </select>
+      <p id="place-status" class="feedback" role="status"></p>
+      <div class="actions">
+        <button type="submit" class="primary">Add place</button>
       </div>
     </form>
   </dialog>

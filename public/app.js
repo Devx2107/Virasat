@@ -11,6 +11,8 @@ const urlParams = new URLSearchParams(location.search);
 function detectInitialScene() {
   if (location.pathname === '/station') return 'station';
   if (location.pathname === '/lahore') return 'lahore';
+  const place = urlParams.get('place');
+  if (place && /^place-[a-f0-9-]+$/i.test(place)) return place;
   const param = urlParams.get('scene');
   return param === 'station' || param === 'lahore' ? param : 'courtyard';
 }
@@ -377,17 +379,24 @@ window.addEventListener('hashchange', () => {
 });
 
 function setScene(next) {
-  if (!state.destinations.some(d => d.id === next)) return;
+  const dest = state.destinations.find(d => d.id === next);
+  if (!dest) return;
   state.scene = next;
-  $('scene-title').textContent = sceneTitles[next] || 'The ancestral home';
-  $('scene-note').textContent = sceneNotes[next] || '';
+  $('scene-title').textContent = sceneTitles[next] || dest.label || 'The ancestral home';
+  $('scene-note').textContent = sceneNotes[next] || (dest.year || 'Custom family place');
   $('evidence').hidden = true;
   if ($('evidence-empty')) $('evidence-empty').hidden = false;
   inspectedItem = null;
   state.inspectedId = null;
 
   const nextUrl = new URL(location.href);
-  nextUrl.pathname = next === 'courtyard' ? '/' : `/${next}`;
+  if (['courtyard', 'station', 'lahore'].includes(next)) {
+    nextUrl.pathname = next === 'courtyard' ? '/' : `/${next}`;
+    nextUrl.searchParams.delete('place');
+  } else {
+    nextUrl.pathname = '/';
+    nextUrl.searchParams.set('place', next);
+  }
   nextUrl.searchParams.delete('scene');
   nextUrl.searchParams.set('as', viewerId);
   history.replaceState(null, '', nextUrl);
@@ -408,7 +417,7 @@ function renderDestinations() {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'dest-btn';
-    b.textContent = d.id === 'courtyard' ? 'Courtyard' : d.id === 'station' ? 'Station' : 'Lahore';
+    b.textContent = d.id === 'courtyard' ? 'Courtyard' : d.id === 'station' ? 'Station' : d.id === 'lahore' ? 'Lahore' : d.label;
     b.title = d.year ? `${d.label} (${d.year})` : d.label;
     if (d.id === state.scene) b.setAttribute('aria-current', 'page');
     b.addEventListener('click', () => setScene(d.id));
@@ -423,6 +432,50 @@ function renderDestinations() {
     else link.removeAttribute('aria-current');
   });
 }
+
+// Add new place dialog
+const addPlaceDialog = $('add-place-dialog');
+$('add-place-btn')?.addEventListener('click', () => {
+  if (!addPlaceDialog) return;
+  if ($('place-status')) $('place-status').textContent = '';
+  if (!addPlaceDialog.open) addPlaceDialog.showModal();
+  $('place-name')?.focus();
+});
+$('close-add-place')?.addEventListener('click', () => addPlaceDialog?.close());
+$('add-place-form')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const label = $('place-name')?.value.trim() || '';
+  const year = $('place-year')?.value.trim() || '';
+  const layout = $('place-layout')?.value || 'courtyard';
+  const audience = $('place-audience')?.value || 'family';
+  const statusEl = $('place-status');
+  const submitBtn = e.currentTarget.querySelector('button[type="submit"]');
+  if (!label) {
+    if (statusEl) statusEl.textContent = 'Enter a name for this place.';
+    return;
+  }
+  if (submitBtn) submitBtn.disabled = true;
+  if (statusEl) statusEl.textContent = 'Adding place…';
+  try {
+    const r = await fetch(`/api/places?as=${encodeURIComponent(viewerId)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ label, year, layout, audience }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Could not add place.');
+    if (d.world) applySnapshot(d.world);
+    $('place-name').value = '';
+    $('place-year').value = '';
+    addPlaceDialog?.close();
+    if (d.place?.id) setScene(d.place.id);
+    toast(`Added “${d.place?.label || label}” to your places.`);
+  } catch (err) {
+    if (statusEl) statusEl.textContent = err.message;
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
+});
 
 document.querySelectorAll('.nav-drawer-links a[data-scene]').forEach(link => {
   link.addEventListener('click', e => {

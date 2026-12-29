@@ -529,6 +529,23 @@ const server = createServer(async (request, response) => {
       return send(response, 200, { ok: true, model: 'sarvam-105b-conversations', elapsedMs: Date.now() - started });
     }
 
+    // Custom places route (lets families expand beyond Courtyard / Station / Lahore)
+    if (url.pathname === '/api/places') {
+      try {
+        const place = await store.addPlace({
+          ownerId: viewerId,
+          label: body.label,
+          year: body.year || '',
+          layout: body.layout || 'courtyard',
+          audience: body.audience || 'family',
+        });
+        broadcastWorld();
+        return send(response, 201, { place, world: store.snapshotFor(viewerId) });
+      } catch (error) {
+        return send(response, classifyStoreError(error), { error: error.message });
+      }
+    }
+
     // Photo upload route (supports linking to a private or family memory with combined permission gating)
     if (url.pathname === '/api/photos') {
       if (!body.photoBase64) return send(response, 400, { error: 'Select an image file first.' });

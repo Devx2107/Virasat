@@ -29,37 +29,41 @@
   <div class="ambient" aria-hidden="true"></div>
   <div class="page-shell">
     <header class="top">
-      <div class="top-left">
-        <button type="button" id="nav-menu-toggle" class="outline icon-btn" aria-expanded="false" aria-controls="nav-menu-drawer" aria-label="Open menu">☰</button>
-        <a class="brand" href="/">Virasat <span lang="hi">विरासत</span></a>
-      </div>
-      <nav id="primary-nav" class="primary-nav" aria-label="Main navigation">
-        <span id="destinations" class="nav-scenes" aria-label="Courtyard scenes">
-          <a class="dest-btn" data-nav="courtyard" data-scene="courtyard" href="/">Courtyard</a>
-          <a class="dest-btn" data-nav="station" data-scene="station" href="/station">Station</a>
-          <a class="dest-btn" data-nav="lahore" data-scene="lahore" href="/lahore">Lahore</a>
-        </span>
-        <span class="nav-pages" aria-label="Workspace pages">
-          <a class="dest-btn" data-nav="family" href="/family">Family space</a>
-          <a class="dest-btn" data-nav="gather" href="/gather">Gather</a>
-          <a class="dest-btn" data-nav="stories" href="/stories">Stories</a>
-          <a class="dest-btn" data-nav="capsules" href="/capsules" aria-current="page">Capsules</a>
-        </span>
-      </nav>
-      <div class="top-controls">
-        <div class="era-pill" role="group" aria-label="Era lighting">
-          <button type="button" class="era-btn" data-era="twilight" aria-pressed="true">Twilight</button>
-          <button type="button" class="era-btn" data-era="1940s" aria-pressed="false">1940s</button>
-          <button type="button" class="era-btn" data-era="afternoon" aria-pressed="false">Sunlit</button>
+      <div class="top-row-main">
+        <div class="top-left">
+          <button type="button" id="nav-menu-toggle" class="outline icon-btn" aria-expanded="false" aria-controls="nav-menu-drawer" aria-label="Open menu">☰</button>
+          <a class="brand" href="/" aria-label="Virasat · विरासत" lang="hi">विरासत</a>
         </div>
-        <button type="button" id="toggle-motion" class="mini" aria-pressed="false" title="Reduce animations">Still mode</button>
-        <button type="button" id="toggle-sound" class="mini" aria-pressed="false" title="Mute spoken playback">Sound on</button>
+        <div class="top-controls">
+          <label class="theme-pick" for="theme-select">
+            <span>Theme</span>
+            <select id="theme-select" aria-label="Theme">
+              <option value="twilight">Twilight</option>
+              <option value="1940s">1940s</option>
+              <option value="afternoon">Sunlit</option>
+            </select>
+          </label>
+          <button type="button" id="toggle-motion" class="emoji-toggle" aria-pressed="false" title="Animations ON (click for Still mode)" aria-label="Toggle Still mode">✨</button>
+          <button type="button" id="toggle-sound" class="emoji-toggle" aria-pressed="false" title="Sound ON (click to mute)" aria-label="Toggle Sound">🔊</button>
+        </div>
       </div>
-      <div class="top-right">
-        <div class="search-wrap">
-          <input id="global-search" type="search" placeholder="Search memories…" aria-label="Search accessible memories" autocomplete="off">
-          <button type="button" id="search-semantic" class="mini sem-toggle" aria-pressed="false" title="Toggle multilingual semantic search (Sarvam Embeddings)">✨</button>
-          <div id="search-results" class="search-pop" hidden role="listbox"></div>
+      <div class="places-bar">
+        <nav id="primary-nav" class="places-nav" aria-label="Places navigation">
+          <span id="destinations" class="nav-scenes" aria-label="Courtyard scenes">
+            <a class="dest-btn" data-nav="courtyard" data-scene="courtyard" href="/">Courtyard</a>
+            <a class="dest-btn" data-nav="station" data-scene="station" href="/station">Station</a>
+            <a class="dest-btn" data-nav="lahore" data-scene="lahore" href="/lahore">Lahore</a>
+          </span>
+        </nav>
+        <div class="top-right">
+          <div class="search-wrap">
+            <div class="search-bar">
+              <svg class="search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3" stroke-linecap="round"/></svg>
+              <input id="global-search" type="search" placeholder="Search memories…" aria-label="Search accessible memories" autocomplete="off">
+              <button type="button" id="search-semantic" class="sem-toggle" aria-pressed="false" title="Toggle multilingual semantic search (Sarvam Embeddings)">✦ AI</button>
+            </div>
+            <div id="search-results" class="search-pop" hidden role="listbox"></div>
+          </div>
         </div>
       </div>
     </header>

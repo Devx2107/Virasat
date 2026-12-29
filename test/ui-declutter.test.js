@@ -17,8 +17,9 @@ function assertSharedShell(html, pageName, { isDemo = true } = {}) {
   assert.ok(html.includes('id="nav-menu-toggle"'), `${pageName}: missing #nav-menu-toggle`);
   assert.ok(html.includes('id="nav-menu-drawer"') && html.includes('hidden'), `${pageName}: missing hidden #nav-menu-drawer`);
   for (const era of ['twilight', '1940s', 'afternoon']) {
-    assert.ok(html.includes(`class="era-btn" data-era="${era}"`), `${pageName}: missing .era-btn ${era}`);
+    assert.ok(html.includes(`<option value="${era}"`), `${pageName}: missing #theme-select option ${era}`);
   }
+  assert.ok(html.includes('id="theme-select"'), `${pageName}: missing #theme-select`);
   assert.ok(html.includes('id="toggle-motion"'), `${pageName}: missing #toggle-motion`);
   assert.ok(html.includes('id="toggle-sound"'), `${pageName}: missing #toggle-sound`);
   assert.ok(html.includes('<footer class="site-footer">'), `${pageName}: missing <footer class="site-footer">`);

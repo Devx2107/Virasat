@@ -289,6 +289,8 @@ export function initShell(options = {}) {
       themeMeta.setAttribute('content', ERA_THEME_COLORS[currentEra]);
     }
     writePref('virasat_era', currentEra);
+    const themeSelect = document.getElementById('theme-select');
+    if (themeSelect && themeSelect.value !== currentEra) themeSelect.value = currentEra;
     document.querySelectorAll('.era-btn').forEach(btn => {
       btn.setAttribute('aria-pressed', String(btn.dataset.era === currentEra));
     });
@@ -302,7 +304,9 @@ export function initShell(options = {}) {
     const btn = document.getElementById('toggle-motion');
     if (btn) {
       btn.setAttribute('aria-pressed', String(reducedMotion));
-      btn.textContent = reducedMotion ? 'Still mode ON' : 'Still mode';
+      btn.textContent = reducedMotion ? '⏸️' : '✨';
+      btn.title = reducedMotion ? 'Still mode ON (click for animations)' : 'Animations ON (click for Still mode)';
+      btn.setAttribute('aria-label', btn.title);
     }
     if (notify) onMotionChange?.(reducedMotion);
   }
@@ -314,7 +318,9 @@ export function initShell(options = {}) {
     const btn = document.getElementById('toggle-sound');
     if (btn) {
       btn.setAttribute('aria-pressed', String(soundOff));
-      btn.textContent = soundOff ? 'Sound off' : 'Sound on';
+      btn.textContent = soundOff ? '🔇' : '🔊';
+      btn.title = soundOff ? 'Sound OFF (click to unmute)' : 'Sound ON (click to mute)';
+      btn.setAttribute('aria-label', btn.title);
     }
     if (soundOff) {
       for (const id of ['audio', 'draft-audio', 'nearby-audio', 'voice-preview']) {
@@ -330,6 +336,9 @@ export function initShell(options = {}) {
     if (notify) onSoundChange?.(soundOff);
   }
 
+  document.getElementById('theme-select')?.addEventListener('change', e => {
+    applyEra(e.target.value, { notify: true });
+  });
   document.querySelectorAll('.era-btn').forEach(btn => {
     btn.addEventListener('click', () => applyEra(btn.dataset.era, { notify: true }));
   });
@@ -616,7 +625,8 @@ export function initShell(options = {}) {
     semanticBtn?.addEventListener('click', () => {
       semanticSearch = !semanticSearch;
       semanticBtn.setAttribute('aria-pressed', String(semanticSearch));
-      searchInput.placeholder = semanticSearch ? 'Search (10 langs)…' : 'Search memories…';
+      semanticBtn.textContent = semanticSearch ? '✦ AI ON' : '✦ AI';
+      searchInput.placeholder = semanticSearch ? 'Search by meaning (10 langs)…' : 'Search memories…';
       if (searchInput.value.trim()) runSearch();
     });
     searchInput.addEventListener('input', () => {

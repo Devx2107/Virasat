@@ -475,6 +475,7 @@ export function defaultSeed() {
       { id: 'node-ananya', name: 'Ananya', nickname: 'Ananya', relation: 'Self', unidentified: false },
     ],
     discoveries: [],
+    places: [],
     gathering: {
       active: true,
       mode: 'off', // 'off' | 'solo' | 'rewind' | 'group'
@@ -543,8 +544,8 @@ export class VirasatStore {
         if (parsed && Array.isArray(parsed.memories)) {
           const seed = defaultSeed();
           let migrated = false;
-          for (const key of ['familyNodes', 'discoveries', 'gathering', 'curationDrafts', 'photos']) {
-            if (!parsed[key] || (Array.isArray(parsed[key]) && !parsed[key].length && !['discoveries', 'photos'].includes(key))) {
+          for (const key of ['familyNodes', 'discoveries', 'places', 'gathering', 'curationDrafts', 'photos']) {
+            if (!parsed[key] || (Array.isArray(parsed[key]) && !parsed[key].length && !['discoveries', 'places', 'photos'].includes(key))) {
               parsed[key] = seed[key];
               migrated = true;
             }
@@ -919,6 +920,19 @@ export class VirasatStore {
         label: 'Lahore · Fabric Shop',
         year: 'Year unknown · imagined layout',
         fromCount: visibleMemories.filter(m => m.scene === 'lahore').length,
+      });
+    }
+    for (const p of this.data.places || []) {
+      if (!canAccessAudience(p.ownerId, p.audience, viewerId)) continue;
+      destinations.push({
+        id: p.id,
+        label: p.label,
+        year: p.year || 'Custom place · imagined layout',
+        layout: ['courtyard', 'station', 'lahore'].includes(p.layout) ? p.layout : 'courtyard',
+        custom: true,
+        ownerId: p.ownerId,
+        audience: p.audience,
+        fromCount: visibleMemories.filter(m => m.scene === p.id).length,
       });
     }
 
@@ -1315,9 +1329,32 @@ export class VirasatStore {
     };
   }
 
+  async addPlace({ ownerId, label, year = '', layout = 'courtyard', audience = 'family' }) {
+    if (!isMember(ownerId)) throw new Error('Unknown creator.');
+    const cleanLabel = String(label || '').trim().slice(0, 40);
+    if (!cleanLabel) throw new Error('Enter a name for the new place.');
+    const safeLayout = ['courtyard', 'station', 'lahore'].includes(layout) ? layout : 'courtyard';
+    const safeAudience = audience === 'private' ? 'private' : 'family';
+    const place = {
+      id: `place-${randomUUID().slice(0, 8)}`,
+      ownerId,
+      label: cleanLabel,
+      year: String(year || '').trim().slice(0, 48),
+      layout: safeLayout,
+      audience: safeAudience,
+      createdAt: new Date().toISOString(),
+    };
+    this.data.places = this.data.places || [];
+    if (this.data.places.length >= 24) throw new Error('Maximum of 24 custom places reached.');
+    this.data.places.push(place);
+    await this.save();
+    return place;
+  }
+
   async addMemory({ ownerId, scene = 'courtyard', audience = 'family', origin = 'Voice memory', language = '', transcript, recordedTranscript = '', corrected = false, audioId = null, photoFileName = null, segments = [], derivedFromMemoryId = null, objects = [] }) {
     if (!isMember(ownerId)) throw new Error('Unknown storyteller.');
-    const safeScene = ['courtyard', 'station', 'lahore'].includes(scene) ? scene : 'courtyard';
+    const isCustomPlace = (this.data.places || []).some(p => p.id === scene);
+    const safeScene = ['courtyard', 'station', 'lahore'].includes(scene) || isCustomPlace ? scene : 'courtyard';
     const safeAudience = audience === 'private' || audience === 'family' || Array.isArray(audience)
       ? (Array.isArray(audience) ? audience.filter(isMember) : audience)
       : 'family';
