@@ -26,7 +26,7 @@ let viewerId = urlParams.get('as') || 'ananya';
 const state = {
   mode: 'explore',
   scene: detectInitialScene(),
-  era: 'twilight',
+  era: 'afternoon',
   viewerColor: '#607e72',
   draft: [],
   saved: [],

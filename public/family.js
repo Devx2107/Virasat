@@ -34,7 +34,7 @@ const BUILTIN_FAMILY_DESTINATIONS = [
 ];
 const FAMILY_SCENE_TITLES = Object.fromEntries(BUILTIN_FAMILY_DESTINATIONS.map(d => [d.id, d.fullLabel]));
 const FAMILY_SCENE_NOTES = Object.fromEntries(BUILTIN_FAMILY_DESTINATIONS.map(d => [d.id, d.year]));
-const worldState = { mode: 'explore', scene: 'courtyard', era: 'twilight', reducedMotion: false, viewerColor: '#607e72', draft: [], saved: [], peers: [], destinations: [...BUILTIN_FAMILY_DESTINATIONS], selected: null, suggestion: null };
+const worldState = { mode: 'explore', scene: 'courtyard', era: 'afternoon', reducedMotion: false, viewerColor: '#607e72', draft: [], saved: [], peers: [], destinations: [...BUILTIN_FAMILY_DESTINATIONS], selected: null, suggestion: null };
 const shell = initShell({
   pageId: 'family',
   isDemo: false,

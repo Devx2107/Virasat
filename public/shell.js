@@ -181,8 +181,8 @@ export function initShell(options = {}) {
   } = options;
 
   let currentViewerId = isDemo ? (new URLSearchParams(location.search).get('as') || 'ananya') : '';
-  const storedEra = readPref('virasat_era', 'twilight');
-  let currentEra = VALID_ERAS.has(storedEra) ? storedEra : 'twilight';
+  const storedEra = readPref('virasat_era', 'afternoon');
+  let currentEra = VALID_ERAS.has(storedEra) ? storedEra : 'afternoon';
   let reducedMotion = readPref('virasat_motion', 'false') === 'true';
   let soundOff = readPref('virasat_sound', 'false') === 'true';
   let raining = readPref('virasat_rain', 'false') === 'true';
@@ -462,7 +462,7 @@ export function initShell(options = {}) {
 
   // Era lighting, Reduced Motion, and Sound toggles
   function applyEra(era, { notify = true } = {}) {
-    currentEra = VALID_ERAS.has(era) ? era : 'twilight';
+    currentEra = VALID_ERAS.has(era) ? era : 'afternoon';
     document.documentElement.dataset.era = currentEra;
     const themeMeta = document.querySelector('meta[name="theme-color"]');
     if (themeMeta && ERA_THEME_COLORS[currentEra]) {
