@@ -5,6 +5,7 @@
 const DADI_W = 64;
 const DADI_H = 64;
 const BLESSED_KEY = 'virasat_dadi_blessed';
+const PARTY_KEY = 'virasat_disco_party';
 
 const DADI_PALETTES = {
   twilight: {
@@ -81,23 +82,43 @@ function readBlessed() {
 function markBlessed() {
   try { localStorage.setItem(BLESSED_KEY, 'true'); } catch {}
 }
+function readParty() {
+  try { return localStorage.getItem(PARTY_KEY) === 'true'; } catch { return false; }
+}
+function writeParty(on) {
+  try {
+    if (on) localStorage.setItem(PARTY_KEY, 'true');
+    else localStorage.removeItem(PARTY_KEY);
+  } catch {}
+}
 
-function drawDadiPortrait(ctx, { namaste, tick, lookX, lookY, era, celebrate, reducedMotion }) {
+function drawDadiPortrait(ctx, { namaste, party, tick, lookX, lookY, era, celebrate, reducedMotion }) {
   const pal = DADI_PALETTES[era] || DADI_PALETTES.twilight;
   ctx.clearRect(0, 0, DADI_W, DADI_H);
 
-  // Warm cameo backdrop
-  ctx.fillStyle = pal.bg;
+  // Warm cameo backdrop (cycles disco hues when party mode is active!)
+  const discoCols = ['#3d1952', '#17384e', '#4c1e34', '#1d4032'];
+  ctx.fillStyle = party ? (reducedMotion ? discoCols[0] : discoCols[Math.floor(tick / 5) % discoCols.length]) : pal.bg;
   ctx.fillRect(0, 0, DADI_W, DADI_H);
   const glow = ctx.createRadialGradient(32, 28, 4, 32, 30, 32);
-  glow.addColorStop(0, celebrate ? 'rgba(255, 210, 120, 0.52)' : pal.bgGlow);
+  if (party) {
+    const gCols = ['rgba(255,95,210,0.45)', 'rgba(80,235,255,0.45)', 'rgba(255,215,90,0.48)', 'rgba(130,255,140,0.42)'];
+    glow.addColorStop(0, reducedMotion ? gCols[0] : gCols[Math.floor(tick / 4) % gCols.length]);
+  } else {
+    glow.addColorStop(0, celebrate ? 'rgba(255, 210, 120, 0.52)' : pal.bgGlow);
+  }
   glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, DADI_W, DADI_H);
 
-  const breathe = reducedMotion ? 0 : (Math.sin(tick * 0.06) > 0.55 ? 1 : 0);
-  const bow = namaste ? 1 : 0;
-  const hy = breathe + bow; // gentle nod when holding namaste
+  const beat = party && !reducedMotion ? Math.floor(tick / 3) % 4 : 0;
+  const danceX = party && !reducedMotion ? (beat === 0 ? -2 : beat === 2 ? 2 : 0) : 0;
+  const danceY = party && !reducedMotion ? (beat % 2 === 1 ? -2 : 1) : 0;
+  const breathe = party ? 0 : (reducedMotion ? 0 : (Math.sin(tick * 0.06) > 0.55 ? 1 : 0));
+  const bow = namaste && !party ? 1 : 0;
+  const hy = breathe + bow + danceY; // gentle nod on namaste, groovy bounce on party!
+  ctx.save();
+  ctx.translate(danceX, 0);
 
   // --- Hair bun behind head + white jasmine gajra ---
   ctx.fillStyle = pal.hairShade;
@@ -201,12 +222,12 @@ function drawDadiPortrait(ctx, { namaste, tick, lookX, lookY, era, celebrate, re
   ctx.fillRect(23, 20 + hy, 6, 1);
   ctx.fillRect(35, 20 + hy, 6, 1);
 
-  // Eyes (blink softly when idle; crinkle warmly during Namaste)
-  const blink = !reducedMotion && !namaste && (tick % 56 === 0 || tick % 56 === 1);
-  const pxOff = namaste ? 0 : Math.max(-1, Math.min(1, lookX));
-  const pyOff = namaste ? 0 : Math.max(-1, Math.min(1, lookY));
+  // Eyes (blink softly when idle; crinkle warmly during Namaste or Party!)
+  const blink = !reducedMotion && !namaste && !party && (tick % 56 === 0 || tick % 56 === 1);
+  const pxOff = (namaste || party) ? 0 : Math.max(-1, Math.min(1, lookX));
+  const pyOff = (namaste || party) ? 0 : Math.max(-1, Math.min(1, lookY));
 
-  if (blink || namaste) {
+  if (blink || namaste || party) {
     // Happy curved closed/smiling eyes during blink or warm Namaste
     ctx.fillStyle = '#3a271c';
     ctx.fillRect(24, 24 + hy, 4, 1);
@@ -264,13 +285,36 @@ function drawDadiPortrait(ctx, { namaste, tick, lookX, lookY, era, celebrate, re
   ctx.fillRect(29, 31 + hy, 6, 1);
   ctx.fillRect(28, 30 + hy, 1, 1);
   ctx.fillRect(35, 30 + hy, 1, 1);
-  if (namaste || celebrate) {
+  if (namaste || celebrate || party) {
     ctx.fillStyle = '#fff5ea';
     ctx.fillRect(30, 31 + hy, 4, 1);
   }
 
-  // --- Hands: HELD NAMASTE (🙏) when chat is open ---
-  if (namaste) {
+  // --- Hands: BHANGRA DANCE when party mode is ON, or HELD NAMASTE when chat is open ---
+  if (party) {
+    const leftUp = beat === 0 || beat === 1 || beat === 3;
+    const rightUp = beat === 1 || beat === 2 || beat === 3;
+    const lArmY = leftUp ? 27 : 44;
+    const rArmY = rightUp ? 27 : 44;
+    // Left arm
+    ctx.fillStyle = pal.border;
+    ctx.fillRect(9, lArmY + 8, 8, 9);
+    ctx.fillStyle = pal.gold;
+    ctx.fillRect(10, lArmY + 6, 5, 2);
+    ctx.fillStyle = pal.skin;
+    ctx.fillRect(9, lArmY, 6, 7);
+    ctx.fillRect(8, lArmY - 2, 2, 3);
+    ctx.fillRect(14, lArmY - 2, 2, 3);
+    // Right arm
+    ctx.fillStyle = pal.border;
+    ctx.fillRect(47, rArmY + 8, 8, 9);
+    ctx.fillStyle = pal.gold;
+    ctx.fillRect(49, rArmY + 6, 5, 2);
+    ctx.fillStyle = pal.skin;
+    ctx.fillRect(49, rArmY, 6, 7);
+    ctx.fillRect(48, rArmY - 2, 2, 3);
+    ctx.fillRect(54, rArmY - 2, 2, 3);
+  } else if (namaste) {
     const ny = breathe;
     // Sleeves / forearms coming softly inward from saree shoulders
     ctx.fillStyle = pal.border;
@@ -321,6 +365,25 @@ function drawDadiPortrait(ctx, { namaste, tick, lookX, lookY, era, celebrate, re
     }
   }
 
+  // --- Disco Confetti inside portrait during party mode ---
+  if (party && !reducedMotion) {
+    const confetti = [
+      [6, 3, '#ff6ad5'],
+      [18, 9, '#57f0ff'],
+      [30, 18, '#ffd85b'],
+      [44, 5, '#7eff9b'],
+      [56, 14, '#ff7b54'],
+      [12, 24, '#c084fc'],
+      [50, 28, '#57f0ff'],
+    ];
+    confetti.forEach(([cx, off, col]) => {
+      const py = ((tick * 2.1 + off * 3.5) % 68) - 4;
+      const sway = Math.round(Math.sin(tick * 0.25 + off) * 3);
+      ctx.fillStyle = col;
+      ctx.fillRect(cx + sway, Math.round(py), 3, 2);
+    });
+  }
+
   // --- Secret Easter Egg Celebration: Golden Halo + Falling Marigolds ---
   if (celebrate) {
     ctx.strokeStyle = 'rgba(255, 214, 112, 0.78)';
@@ -349,6 +412,7 @@ function drawDadiPortrait(ctx, { namaste, tick, lookX, lookY, era, celebrate, re
       });
     }
   }
+  ctx.restore();
 }
 
 function matchEasterEggOrOfflineReply(rawText) {
@@ -383,6 +447,13 @@ function matchEasterEggOrOfflineReply(rawText) {
     return {
       reply: 'Check the steel dabba on the third shelf behind the chana dal, beta. I kept two extra just for you.',
       celebrate: true,
+    };
+  }
+  if (/\b(disco|party|dance|naach|nach|bhangra|boogie|dj)\b/.test(text)) {
+    return {
+      reply: 'Balle balle beta! Drop the disco ball — Dadi is hitting the courtyard dance floor! Tap the 🥚 or disco ball anytime to stop.',
+      celebrate: true,
+      toggleParty: true,
     };
   }
   if (/\b(konami|easter|secret|halo|magic|up up)\b/.test(text)) {
@@ -485,7 +556,30 @@ export function initDadi({ getEra, isReducedMotion } = {}) {
   let rapidClicks = [];
   let busy = false;
   let blessed = readBlessed();
+  let partyOn = readParty();
   const chatHistory = [];
+
+  // Disco ball + ambient disco light overlay (lives at body level, click ball to stop!)
+  const discoStage = document.createElement('div');
+  discoStage.id = 'dadi-disco-stage';
+  discoStage.className = 'dadi-disco-stage';
+  discoStage.setAttribute('aria-hidden', 'true');
+  discoStage.innerHTML = `
+    <div class="dadi-disco-lights">
+      <span class="disco-beam b1"></span>
+      <span class="disco-beam b2"></span>
+      <span class="disco-beam b3"></span>
+      <span class="disco-beam b4"></span>
+    </div>
+    <button type="button" id="dadi-disco-ball" class="dadi-disco-ball" title="Stop disco party" aria-label="Stop disco party">
+      <span class="disco-chain"></span>
+      <canvas id="dadi-disco-canvas" width="32" height="32"></canvas>
+    </button>
+  `;
+  document.body.appendChild(discoStage);
+  const discoCanvas = discoStage.querySelector('#dadi-disco-canvas');
+  const discoCtx = discoCanvas?.getContext('2d');
+  if (discoCtx) discoCtx.imageSmoothingEnabled = false;
 
   const root = document.createElement('div');
   root.id = 'dadi-widget';
@@ -500,6 +594,7 @@ export function initDadi({ getEra, isReducedMotion } = {}) {
           <strong>Dadi Ji</strong>
           <small id="dadi-subtitle">${blessed ? 'Favourite grandchild · Namaste' : 'Your courtyard guide'}</small>
         </div>
+        <button type="button" id="dadi-party-btn" class="mini dadi-egg-btn" aria-pressed="false" title="Surprise Easter egg" aria-label="Toggle disco party Easter egg">🥚</button>
         <button type="button" id="dadi-close" class="mini dadi-close" aria-label="Close chat with Dadi Ji">×</button>
       </header>
       <div id="dadi-messages" class="dadi-messages" role="log" aria-live="polite"></div>
@@ -529,6 +624,38 @@ export function initDadi({ getEra, isReducedMotion } = {}) {
   const sendBtn = root.querySelector('#dadi-send');
   const bubbleEl = root.querySelector('#dadi-bubble');
   const subtitleEl = root.querySelector('#dadi-subtitle');
+  const partyBtn = root.querySelector('#dadi-party-btn');
+  const discoBallBtn = discoStage.querySelector('#dadi-disco-ball');
+
+  function syncPartyUI({ announce = false } = {}) {
+    document.body.classList.toggle('is-disco-party', partyOn);
+    root.classList.toggle('is-party', partyOn);
+    discoStage.classList.toggle('is-active', partyOn);
+    discoStage.setAttribute('aria-hidden', String(!partyOn));
+    if (partyBtn) {
+      partyBtn.setAttribute('aria-pressed', String(partyOn));
+      partyBtn.textContent = partyOn ? '🪩' : '🥚';
+      partyBtn.title = partyOn ? 'Stop disco party' : 'Surprise Easter egg';
+    }
+    if (subtitleEl) {
+      subtitleEl.textContent = partyOn
+        ? 'Disco Dadi · Party mode!'
+        : (blessed ? 'Favourite grandchild · Namaste' : 'Your courtyard guide');
+    }
+    if (announce && !isOpen) {
+      showBubble(partyOn ? 'Balle balle! Click the disco ball or 🥚 to stop!' : 'Phew! Back to chai time, beta.', 3800);
+    }
+  }
+
+  function setParty(next, opts) {
+    partyOn = Boolean(next);
+    writeParty(partyOn);
+    syncPartyUI(opts);
+  }
+
+  partyBtn?.addEventListener('click', () => setParty(!partyOn, { announce: true }));
+  discoBallBtn?.addEventListener('click', () => setParty(false, { announce: true }));
+  syncPartyUI({ announce: false });
 
   const btnCanvas = root.querySelector('#dadi-canvas');
   const headCanvas = root.querySelector('#dadi-head-canvas');
@@ -641,10 +768,11 @@ export function initDadi({ getEra, isReducedMotion } = {}) {
     const minPause = reduced ? 120 : (780 + Math.min(360, q.length * 10));
     const startedAt = Date.now();
 
-    const finishReply = async (reply, celebrate = false) => {
+    const finishReply = async (reply, celebrate = false, toggleParty = false) => {
       const remaining = minPause - (Date.now() - startedAt);
       if (remaining > 0) await wait(remaining);
       typing.remove();
+      if (toggleParty) setParty(true, { announce: false });
       if (celebrate) triggerCelebrate(4500);
       addMessage('dadi', reply);
       chatHistory.push({ role: 'user', content: q }, { role: 'assistant', content: reply });
@@ -654,7 +782,7 @@ export function initDadi({ getEra, isReducedMotion } = {}) {
     try {
       const local = matchEasterEggOrOfflineReply(q);
       if (local) {
-        await finishReply(local.reply, Boolean(local.celebrate));
+        await finishReply(local.reply, Boolean(local.celebrate), Boolean(local.toggleParty));
         return;
       }
 
@@ -689,7 +817,33 @@ export function initDadi({ getEra, isReducedMotion } = {}) {
     btn.addEventListener('click', () => askDadi(btn.dataset.dadiQ));
   });
 
-  // Animation loop — Namaste stays held while chat window is open, stops on close
+  // Animation loop — Namaste held while open, Bhangra dance when party mode is ON!
+  function drawDiscoBall(ctx, tick, reduced) {
+    ctx.clearRect(0, 0, 32, 32);
+    const r = 13;
+    const cx = 16;
+    const cy = 16;
+    const facets = ['#ffffff', '#c7f4ff', '#ffd6f5', '#ffe99d', '#b8ffcf', '#a6b6ff'];
+    for (let y = 2; y < 30; y += 3) {
+      for (let x = 2; x < 30; x += 3) {
+        const dx = x + 1.5 - cx;
+        const dy = y + 1.5 - cy;
+        if (dx * dx + dy * dy <= r * r) {
+          const idx = (Math.floor(x / 3) + Math.floor(y / 3) * 2 + (reduced ? 0 : Math.floor(tick / 2))) % facets.length;
+          const dist = Math.hypot(dx, dy) / r;
+          ctx.fillStyle = dist > 0.78 ? '#7f8ca8' : facets[idx];
+          ctx.fillRect(x, y, 2, 2);
+          ctx.fillStyle = 'rgba(255,255,255,0.6)';
+          if ((idx + tick) % 7 === 0 && !reduced) ctx.fillRect(x, y, 3, 3);
+        }
+      }
+    }
+    // Crisp specular shine
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(10, 8, 3, 2);
+    ctx.fillRect(9, 10, 2, 2);
+  }
+
   let tick = 0;
   let lastDraw = 0;
   function loop(ts) {
@@ -699,9 +853,10 @@ export function initDadi({ getEra, isReducedMotion } = {}) {
       tick++;
       const era = typeof getEra === 'function' ? getEra() : 'twilight';
       const celebrate = Date.now() < celebrateUntil;
-      const frameOpts = { namaste: isOpen, tick, lookX, lookY, era, celebrate, reducedMotion: reduced };
+      const frameOpts = { namaste: isOpen, party: partyOn, tick, lookX, lookY, era, celebrate, reducedMotion: reduced };
       if (btnCtx) drawDadiPortrait(btnCtx, frameOpts);
       if (isOpen && headCtx) drawDadiPortrait(headCtx, frameOpts);
+      if (partyOn && discoCtx) drawDiscoBall(discoCtx, tick, reduced);
     }
     requestAnimationFrame(loop);
   }
