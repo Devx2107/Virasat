@@ -67,6 +67,7 @@ let pendingQuestion = '';
 let lastTimingMs = null;
 let lastNearbyId = '';
 let lastPortalKey = '';
+let currentPortal = null;
 let pendingMemoryHash = '';
 let pendingHashTab = '';
 
@@ -93,16 +94,16 @@ const blockLabels = {
 const sceneTitles = {
   courtyard: 'The ancestral home',
   station: 'Neighbourhood station',
-  lahore: 'Lahore · Fabric shop',
+  lahore: 'Fabric Shop',
   kitchen: 'Nani’s Rasoi · Kitchen',
   ghat: 'River ghat · Evening aarti',
 };
 const sceneNotes = {
   courtyard: 'Walk through the open gate to reach the station.',
-  station: 'Walk right to board the train, or left to return home.',
-  lahore: 'Imagined layout · exact street address unknown.',
+  station: 'Walk right to visit the Fabric Shop, or left to return home.',
+  lahore: 'Walk through either gate to visit the Courtyard or Rasoi.',
   kitchen: 'Warm spices, bubbling chai, and family mornings.',
-  ghat: 'Sandstone steps, evening diyas, and river ripples.',
+  ghat: 'Walk to the moored boat to sail across the twilight river.',
 };
 
 $('scene-title').textContent = sceneTitles[state.scene] || sceneTitles.courtyard;
@@ -443,7 +444,7 @@ function renderDestinations() {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'dest-btn';
-    b.textContent = d.id === 'courtyard' ? 'Courtyard' : d.id === 'station' ? 'Station' : d.id === 'lahore' ? 'Lahore' : d.id === 'kitchen' ? 'Rasoi' : d.id === 'ghat' ? 'Ghat' : d.label;
+    b.textContent = d.id === 'courtyard' ? 'Courtyard' : d.id === 'station' ? 'Station' : d.id === 'lahore' ? 'Shop' : d.id === 'kitchen' ? 'Rasoi' : d.id === 'ghat' ? 'Ghat' : d.label;
     b.title = d.year ? `${d.label} (${d.year})` : d.label;
     if (d.id === state.scene) b.setAttribute('aria-current', 'page');
     b.addEventListener('click', () => setScene(d.id));
@@ -1345,19 +1346,38 @@ const world = createWorld(
   },
   sendMove,
   portal => {
-    const key = portal ? `${portal.to}:${portal.label}` : '';
+    currentPortal = portal || null;
+    const key = portal ? `${portal.to || portal.action}:${portal.label}` : '';
     if (key === lastPortalKey) return;
     lastPortalKey = key;
     const btn = $('portal-btn');
     if (portal) {
-      btn.textContent = `→ ${portal.label}`;
-      btn.onclick = () => setScene(portal.to);
+      btn.textContent = portal.action === 'ride-boat'
+        ? `⛵ ${portal.label}`
+        : portal.action === 'dock-boat'
+          ? `⚓ ${portal.label}`
+          : `→ ${portal.label}`;
+      btn.onclick = () => {
+        if (portal.action === 'ride-boat' || portal.action === 'dock-boat') {
+          world.toggleBoatRide?.();
+        } else {
+          setScene(portal.to);
+        }
+      };
       btn.hidden = false;
     } else {
       btn.hidden = true;
     }
   },
 );
+
+world.setPortalHandler?.(target => {
+  if (target === 'right-gate') {
+    setScene(state.destinations.some(d => d.id === 'kitchen') ? 'kitchen' : 'station');
+  } else {
+    setScene(target);
+  }
+});
 
 // Touch D-pad controls
 document.querySelectorAll('#mobile-dpad [data-dx]').forEach(btn => {
@@ -1379,15 +1399,24 @@ $('map')?.addEventListener('pointerup', e => {
   if (!rect.width || !rect.height) return;
   const tx = (e.clientX - rect.left) * (WIDTH / rect.width);
   const ty = (e.clientY - rect.top) * (HEIGHT / rect.height);
+  if (world.interactAt?.(tx, ty)) return;
   world.stepTo(tx, ty);
 });
 
 function triggerInspectNearest() {
+  if (world.isRidingBoat?.()) {
+    world.toggleBoatRide?.();
+    return;
+  }
   const closest = state.saved
     .filter(x => (x.scene || 'courtyard') === state.scene && x.revealed && !x.offMap)
     .map(item => ({ item, distance: Math.hypot(item.x - world.x, item.y - world.y) }))
     .sort((a, b) => a.distance - b.distance)[0];
   if (closest?.distance < 46) inspect(closest.item);
+  else if (currentPortal) {
+    if (currentPortal.action === 'ride-boat' || currentPortal.action === 'dock-boat') world.toggleBoatRide?.();
+    else setScene(currentPortal.to);
+  }
   else toast('Walk closer to a revealed memory to inspect it.');
 }
 

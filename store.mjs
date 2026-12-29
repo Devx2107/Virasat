@@ -1233,7 +1233,7 @@ export class VirasatStore {
     if (destinationSet.has('lahore')) {
       destinations.push({
         id: 'lahore',
-        label: 'Lahore · Fabric Shop',
+        label: 'Fabric Shop',
         year: 'Year unknown · imagined layout',
         fromCount: visibleMemories.filter(m => m.scene === 'lahore').length,
       });

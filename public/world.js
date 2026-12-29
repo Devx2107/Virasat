@@ -219,6 +219,12 @@ function drawTwilightWash(ctx,kind='courtyard') {
     g.addColorStop(0,'rgba(255,192,84,0.34)');
     g.addColorStop(1,'rgba(255,140,48,0)');
     ctx.fillStyle=g;ctx.fillRect(122,4,156,156);
+    for(const gx of [71,329]){
+      const gg=ctx.createRadialGradient(gx,106,3,gx,106,42);
+      gg.addColorStop(0,'rgba(255,204,108,0.40)');
+      gg.addColorStop(1,'rgba(255,148,54,0)');
+      ctx.fillStyle=gg;ctx.fillRect(gx-42,64,84,84);
+    }
   }
 }
 
@@ -563,15 +569,46 @@ function drawLahore(ctx) {
     shape(ctx,[[x,42],[x+16,42],[x+14,56],[x-2,56]],((x/16)%2===0)?'#496f75':'#d7b887');
   }
   // Signboard above shop (note: street address unknown)
-  block(ctx,138,26,124,15,'#2e4747');
+  block(ctx,146,26,108,15,'#2e4747');
   ctx.fillStyle='#f3dfb0';
   ctx.font='bold 8px "Segoe UI",system-ui,sans-serif';
   ctx.textAlign='center';
-  ctx.fillText('FABRIC SHOP · LAHORE',200,36);
+  ctx.fillText('FABRIC SHOP',200,36);
   ctx.textAlign='left';
-  // Warm side awnings
-  block(ctx,40,68,62,60,'#a67c56');block(ctx,48,78,46,50,'#544032');
-  block(ctx,298,68,62,60,'#a67c56');block(ctx,306,78,46,50,'#544032');
+  // Functional left & right bazaar gates (Courtyard & Rasoi)
+  for(const [gx,label] of [[40,'COURTYARD'],[298,'RASOI']]){
+    const cx=gx+31;
+    // Wooden lintel signboard above gate
+    block(ctx,gx+2,53,58,12,'#2e4747');
+    ctx.fillStyle='#f5e0b0';
+    ctx.font='bold 6px "Segoe UI",system-ui,sans-serif';
+    ctx.textAlign='center';
+    ctx.fillText(label,cx,61);
+    ctx.textAlign='left';
+    // Stone/timber arch frame
+    block(ctx,gx,68,62,60,'#a67c56');
+    block(ctx,gx+2,66,58,3,'#d9b88c');
+    // Open dark doorway with warm amber interior light
+    const dg=ctx.createLinearGradient(0,78,0,128);
+    dg.addColorStop(0,'#463326');
+    dg.addColorStop(0.55,'#755033');
+    dg.addColorStop(1,'#c28a4f');
+    ctx.fillStyle=dg;
+    ctx.fillRect(gx+8,78,46,50);
+    // Open double wooden door leaves tucked inside frame
+    block(ctx,gx+8,78,7,50,'#63432c');
+    block(ctx,gx+9,84,5,14,'#4d3320');
+    block(ctx,gx+9,104,5,14,'#4d3320');
+    block(ctx,gx+47,78,7,50,'#63432c');
+    block(ctx,gx+48,84,5,14,'#4d3320');
+    block(ctx,gx+48,104,5,14,'#4d3320');
+    // Stone threshold step
+    block(ctx,gx+6,125,50,4,'#d9be94');
+    // Hanging brass gate lantern
+    block(ctx,cx-1,78,2,5,'#3d2c22');
+    block(ctx,cx-3,83,6,5,'#ffd479');
+    block(ctx,cx-2,84,4,3,'#fff0ba');
+  }
   // Warm bazaar twilight glow
   drawTwilightWash(ctx,'lahore');
 }
@@ -694,10 +731,9 @@ function drawGhat(ctx) {
   for(let y=96;y<144;y+=6){
     block(ctx,160+((y*7)%40),y,48+((y*3)%36),2,'#e0ad6e33');
   }
-  // Moored wooden boat
-  shape(ctx,[[258,128],[328,128],[318,140],[268,140]],'#5e3e2c');
-  block(ctx,266,126,54,3,'#875b40');
-  block(ctx,292,114,2,14,'#3f2b1e');
+  // Timber mooring bollard on top ghat step (live boat renders in frame loop)
+  block(ctx,308,149,5,10,'#5c3e2b');
+  block(ctx,307,148,7,2,'#8c6244');
   // Stepped sandstone ghat descending from foreground up to the river
   const stepColors=['#c9a67d','#bf9b72','#b59068','#ab855f','#9f7a56'];
   for(let i=0;i<5;i++){
@@ -817,6 +853,107 @@ export function drawCourtyardPreview(canvas, item) {
   drawTag(ctx, item.label, item.x, item.y - Math.min(48, catalog[item.kind].height) - 4, '#ffe5a5', '#e2bb78');
 }
 
+function drawGhatBoat(ctx,boat,now,chosenChar,discoOn,showHint,isReduced){
+  const bob=isReduced||!now?0:Math.sin(now/640)*1.3;
+  const bx=Math.round(boat.x);
+  const by=Math.round(boat.y+bob);
+  const dir=boat.dir<0?-1:1;
+
+  // Mooring rope to bollard when docked right beside the landing post
+  if(!boat.riding && Math.abs(boat.x-290)<22){
+    ctx.save();
+    ctx.strokeStyle='#a88662';
+    ctx.lineWidth=1;
+    ctx.beginPath();
+    ctx.moveTo(bx+20,by+2);
+    ctx.quadraticCurveTo(bx+24,by+14,310,151);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Animated water V-wake & soft oar splashes while riding and moving
+  if(boat.riding && boat.moving && !isReduced){
+    ctx.save();
+    const sternX=bx-dir*30;
+    for(let i=0;i<3;i++){
+      const p=((now/260)+i*0.33)%1;
+      const wx=sternX-dir*(4+p*22);
+      const spread=2+p*7;
+      ctx.globalAlpha=(1-p)*0.55;
+      block(ctx,wx,by+5-spread*0.4,5,1,'#d4f0fa');
+      block(ctx,wx,by+8+spread*0.35,5,1,'#d4f0fa');
+    }
+    ctx.restore();
+  }
+
+  // Water reflection & hull shadow
+  ctx.save();
+  ctx.globalAlpha=0.38;
+  oval(ctx,bx,by+10,33,5,'#0e2436');
+  ctx.restore();
+
+  // Back gunwale & dark interior bench
+  shape(ctx,[[bx-34,by-2],[bx+34,by-2],[bx+28,by+3],[bx-28,by+3]],'#472c1e');
+  block(ctx,bx-18,by-1,36,3,'#6b452e');
+
+  // Seated chosen character inside the boat (clipped behind front hull!)
+  if(boat.riding){
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(bx-24,by-48,48,50);
+    ctx.clip();
+    drawWorldCharacter(ctx,bx-dir*4,by+11,now,false,dir<0?'left':'right',chosenChar,'',discoOn,block,()=>{},drawTag);
+    ctx.restore();
+  }
+
+  // Front curved wooden hull & teak trim
+  shape(ctx,[[bx-36,by],[bx+36,by],[bx+25,by+10],[bx-25,by+10]],'#6e4630');
+  shape(ctx,[[bx-34,by+2],[bx+34,by+2],[bx+28,by+6],[bx-28,by+6]],'#85573c');
+  block(ctx,bx-33,by,66,2,'#ab7752');
+  block(ctx,bx-22,by+8,44,2,'#442a1b');
+
+  // Wooden oar (sweeps gently while sailing, rests on rim when moored)
+  const sweep=boat.riding && boat.moving && !isReduced ? Math.sin(boat.oarT)*5 : 0;
+  ctx.save();
+  ctx.strokeStyle='#c99b6a';
+  ctx.lineWidth=2;
+  ctx.beginPath();
+  ctx.moveTo(bx-dir*2,by+2);
+  ctx.lineTo(bx-dir*14+sweep,by+12+(boat.riding&&boat.moving?Math.cos(boat.oarT)*2:0));
+  ctx.stroke();
+  ctx.fillStyle='#a8764a';
+  ctx.fillRect(Math.round(bx-dir*16+sweep),Math.round(by+11),5,3);
+  ctx.restore();
+
+  // Bow lantern pole & warm golden glowing lantern
+  const poleX=bx+dir*26;
+  block(ctx,poleX,by-14,2,16,'#3f2b1e');
+  block(ctx,poleX+(dir<0?-4:0),by-14,6,2,'#5e3e28');
+  const lampX=poleX+(dir<0?-3:4);
+  const lampY=by-10;
+  ctx.save();
+  const lg=ctx.createRadialGradient(lampX,lampY,1,lampX,lampY,22);
+  lg.addColorStop(0,'rgba(255,216,120,0.62)');
+  lg.addColorStop(1,'rgba(255,152,48,0)');
+  ctx.fillStyle=lg;
+  ctx.fillRect(lampX-22,lampY-22,44,44);
+  ctx.restore();
+  block(ctx,lampX-2,lampY-2,4,5,'#ffdc82');
+  block(ctx,lampX-1,lampY-1,2,3,'#fff5c8');
+
+  // Subtle interactive beacon when docked and player is nearby
+  if(!boat.riding && showHint){
+    ctx.save();
+    ctx.strokeStyle='#ffe29c';
+    ctx.globalAlpha=0.75+(isReduced?0:Math.sin(now/280)*0.22);
+    ctx.beginPath();
+    ctx.ellipse(bx,by+11,38,9,0,0,Math.PI*2);
+    ctx.stroke();
+    ctx.restore();
+    drawTag(ctx,'Ride boat · E',bx,by-22,'#ffe5a5','#c99c4c');
+  }
+}
+
 export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>{},onPortal=()=>{},isActive=()=>true) {
   const ctx=canvas.getContext('2d');
   const bgs={};
@@ -830,17 +967,87 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
   const keys=new Set();
   const touchDir={x:0,y:0};
   let moveTarget=null;
+  const boat={riding:false,x:290,y:128,dir:-1,oarT:0,autoCruise:false,moving:false,target:null};
+  const resetBoat=()=>{boat.riding=false;boat.x=290;boat.y=128;boat.dir=-1;boat.oarT=0;boat.autoCruise=false;boat.moving=false;boat.target=null;};
+  let activeVisual='courtyard';
+  let activeScene='courtyard';
+  let portalHandler=null;
   const player={
     x:204,y:188,facing:'down',
     setDirection(dx=0,dy=0){
       touchDir.x=Math.max(-1,Math.min(1,Number(dx)||0));
       touchDir.y=Math.max(-1,Math.min(1,Number(dy)||0));
-      if(touchDir.x||touchDir.y) moveTarget=null;
+      if(touchDir.x||touchDir.y){moveTarget=null;boat.target=null;boat.autoCruise=false;}
     },
     stepTo(tx,ty){
       const sx=Number(tx), sy=Number(ty);
-      if(Number.isFinite(sx)&&Number.isFinite(sy)) moveTarget={x:sx,y:sy};
+      if(!Number.isFinite(sx)||!Number.isFinite(sy)) return;
+      if(boat.riding && activeVisual==='ghat'){
+        if(sy>=154){player.toggleBoatRide();return;}
+        boat.target={x:Math.max(102,Math.min(296,sx)),y:Math.max(104,Math.min(134,sy))};
+        boat.autoCruise=false;
+        return;
+      }
+      moveTarget={x:sx,y:sy};
     },
+    isRidingBoat(){
+      return Boolean(boat.riding && activeVisual==='ghat');
+    },
+    toggleBoatRide(){
+      if(activeVisual!=='ghat') return false;
+      if(boat.riding){
+        boat.riding=false;
+        boat.autoCruise=false;
+        boat.moving=false;
+        boat.target=null;
+        boat.x=290;
+        boat.y=128;
+        boat.dir=-1;
+        player.x=266;
+        player.y=168;
+        player.facing='down';
+        onMove({scene:activeScene,x:Math.round(player.x),y:Math.round(player.y),facing:player.facing});
+      } else {
+        boat.riding=true;
+        boat.autoCruise=true;
+        boat.moving=true;
+        boat.target=null;
+        moveTarget=null;
+        boat.dir=boat.x>200?-1:1;
+        player.x=Math.round(boat.x);
+        player.y=166;
+        onMove({scene:activeScene,x:Math.round(player.x),y:Math.round(player.y),facing:'down'});
+      }
+      return boat.riding;
+    },
+    interactAt(tx,ty){
+      const sx=Number(tx), sy=Number(ty);
+      if(!Number.isFinite(sx)||!Number.isFinite(sy)) return false;
+      if(activeVisual==='ghat'){
+        if(!boat.riding && Math.abs(sx-boat.x)<42 && sy>=boat.y-24 && sy<=boat.y+22){
+          player.toggleBoatRide();
+          return true;
+        }
+        if(boat.riding){
+          if(sy>=154){player.toggleBoatRide();return true;}
+          boat.target={x:Math.max(102,Math.min(296,sx)),y:Math.max(104,Math.min(134,sy))};
+          boat.autoCruise=false;
+          return true;
+        }
+      }
+      if(activeScene==='lahore' && portalHandler){
+        if(sx>=36 && sx<=106 && sy>=52 && sy<=136){
+          portalHandler('courtyard');
+          return true;
+        }
+        if(sx>=294 && sx<=364 && sy>=52 && sy<=136){
+          portalHandler('right-gate');
+          return true;
+        }
+      }
+      return false;
+    },
+    setPortalHandler(fn){ portalHandler=typeof fn==='function'?fn:null; },
   };
   let last=0,lastScene='courtyard',lastSend=0;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -862,6 +1069,7 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
     if(scene!==lastScene){
       lastScene=scene;
       moveTarget=null;
+      resetBoat();
       cloudClearTime.clear();
       player.x=scene==='station'?60:scene==='lahore'?200:204;
       player.y=scene==='station'?154:scene==='lahore'?196:188;
@@ -870,32 +1078,69 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
     const delta=Math.min(32,time-last||16);last=time;
     let dx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'))+touchDir.x;
     let dy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'))+touchDir.y;
-    if(dx||dy) moveTarget=null;
-    else if(moveTarget){
-      const mdx=moveTarget.x-player.x, mdy=moveTarget.y-player.y;
-      if(Math.hypot(mdx,mdy)<5) moveTarget=null;
-      else { dx=mdx; dy=mdy; }
-    }
-    if(state.mode==='refine'){ dx=dy=0; moveTarget=null; }
+    if(state.mode==='refine'){ dx=dy=0; moveTarget=null; boat.target=null; }
     const savedInScene=state.saved.filter(i=>(i.scene||'courtyard')===scene);
     const activeDest=(state.destinations||[]).find(d=>d.id===scene);
     const visual=activeDest?.layout||(['courtyard','station','lahore','terrace','kitchen','ghat','veranda','orchard'].includes(scene)?scene:'courtyard');
-    if(dx||dy){
-      player.facing=dx?(dx<0?'left':'right'):(dy<0?'up':'down');
-      const norm=Math.hypot(dx,dy),speed=.082*delta;
-      const staticBlockers=visual==='courtyard'?[[324,152,19],[64,162,12],[72,132,10]]:visual==='orchard'?[[296,176,20]]:[];
-      const blocked=(x,y)=>[...staticBlockers,...savedInScene.filter(i=>i.revealed&&!i.offMap).map(i=>[i.x,i.y,Math.max(4,Math.round(catalog[i.kind].radius*.72))])].some(([cx,cy,r])=>Math.hypot(x-cx,y-cy)<r);
-      const minX=visual==='courtyard'?47:20;
-      const maxX=visual==='courtyard'?355:380;
-      const minY=visual==='ghat'?158:visual==='kitchen'?134:visual==='veranda'?124:visual==='terrace'?124:visual==='lahore'?132:116;
-      const maxY=visual==='station'?182:visual==='courtyard'?218:226;
-      const nx=Math.max(minX,Math.min(maxX,player.x+dx*speed/norm));
-      const ny=Math.max(minY,Math.min(maxY,player.y+dy*speed/norm));
-      if(!blocked(nx,player.y))player.x=nx;
-      if(!blocked(player.x,ny))player.y=ny;
-      if(time-lastSend>90){
-        lastSend=time;
-        onMove({scene,x:Math.round(player.x),y:Math.round(player.y),facing:player.facing});
+    activeVisual=visual;
+    activeScene=scene;
+    if(boat.riding && visual==='ghat'){
+      if(dx||dy){
+        boat.autoCruise=false;
+        boat.target=null;
+        const norm=Math.hypot(dx,dy),speed=.072*delta;
+        boat.x=Math.max(102,Math.min(296,boat.x+dx*speed/norm));
+        boat.y=Math.max(104,Math.min(134,boat.y+dy*speed*0.45/norm));
+        if(dx) boat.dir=dx<0?-1:1;
+        boat.moving=true;
+        boat.oarT+=delta*0.008;
+      } else if(boat.target){
+        const mdx=boat.target.x-boat.x, mdy=boat.target.y-boat.y;
+        const dist=Math.hypot(mdx,mdy);
+        if(dist<4){boat.target=null;boat.moving=false;}
+        else{
+          const speed=.072*delta;
+          boat.x=Math.max(102,Math.min(296,boat.x+(mdx/dist)*speed));
+          boat.y=Math.max(104,Math.min(134,boat.y+(mdy/dist)*speed*0.65));
+          if(Math.abs(mdx)>1) boat.dir=mdx<0?-1:1;
+          boat.moving=true;
+          boat.oarT+=delta*0.008;
+        }
+      } else if(boat.autoCruise && !(reduced||Boolean(state.reducedMotion))){
+        boat.x+=boat.dir*0.036*delta;
+        if(boat.x<=106){boat.x=106;boat.dir=1;}
+        else if(boat.x>=292){boat.x=292;boat.dir=-1;}
+        boat.moving=true;
+        boat.oarT+=delta*0.006;
+      } else {
+        boat.moving=false;
+      }
+      player.x=boat.x;
+      player.y=162;
+    } else {
+      if(dx||dy) moveTarget=null;
+      else if(moveTarget){
+        const mdx=moveTarget.x-player.x, mdy=moveTarget.y-player.y;
+        if(Math.hypot(mdx,mdy)<5) moveTarget=null;
+        else { dx=mdx; dy=mdy; }
+      }
+      if(dx||dy){
+        player.facing=dx?(dx<0?'left':'right'):(dy<0?'up':'down');
+        const norm=Math.hypot(dx,dy),speed=.082*delta;
+        const staticBlockers=visual==='courtyard'?[[324,152,19],[64,162,12],[72,132,10]]:visual==='orchard'?[[296,176,20]]:[];
+        const blocked=(x,y)=>[...staticBlockers,...savedInScene.filter(i=>i.revealed&&!i.offMap).map(i=>[i.x,i.y,Math.max(4,Math.round(catalog[i.kind].radius*.72))])].some(([cx,cy,r])=>Math.hypot(x-cx,y-cy)<r);
+        const minX=visual==='courtyard'?47:20;
+        const maxX=visual==='courtyard'?355:380;
+        const minY=visual==='ghat'?158:visual==='kitchen'?134:visual==='veranda'?124:visual==='terrace'?124:visual==='lahore'?132:116;
+        const maxY=visual==='station'?182:visual==='courtyard'?218:226;
+        const nx=Math.max(minX,Math.min(maxX,player.x+dx*speed/norm));
+        const ny=Math.max(minY,Math.min(maxY,player.y+dy*speed/norm));
+        if(!blocked(nx,player.y))player.x=nx;
+        if(!blocked(player.x,ny))player.y=ny;
+        if(time-lastSend>90){
+          lastSend=time;
+          onMove({scene,x:Math.round(player.x),y:Math.round(player.y),facing:player.facing});
+        }
       }
     }
     ctx.drawImage(bgs[visual]||bgs.courtyard,0,0);
@@ -1073,7 +1318,28 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
       actors.push({y:peer.y,draw:()=>drawWorldCharacter(ctx,Math.round(peer.x),Math.round(peer.y),now,false,peer.facing||'down',pChar,peer.name,discoOn,block,shadow,drawTag)});
     }
     const chosenChar = typeof getSelectedCharacter==='function' ? getSelectedCharacter() : 'boy';
-    actors.push({y:player.y,draw:()=>drawWorldCharacter(ctx,Math.round(player.x),Math.round(player.y),now,Boolean(dx||dy),player.facing,chosenChar,'',discoOn,block,shadow,drawTag)});
+    if(visual==='lahore' && scene==='lahore'){
+      const hasKitchen=(state.destinations||[]).some(d=>d.id==='kitchen');
+      const leftNear=player.x<112 && player.y<156;
+      const rightNear=player.x>288 && player.y<156;
+      ctx.save();
+      for(const [gx,isNear,tag] of [[71,leftNear,'→ Courtyard'],[329,rightNear,hasKitchen?'→ Rasoi':'→ Station']]){
+        const pulse=isReduced?0.45:(0.32+0.18*Math.sin(now/320));
+        ctx.fillStyle=isNear?'rgba(255,222,130,0.52)':`rgba(255,204,106,${pulse.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(gx,132,isNear?22:16,5,0,0,Math.PI*2);
+        ctx.fill();
+        if(isNear) drawTag(ctx,tag,gx,76,'#ffe5a5','#c99c4c');
+      }
+      ctx.restore();
+    }
+    if(visual==='ghat'){
+      const nearBoat=!boat.riding && player.y<182 && Math.abs(player.x-boat.x)<76;
+      drawGhatBoat(ctx,boat,now,chosenChar,discoOn,nearBoat,isReduced);
+    }
+    if(!(boat.riding && visual==='ghat')){
+      actors.push({y:player.y,draw:()=>drawWorldCharacter(ctx,Math.round(player.x),Math.round(player.y),now,Boolean(dx||dy),player.facing,chosenChar,'',discoOn,block,shadow,drawTag)});
+    }
     actors.sort((a,b)=>a.y-b.y).forEach(actor=>actor.draw());
     drawFireflies(ctx,state.era==='afternoon'?0:now,scene);
 
@@ -1097,13 +1363,20 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
 
     // Portal prompt detection
     let portal=null;
-    if(scene==='courtyard' && player.x>290 && player.x<348 && player.y>200) portal={to:'station',label:'Go to Neighbourhood Station'};
+    if(visual==='ghat' && boat.riding) portal={action:'dock-boat',label:'Step off boat onto Ghat'};
+    else if(visual==='ghat' && !boat.riding && player.y<182 && Math.abs(player.x-boat.x)<76) portal={action:'ride-boat',label:'Ride boat across river'};
+    else if(scene==='courtyard' && player.x>290 && player.x<348 && player.y>200) portal={to:'station',label:'Go to Neighbourhood Station'};
     else if(scene==='station' && player.x<68) portal={to:'courtyard',label:'Return Home · Courtyard'};
-    else if(scene==='station' && player.x>260 && (state.destinations||[]).some(d=>d.id==='lahore')) portal={to:'lahore',label:'Board train to Lahore · Fabric Shop'};
+    else if(scene==='station' && player.x>260 && (state.destinations||[]).some(d=>d.id==='lahore')) portal={to:'lahore',label:'Visit Fabric Shop'};
+    else if(scene==='lahore' && player.x<112 && player.y<156) portal={to:'courtyard',label:'Enter Courtyard'};
+    else if(scene==='lahore' && player.x>288 && player.y<156){
+      if((state.destinations||[]).some(d=>d.id==='kitchen')) portal={to:'kitchen',label:'Enter Rasoi · Kitchen'};
+      else portal={to:'station',label:'Return to Station'};
+    }
     else if(scene==='lahore' && player.y>208) portal={to:'station',label:'Return to Station'};
     onPortal(portal);
 
-    onNearby(nearestRevealed && nearestDist<43 && state.mode==='explore' ? nearestRevealed : null);
+    onNearby(!(boat.riding && visual==='ghat') && nearestRevealed && nearestDist<43 && state.mode==='explore' ? nearestRevealed : null);
     requestAnimationFrame(render);
   }
   requestAnimationFrame(render);
