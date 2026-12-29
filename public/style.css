@@ -51,7 +51,7 @@ main {
   min-width: 0;
 }
 .layout[data-drawer-open="false"] .game {
-  max-width: 960px;
+  max-width: min(960px, calc((100vh - 220px) * 400 / 272));
   width: 100%;
   margin: 0 auto;
 }
@@ -108,7 +108,7 @@ main {
 .stage-quick-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 10px 12px;
   margin-top: 14px;
   align-items: center;
 }
@@ -116,6 +116,19 @@ main {
   padding: 8px 15px;
   font-size: 12.5px;
   border-radius: 999px;
+}
+.stage-quick-actions .scene-note {
+  margin-left: auto;
+  text-align: right;
+  font: italic 12.5px/1.35 var(--serif);
+  color: var(--ink-soft);
+}
+@media (max-width: 720px) {
+  .stage-quick-actions .scene-note {
+    margin-left: 0;
+    width: 100%;
+    text-align: left;
+  }
 }
 
 .journey-top-actions {

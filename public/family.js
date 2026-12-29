@@ -929,7 +929,8 @@ async function showSession(session) {
   if ($('fam-top-controls')) $('fam-top-controls').hidden = !user;
   if ($('nav-auth-signedin')) $('nav-auth-signedin').hidden = !user;
   if ($('nav-auth-signedout')) $('nav-auth-signedout').hidden = Boolean(user);
-  $('account').textContent = user ? `Signed in as ${user.email}` : '';
+  const displayName = user?.user_metadata?.family_display_name?.trim() || (user?.email ? user.email.split('@')[0] : '');
+  $('account').textContent = user ? `Logged in · ${displayName}` : '';
   $('invite-result').textContent = ''; $('password').value = '';
   if (user) { refreshUnread(); await refreshFamilies(); }
   else { activeFamilyId = ''; setFamilyDrawerOpen(false); $('families').replaceChildren(); $('family-content').hidden = true; }

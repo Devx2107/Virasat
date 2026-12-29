@@ -155,6 +155,7 @@ body {
   min-height: 100vh;
   display: flow-root;
   overflow-x: hidden;
+  transition: padding-left 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   background:
     radial-gradient(960px 500px at 20% -8%, rgba(64, 82, 138, 0.28), transparent 66%),
     radial-gradient(760px 420px at 85% 4%, rgba(244, 174, 56, 0.10), transparent 66%),
@@ -557,12 +558,11 @@ a:hover { text-decoration: underline; }
 .search-hit strong { display: block; font-size: 12px; color: var(--ink); }
 .search-hit small { display: block; margin: 1px 0 0; font-size: 11px; color: var(--muted); }
 
-/* Collapsible Left Menu Drawer */
+/* Integrated Theme-Matched Left Sidebar */
 .nav-backdrop {
   position: fixed;
   inset: 0;
   background: var(--backdrop);
-  backdrop-filter: blur(4px);
   z-index: 190;
 }
 .nav-drawer {
@@ -570,16 +570,27 @@ a:hover { text-decoration: underline; }
   left: 0;
   top: 0;
   bottom: 0;
-  width: min(310px, 86vw);
+  width: 268px;
+  max-width: 84vw;
   z-index: 200;
   background: var(--surface-solid);
-  border-right: 1px solid var(--line-gold);
-  padding: 18px 18px 26px;
+  border-right: 1px solid var(--line-strong);
+  padding: 18px 16px 18px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  box-shadow: 24px 0 64px rgba(2, 5, 16, 0.78);
+  gap: 16px;
+  box-shadow: var(--shadow-card);
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+:root[data-era="twilight"] .nav-drawer {
+  background: linear-gradient(180deg, #14192a 0%, #101420 100%);
+}
+:root[data-era="1940s"] .nav-drawer {
+  background: linear-gradient(180deg, #241b14 0%, #1c1510 100%);
+}
+:root[data-era="afternoon"] .nav-drawer {
+  background: linear-gradient(180deg, #faf4e8 0%, #f1e9da 100%);
 }
 .nav-drawer-head {
   display: flex;
@@ -588,34 +599,55 @@ a:hover { text-decoration: underline; }
   gap: 10px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
-  flex-wrap: wrap;
-}
-.nav-pin { flex-basis: 100%; }
-@media (min-width: 1200px) {
-  body.nav-pinned { padding-left: 310px; }
-  body.nav-pinned .nav-drawer { box-shadow: none; }
-}
-@media (max-width: 1199px) {
-  .nav-pin { display: none; }
 }
 .nav-drawer-head strong {
   font: 500 20px/1.1 var(--serif);
   color: var(--ink);
 }
+#nav-menu-close {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  justify-content: center;
+  font-size: 17px;
+  line-height: 1;
+}
+@media (min-width: 900px) {
+  body.nav-sidebar-open { padding-left: 268px; }
+  .nav-backdrop { display: none !important; }
+  .nav-drawer.nav-docked {
+    box-shadow: none;
+    border-right-color: var(--line);
+  }
+}
 .nav-drawer-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--line);
 }
-.nav-drawer-section:last-child { border-bottom: 0; padding-bottom: 0; }
+.nav-drawer-section:last-of-type { border-bottom: 0; padding-bottom: 0; }
+.nav-drawer-footer {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.nav-account-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 .nav-drawer-label {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted);
+  padding: 0 4px 2px;
 }
 .menu-action {
   width: 100%;
@@ -624,36 +656,35 @@ a:hover { text-decoration: underline; }
 }
 .menu-account {
   margin: 0;
-  font-size: 12px;
-  color: var(--ink-soft);
+  padding: 2px 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 .nav-drawer-links {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
-.nav-group-label {
-  padding: 12px 12px 2px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.nav-group-label:first-child { padding-top: 2px; }
 .nav-drawer-links .dest-btn {
   justify-content: flex-start;
-  padding: 8px 12px;
-  border-radius: 9px;
+  padding: 9px 12px;
+  border-radius: 10px;
   border: 1px solid transparent;
+  font-size: 13.5px;
+  color: var(--ink-soft);
 }
 .nav-drawer-links .dest-btn:hover {
   background: var(--surface-ghost);
   border-color: var(--line);
+  color: var(--ink);
 }
 .nav-drawer-links .dest-btn[aria-current="page"] {
+  background: var(--gold-soft);
+  color: var(--gold-text);
   border-color: var(--line-gold);
+  box-shadow: none;
 }
 
 .viewer-pick,

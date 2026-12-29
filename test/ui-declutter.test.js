@@ -11,9 +11,15 @@ const readPublic = name => readFile(new URL(`../public/${name}`, import.meta.url
 function assertSharedShell(html, pageName, { isDemo = true } = {}) {
   assert.ok(html.includes('href="/shell.css"'), `${pageName}: missing /shell.css`);
   assert.ok(html.includes('id="primary-nav"'), `${pageName}: missing #primary-nav`);
-  for (const href of ['/', '/station', '/lahore', '/gather', '/stories', '/capsules', '/family']) {
+  for (const href of ['/gather', '/stories', '/capsules', '/family']) {
     assert.ok(html.includes(`href="${href}"`), `${pageName}: missing nav link ${href}`);
   }
+  assert.ok(!html.includes('id="connection"'), `${pageName}: Voice ready connection box should be removed from sidebar`);
+  const drawerStart = html.indexOf('id="nav-menu-drawer"');
+  const drawerEnd = html.indexOf('</aside>', drawerStart);
+  const drawerHtml = drawerStart !== -1 && drawerEnd !== -1 ? html.slice(drawerStart, drawerEnd) : '';
+  assert.ok(!drawerHtml.includes('data-scene="courtyard"') && !drawerHtml.includes('data-scene="station"') && !drawerHtml.includes('data-scene="lahore"'), `${pageName}: sidebar must not duplicate Explore scene links`);
+  assert.ok(drawerHtml.includes('nav-drawer-footer'), `${pageName}: sidebar account controls should sit in .nav-drawer-footer`);
   assert.ok(html.includes('id="nav-menu-toggle"'), `${pageName}: missing #nav-menu-toggle`);
   assert.ok(html.includes('id="nav-menu-drawer"') && html.includes('hidden'), `${pageName}: missing hidden #nav-menu-drawer`);
   for (const era of ['twilight', '1940s', 'afternoon']) {
@@ -28,9 +34,10 @@ function assertSharedShell(html, pageName, { isDemo = true } = {}) {
     for (const id of ['viewer', 'nav-login-link', 'settings', 'global-search', 'search-semantic']) {
       assert.ok(html.includes(`id="${id}"`), `${pageName}: missing demo shell control #${id}`);
     }
+    const settingsIdx = drawerHtml.indexOf('id="settings"');
+    const loginIdx = drawerHtml.indexOf('id="nav-login-link"');
+    assert.ok(settingsIdx !== -1 && loginIdx !== -1 && settingsIdx < loginIdx, `${pageName}: Sarvam API key button should sit above login link in sidebar footer`);
     const dialogIdx = html.indexOf('<dialog id="api-dialog">');
-    const drawerStart = html.indexOf('id="nav-menu-drawer"');
-    const drawerEnd = html.indexOf('</aside>', drawerStart);
     assert.ok(dialogIdx !== -1, `${pageName}: missing <dialog id="api-dialog">`);
     assert.ok(drawerStart !== -1 && drawerEnd !== -1, `${pageName}: missing #nav-menu-drawer bounds`);
     assert.ok(

@@ -72,29 +72,24 @@
     <aside id="nav-menu-drawer" class="nav-drawer" data-drawer aria-label="Account and workspace menu" hidden>
       <div class="nav-drawer-head">
         <strong>Menu</strong>
-        <button type="button" id="nav-menu-close" class="mini" aria-label="Close menu">Close</button>
+        <button type="button" id="nav-menu-close" class="mini" aria-label="Close menu">×</button>
       </div>
-      <div class="nav-drawer-section">
-        <span class="nav-drawer-label">Account &amp; Demo Viewer</span>
-        <label class="viewer-pick" for="viewer">
-          <span>Viewing as</span>
-          <select id="viewer" aria-label="Active family member"></select>
-        </label>
-        <a href="/family#auth" class="outline menu-action" id="nav-login-link">Log in to Family Space →</a>
-        <span class="live" id="connection" title="Live voice &amp; AI status">Connecting…</span>
+      <nav class="nav-drawer-section nav-drawer-links" aria-label="Workspace links">
+        <span class="nav-drawer-label">Spaces</span>
+        <a class="dest-btn" data-nav="gather" href="/gather">Gather · Bonfire</a>
+        <a class="dest-btn" data-nav="stories" href="/stories">Stories · Perspectives</a>
+        <a class="dest-btn" data-nav="capsules" href="/capsules" aria-current="page">Capsules · Time locks</a>
+        <a class="dest-btn" data-nav="family" href="/family">Family space ↗</a>
+      </nav>
+      <div class="nav-drawer-footer">
         <button type="button" class="outline menu-action" id="settings" title="Sarvam connection" aria-label="Sarvam connection">⚙ Sarvam API key</button>
-      </div>
-      <div class="nav-drawer-section">
-        <span class="nav-drawer-label">Explore Virasat</span>
-        <nav class="nav-drawer-links" aria-label="All pages">
-          <a class="dest-btn" data-nav="courtyard" data-scene="courtyard" href="/">Courtyard</a>
-          <a class="dest-btn" data-nav="station" data-scene="station" href="/station">Station</a>
-          <a class="dest-btn" data-nav="lahore" data-scene="lahore" href="/lahore">Lahore</a>
-          <a class="dest-btn" data-nav="gather" href="/gather">Gather · Bonfire</a>
-          <a class="dest-btn" data-nav="stories" href="/stories">Stories · Perspectives</a>
-          <a class="dest-btn" data-nav="capsules" href="/capsules" aria-current="page">Capsules · Time locks</a>
-          <a class="dest-btn" data-nav="family" href="/family">Family space ↗</a>
-        </nav>
+        <div class="nav-account-block">
+          <label class="viewer-pick" for="viewer">
+            <span>Viewing as</span>
+            <select id="viewer" aria-label="Active family member"></select>
+          </label>
+          <a href="/family#auth" class="outline menu-action" id="nav-login-link">Log in to Family Space →</a>
+        </div>
       </div>
     </aside>
 

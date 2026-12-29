@@ -1389,7 +1389,7 @@ window.addEventListener('keydown', event => {
   if (
     event.key.toLowerCase() !== 'e'
     || event.repeat
-    || document.querySelector?.('#nav-menu-drawer:not([hidden]), dialog[open]')
+    || document.querySelector?.('#nav-menu-drawer:not([hidden]):not(.nav-docked), dialog[open]')
     || event.target?.closest?.('input,textarea,button,dialog,select,[data-drawer]')
   ) return;
   triggerInspectNearest();

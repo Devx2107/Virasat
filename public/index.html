@@ -28,29 +28,24 @@
   <aside id="nav-menu-drawer" class="nav-drawer" data-drawer aria-label="Account and workspace menu" hidden>
     <div class="nav-drawer-head">
       <strong>Menu</strong>
-      <button type="button" id="nav-menu-close" class="mini" aria-label="Close menu">Close</button>
+      <button type="button" id="nav-menu-close" class="mini" aria-label="Close menu">×</button>
     </div>
-    <div class="nav-drawer-section">
-      <span class="nav-drawer-label">Account &amp; Session</span>
-      <label class="viewer-pick" for="viewer">
-        <span>Viewing as</span>
-        <select id="viewer" aria-label="Active family member"></select>
-      </label>
-      <a href="/family#auth" class="outline menu-action" id="nav-login-link">Log in to Family Space →</a>
-      <span class="live" id="connection" title="Live voice &amp; AI status">Connecting…</span>
+    <nav class="nav-drawer-section nav-drawer-links" aria-label="Workspace links">
+      <span class="nav-drawer-label">Spaces</span>
+      <a class="dest-btn" data-nav="gather" data-demo-link href="/gather">Gather · Bonfire</a>
+      <a class="dest-btn" data-nav="stories" data-demo-link href="/stories">Stories · Perspectives</a>
+      <a class="dest-btn" data-nav="capsules" data-demo-link href="/capsules">Capsules · Time locks</a>
+      <a class="dest-btn" data-nav="family" href="/family">Family space ↗</a>
+    </nav>
+    <div class="nav-drawer-footer">
       <button type="button" class="outline menu-action" id="settings" title="Sarvam connection" aria-label="Sarvam connection">⚙ Sarvam API key</button>
-    </div>
-    <div class="nav-drawer-section">
-      <span class="nav-drawer-label">Courtyard &amp; Spaces</span>
-      <nav class="nav-drawer-links" aria-label="Workspace links">
-        <a class="dest-btn" data-scene="courtyard" data-demo-link href="/">Courtyard</a>
-        <a class="dest-btn" data-scene="station" data-demo-link href="/station">Station</a>
-        <a class="dest-btn" data-scene="lahore" data-demo-link href="/lahore">Lahore</a>
-        <a class="dest-btn" data-nav="gather" data-demo-link href="/gather">Gather</a>
-        <a class="dest-btn" data-nav="stories" data-demo-link href="/stories">Stories</a>
-        <a class="dest-btn" data-nav="capsules" data-demo-link href="/capsules">Capsules</a>
-        <a class="dest-btn" data-nav="family" href="/family">Family space</a>
-      </nav>
+      <div class="nav-account-block">
+        <label class="viewer-pick" for="viewer">
+          <span>Viewing as</span>
+          <select id="viewer" aria-label="Active family member"></select>
+        </label>
+        <a href="/family#auth" class="outline menu-action" id="nav-login-link">Log in to Family Space →</a>
+      </div>
     </div>
   </aside>
 
@@ -122,6 +117,7 @@
               <button type="button" class="outline" id="quick-inspect" disabled>Inspect nearby (E)</button>
               <button type="button" class="primary" id="quick-record"><span class="mic-dot"></span> Record memory</button>
               <button type="button" class="outline" id="quick-tools">Open Studio</button>
+              <span id="scene-note" class="scene-note">Walk through the open gate to reach the station.</span>
             </div>
             <div id="mobile-dpad" class="mobile-dpad" aria-label="Touch movement controls">
               <div class="dpad-grid">
@@ -131,9 +127,6 @@
                 <button type="button" class="dpad-btn" data-dx="1" data-dy="0" aria-label="Walk right">▶</button>
                 <button type="button" class="dpad-btn" data-dx="0" data-dy="1" aria-label="Walk down">▼</button>
               </div>
-            </div>
-            <div class="controls">
-              <span id="scene-note" class="scene-note">Walk through the open gate to reach the station.</span>
             </div>
           </section>
 

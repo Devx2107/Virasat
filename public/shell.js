@@ -146,101 +146,64 @@ export function initShell(options = {}) {
     });
   }
 
-  // Collapsible Left Menu Drawer (#nav-menu-drawer)
+  // Integrated Left Sidebar (#nav-menu-drawer) — stays open until physically closed
   const navDrawer = document.getElementById('nav-menu-drawer');
   const navBackdrop = document.getElementById('nav-menu-backdrop');
   const navToggle = document.getElementById('nav-menu-toggle');
   const navClose = document.getElementById('nav-menu-close');
-  const menuLinks = navDrawer?.querySelector('.nav-drawer-links');
-  if (menuLinks) {
-    const sections = isDemo
-      ? [['Explore', []], ['Memories', []], ['Family', []]]
-      : [['Your family', []], ['Demo museum', []]];
-    for (const link of [...menuLinks.querySelectorAll(':scope > a')]) {
-      const destination = link.dataset.nav || link.dataset.scene || '';
-      const href = link.getAttribute('href') || '';
-      let group;
-      if (isDemo) {
-        group = ['stories', 'capsules'].includes(destination) ? 1
-          : ['gather', 'family'].includes(destination) ? 2 : 0;
-      } else {
-        group = destination === 'family' || href.startsWith('/family') ? 0 : 1;
-      }
-      sections[group][1].push(link);
-    }
-    for (const [label, links] of sections) {
-      if (!links.length) continue;
-      const heading = document.createElement('span');
-      heading.className = 'nav-group-label';
-      heading.textContent = label;
-      menuLinks.append(heading, ...links);
-    }
-  }
-  const desktopNav = matchMedia('(min-width: 1200px)');
-  let navPinned = readPref('virasat_nav_pinned', 'false') === 'true';
-  let pinButton = null;
-
-  function syncPinnedNav() {
-    const pinned = navPinned && desktopNav.matches;
-    document.body.classList.toggle('nav-pinned', pinned);
-    navDrawer?.classList.toggle('nav-docked', pinned);
-    if (pinButton) {
-      pinButton.setAttribute('aria-pressed', String(navPinned));
-      pinButton.textContent = navPinned ? 'Unpin sidebar' : 'Pin sidebar';
-    }
-    if (pinned && navDrawer) {
-      navDrawer.hidden = false;
-      if (navBackdrop) navBackdrop.hidden = true;
-      navToggle?.setAttribute('aria-expanded', 'true');
-    } else if (navDrawer && !navDrawer.hidden && navBackdrop) {
-      navBackdrop.hidden = false;
-    }
-  }
-
-  if (navDrawer) {
-    pinButton = document.createElement('button');
-    pinButton.type = 'button';
-    pinButton.className = 'mini nav-pin';
-    pinButton.addEventListener('click', () => {
-      navPinned = !navPinned;
-      writePref('virasat_nav_pinned', navPinned);
-      syncPinnedNav();
-    });
-    navDrawer.querySelector('.nav-drawer-head')?.append(pinButton);
-    desktopNav.addEventListener('change', syncPinnedNav);
-    syncPinnedNav();
-  }
+  const desktopNav = matchMedia('(min-width: 900px)');
+  let navOpen = readPref('virasat_nav_open', 'false') === 'true';
 
   if (navDrawer) navDrawer.setAttribute('data-drawer', '');
 
+  function syncNavLayout() {
+    if (!navDrawer) return;
+    const isDesktop = desktopNav.matches;
+    if (navOpen) {
+      navDrawer.hidden = false;
+      const docked = isDesktop;
+      document.body.classList.toggle('nav-sidebar-open', docked);
+      navDrawer.classList.toggle('nav-docked', docked);
+      if (navBackdrop) navBackdrop.hidden = docked;
+    } else {
+      navDrawer.hidden = true;
+      document.body.classList.remove('nav-sidebar-open');
+      navDrawer.classList.remove('nav-docked');
+      if (navBackdrop) navBackdrop.hidden = true;
+    }
+    navToggle?.setAttribute('aria-expanded', String(navOpen));
+  }
+
   function openNavMenu() {
     if (!navDrawer) return;
-    navDrawer.hidden = false;
-    if (navBackdrop) navBackdrop.hidden = navPinned && desktopNav.matches;
-    navToggle?.setAttribute('aria-expanded', 'true');
-    navClose?.focus();
+    navOpen = true;
+    writePref('virasat_nav_open', 'true');
+    syncNavLayout();
+    if (!desktopNav.matches) navClose?.focus();
   }
 
   function closeNavMenu({ restoreFocus = true } = {}) {
     if (!navDrawer) return;
-    if (navPinned && desktopNav.matches) {
-      navPinned = false;
-      writePref('virasat_nav_pinned', false);
-      syncPinnedNav();
-    }
-    const wasOpen = !navDrawer.hidden;
-    navDrawer.hidden = true;
-    if (navBackdrop) navBackdrop.hidden = true;
-    navToggle?.setAttribute('aria-expanded', 'false');
+    const wasOpen = navOpen || !navDrawer.hidden;
+    navOpen = false;
+    writePref('virasat_nav_open', 'false');
+    syncNavLayout();
     if (wasOpen && restoreFocus) navToggle?.focus();
   }
 
+  if (navDrawer) {
+    desktopNav.addEventListener('change', syncNavLayout);
+    syncNavLayout();
+  }
+
   navToggle?.addEventListener('click', () => {
-    if (navDrawer?.hidden) openNavMenu();
-    else closeNavMenu({ restoreFocus: true });
+    if (navOpen) closeNavMenu({ restoreFocus: true });
+    else openNavMenu();
   });
   navClose?.addEventListener('click', () => closeNavMenu({ restoreFocus: true }));
-  navBackdrop?.addEventListener('click', () => closeNavMenu({ restoreFocus: true }));
+  navBackdrop?.addEventListener('click', () => {
+    if (!desktopNav.matches) closeNavMenu({ restoreFocus: true });
+  });
 
   // Keep the current space visible and use the existing menu for switching.
   const topLeft = document.querySelector('.top-left');
@@ -273,7 +236,7 @@ export function initShell(options = {}) {
 
   document.addEventListener('keydown', e => {
     if (!e.defaultPrevented && e.key === 'Escape' && navDrawer && !navDrawer.hidden &&
-        !document.querySelector('dialog[open]') && (!navPinned || !desktopNav.matches || navDrawer.contains(e.target))) {
+        !document.querySelector('dialog[open]') && !desktopNav.matches) {
       e.stopPropagation();
       e.stopImmediatePropagation();
       closeNavMenu({ restoreFocus: true });
@@ -438,7 +401,7 @@ export function initShell(options = {}) {
 
   function openKeyDialog() {
     if (!apiDialog) return;
-    closeNavMenu({ restoreFocus: false });
+    if (!desktopNav.matches) closeNavMenu({ restoreFocus: false });
     if (!apiDialog.open) apiDialog.showModal();
   }
   shellState.openKeyDialog = openKeyDialog;
@@ -618,7 +581,7 @@ export function initShell(options = {}) {
     document.addEventListener('keydown', e => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        if (navDrawer && !navDrawer.hidden && !document.body.classList.contains('nav-pinned')) closeNavMenu({ restoreFocus: false });
+        if (navDrawer && !navDrawer.hidden && !desktopNav.matches) closeNavMenu({ restoreFocus: false });
         searchInput.focus(); searchInput.select();
       }
     });

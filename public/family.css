@@ -605,8 +605,8 @@ audio {
 
 .family-rail { display: none; }
 @media (min-width: 1060px) {
-  body.has-family-rail:not(.nav-pinned) { padding-left: 64px; }
-  body.has-family-rail:not(.nav-pinned) .family-rail:not([hidden]) {
+  body.has-family-rail:not(.nav-sidebar-open) { padding-left: 64px; }
+  body.has-family-rail:not(.nav-sidebar-open) .family-rail:not([hidden]) {
     position: fixed;
     inset: 0 auto 0 0;
     z-index: 40;

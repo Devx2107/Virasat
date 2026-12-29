@@ -26,40 +26,34 @@
   <aside id="nav-menu-drawer" class="nav-drawer" data-drawer aria-label="Account and workspace menu" hidden>
     <div class="nav-drawer-head">
       <strong>Menu</strong>
-      <button type="button" id="nav-menu-close" class="mini" aria-label="Close menu">Close</button>
-    </div>
-    <div class="nav-drawer-section">
-      <span class="nav-drawer-label">Family Account</span>
-      <div id="nav-auth-signedout">
-        <a href="#auth" class="primary menu-action" id="nav-signin-jump">Sign in / Create account</a>
-      </div>
-      <div id="nav-auth-signedin" hidden>
-        <p id="account" class="menu-account"></p>
-        <label class="fam-pick"><span>Family</span> <select id="families"></select></label>
-        <button id="signout" type="button" class="outline menu-action">Sign out</button>
-      </div>
+      <button type="button" id="nav-menu-close" class="mini" aria-label="Close menu">×</button>
     </div>
     <nav id="family-sidebar-tools" class="nav-drawer-section nav-drawer-links" aria-label="Family tools" hidden>
-      <span class="nav-drawer-label">Memories</span>
+      <span class="nav-drawer-label">Family Tools</span>
       <button type="button" class="dest-btn" data-ftab-jump="memories">Memory library</button>
       <button type="button" class="dest-btn" data-ftab-jump="add">Add a memory</button>
-      <span class="nav-drawer-label">Discover</span>
       <button type="button" class="dest-btn" data-ftab-jump="investigate">Historian &amp; questions</button>
-      <span class="nav-drawer-label">Family</span>
       <button type="button" class="dest-btn" data-ftab-jump="circle">Members &amp; invitations</button>
     </nav>
-    <div class="nav-drawer-section">
-      <span class="nav-drawer-label">Family and demo spaces</span>
-      <nav class="nav-drawer-links" aria-label="All pages">
-        <a class="dest-btn" href="/family#space">Family courtyard</a>
-        <a class="dest-btn" href="/">Explore demo museum</a>
-        <a class="dest-btn" href="/station">Station</a>
-        <a class="dest-btn" data-scene="lahore" href="/lahore">Lahore</a>
-        <a class="dest-btn" data-nav="gather" href="/gather">Gather</a>
-        <a class="dest-btn" data-nav="stories" href="/stories">Stories</a>
-        <a class="dest-btn" data-nav="capsules" href="/capsules">Capsules</a>
-        <a class="dest-btn" data-nav="family" href="/family" aria-current="page">Family space</a>
-      </nav>
+    <nav class="nav-drawer-section nav-drawer-links" aria-label="Spaces">
+      <span class="nav-drawer-label">Spaces</span>
+      <a class="dest-btn" data-nav="family" href="/family" aria-current="page">Family space</a>
+      <a class="dest-btn" data-nav="gather" href="/gather">Gather · Bonfire</a>
+      <a class="dest-btn" data-nav="stories" href="/stories">Stories · Perspectives</a>
+      <a class="dest-btn" data-nav="capsules" href="/capsules">Capsules · Time locks</a>
+      <a class="dest-btn" href="/">Demo museum ↗</a>
+    </nav>
+    <div class="nav-drawer-footer">
+      <div class="nav-account-block">
+        <div id="nav-auth-signedout">
+          <a href="#auth" class="primary menu-action" id="nav-signin-jump">Sign in / Create account</a>
+        </div>
+        <div id="nav-auth-signedin" hidden>
+          <p id="account" class="menu-account"></p>
+          <label class="fam-pick"><span>Family</span> <select id="families"></select></label>
+          <button id="signout" type="button" class="outline menu-action">Logout</button>
+        </div>
+      </div>
     </div>
   </aside>
 
