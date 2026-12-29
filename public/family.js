@@ -293,7 +293,7 @@ const familyWorld = createWorld($('family-map'), () => ({ ...worldState, mode: $
   $('nearby-memory').textContent = nextId ? 'Open nearby memory' : 'Walk near a discovery to open its memory';
 }, position => live.move(position), () => {}, () => !$('family-content').hidden);
 const status = message => { $('status').textContent = message; };
-const run = fn => async event => { event?.preventDefault(); try { await fn(); } catch (error) { status(error.message || 'Something went wrong.'); } };
+const run = fn => async event => { event?.preventDefault(); try { await fn(event); } catch (error) { status(error.message || 'Something went wrong.'); } };
 const checked = ({ data, error }) => { if (error) throw error; return data; };
 let familySearchVersion = 0, searchTimer = null;
 const searchLabels = {
