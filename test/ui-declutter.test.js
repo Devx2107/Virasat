@@ -25,6 +25,12 @@ function assertSharedShell(html, pageName, { isDemo = true, isHome = false } = {
   const drawerEnd = html.indexOf('</aside>', drawerStart);
   const drawerHtml = drawerStart !== -1 && drawerEnd !== -1 ? html.slice(drawerStart, drawerEnd) : '';
   assert.ok(!drawerHtml.includes('data-scene="courtyard"') && !drawerHtml.includes('data-scene="station"') && !drawerHtml.includes('data-scene="lahore"'), `${pageName}: sidebar must not duplicate Explore scene links`);
+  assert.ok(!drawerHtml.includes('Demo museum'), `${pageName}: sidebar must not include Demo museum link`);
+  const gIdx = drawerHtml.indexOf('data-nav="gather"');
+  const sIdx = drawerHtml.indexOf('data-nav="stories"');
+  const cIdx = drawerHtml.indexOf('data-nav="capsules"');
+  const fIdx = drawerHtml.indexOf('data-nav="family"');
+  assert.ok(gIdx !== -1 && gIdx < sIdx && sIdx < cIdx && cIdx < fIdx, `${pageName}: sidebar Spaces order must stay Gather -> Stories -> Capsules -> Family`);
   assert.ok(drawerHtml.includes('nav-drawer-footer'), `${pageName}: sidebar account controls should sit in .nav-drawer-footer`);
   assert.ok(html.includes('id="nav-menu-toggle"'), `${pageName}: missing #nav-menu-toggle`);
   assert.ok(html.includes('id="nav-menu-drawer"') && html.includes('hidden'), `${pageName}: missing hidden #nav-menu-drawer`);
