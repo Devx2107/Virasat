@@ -1169,34 +1169,146 @@ function drawAtmosphere(ctx,now,era,visual){
     }
     ctx.restore();
   }
-  // Global Monsoon Rain toggle (window.__virasatRain)
+  // Global Monsoon Rain toggle — 3-layer parallax monsoon with wind, mist, puddles, crown splashes & indoor window rain
   if(typeof window!=='undefined' && window.__virasatRain){
     ctx.save();
-    ctx.fillStyle=outdoor?'rgba(28,46,74,0.20)':'rgba(28,42,64,0.08)';
+    if(!outdoor){
+      // Cozy warm indoor ambiance with rain softly streaking down the Rasoi kitchen window!
+      ctx.fillStyle='rgba(24,38,60,0.07)';
+      ctx.fillRect(0,0,WIDTH,HEIGHT);
+      if(visual==='kitchen' && now){
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(162,34,76,46);
+        ctx.clip();
+        ctx.fillStyle='rgba(148,196,232,0.16)';
+        ctx.fillRect(162,34,76,46);
+        ctx.strokeStyle='rgba(220,242,255,0.62)';
+        ctx.lineWidth=1;
+        for(let i=0;i<14;i++){
+          const rx=164+(((i*19)-(now*0.045))%80+80)%80;
+          const ry=34+(((i*13)+(now*0.18))%52);
+          ctx.beginPath();
+          ctx.moveTo(rx,ry);
+          ctx.lineTo(rx-2,ry+7);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+      return;
+    }
+
+    // Cool monsoon twilight atmosphere wash
+    ctx.fillStyle='rgba(20,36,64,0.24)';
     ctx.fillRect(0,0,WIDTH,HEIGHT);
-    if(outdoor && now){
-      ctx.strokeStyle='rgba(196,232,255,0.50)';
-      ctx.lineWidth=1;
-      for(let i=0;i<44;i++){
-        const rx=((i*37)+(now*0.18))%(WIDTH+40)-20;
-        const ry=((i*53)+(now*0.36))%(HEIGHT+20)-10;
+
+    // Subtle soft drifting low mist band near horizon / water
+    const mistY=visual==='ghat'?86:124;
+    const mist=ctx.createLinearGradient(0,mistY-24,0,mistY+36);
+    mist.addColorStop(0,'rgba(182,212,238,0)');
+    mist.addColorStop(0.5,'rgba(182,212,238,0.11)');
+    mist.addColorStop(1,'rgba(182,212,238,0)');
+    ctx.fillStyle=mist;
+    ctx.fillRect(0,mistY-24,WIDTH,60);
+
+    // Occasional gentle distant sheet lightning (~14s cycle, soft blue-white sky gleam)
+    if(now){
+      const lCyc=(now/1000)%14.5;
+      const flash=(lCyc>0.1&&lCyc<0.24)?0.13:((lCyc>0.34&&lCyc<0.44)?0.08:0);
+      if(flash){
+        ctx.fillStyle=`rgba(218,238,255,${flash})`;
+        ctx.fillRect(0,0,WIDTH,HEIGHT*0.58);
+      }
+    }
+
+    // Shimmering rain puddles on outdoor stone floors (reflecting warm twilight sky)
+    const puddles=visual==='courtyard'?[[162,196,18,5],[292,172,15,4],[96,204,13,3]]
+      :visual==='lahore'?[[142,196,20,5],[258,182,16,4]]
+      :visual==='station'?[[168,162,18,4],[228,170,13,3]]
+      :visual==='terrace'?[[164,182,22,5],[228,158,14,4]]
+      :visual==='orchard'?[[208,194,16,4]]
+      :[];
+    for(const [px,py,rx,ry] of puddles){
+      ctx.fillStyle='rgba(156,198,228,0.22)';
+      ctx.beginPath();ctx.ellipse(px,py,rx,ry,0,0,Math.PI*2);ctx.fill();
+      if(now){
+        ctx.strokeStyle='rgba(220,242,255,0.26)';
+        ctx.lineWidth=1;
+        ctx.beginPath();ctx.ellipse(px,py,rx*0.55,ry*0.55,0,0,Math.PI*2);ctx.stroke();
+      }
+    }
+
+    if(now){
+      // Gentle swaying monsoon breeze — streak slant strictly matches drop velocity (down-left)!
+      const wind=-0.22-0.07*Math.sin(now/2600);
+      const layers=[
+        { count:34, speed:0.20, len:7,  width:1,   alpha:0.22, color:'#a9d2f2', seed:17 },
+        { count:32, speed:0.32, len:12, width:1,   alpha:0.42, color:'#cceaff', seed:31 },
+        { count:18, speed:0.46, len:19, width:1.4, alpha:0.56, color:'#eaf6ff', seed:53 },
+      ];
+      for(const L of layers){
+        ctx.strokeStyle=L.color;
+        ctx.lineWidth=L.width;
+        ctx.globalAlpha=L.alpha;
         ctx.beginPath();
-        ctx.moveTo(rx,ry);
-        ctx.lineTo(rx-4,ry+13);
+        for(let i=0;i<L.count;i++){
+          const spanX=WIDTH+80;
+          const spanY=HEIGHT+40;
+          const x0=(i*L.seed*7.3)%spanX;
+          const y0=(i*L.seed*11.7)%spanY;
+          const rx=((x0+now*L.speed*wind)%spanX+spanX)%spanX-40;
+          const ry=((y0+now*L.speed)%spanY)-20;
+          ctx.moveTo(rx,ry);
+          ctx.lineTo(rx+L.len*wind,ry+L.len);
+        }
         ctx.stroke();
       }
-      // Expanding splash ripples on Ghat river or outdoor stones
-      ctx.strokeStyle='rgba(210,242,255,0.48)';
-      const count=visual==='ghat'?10:6;
-      for(let i=0;i<count;i++){
-        const p=((now/420)+i*0.37)%1;
-        const sx=36+((i*67)%328);
-        const sy=visual==='ghat'?(98+(i%5)*11):(142+(i%4)*22);
+      ctx.globalAlpha=1;
+
+      // Double-ring splash ripples + tiny rising crown droplets where drops strike water or stone!
+      const splashSpots=visual==='ghat'?14:(puddles.length?9:7);
+      for(let i=0;i<splashSpots;i++){
+        const period=380+(i%4)*75;
+        const p=((now/period)+i*0.31)%1;
+        let sx,sy;
+        if(visual==='ghat'){
+          sx=28+((i*73)%344);
+          sy=96+(i%5)*11;
+        } else if(puddles.length && i<puddles.length*2){
+          const pd=puddles[i%puddles.length];
+          sx=pd[0]+Math.sin(i*3.1)*(pd[2]*0.55);
+          sy=pd[1]+Math.cos(i*2.3)*(pd[3]*0.35);
+        } else {
+          sx=36+((i*67)%328);
+          sy=138+(i%5)*18;
+        }
+        // Expanding outer ripple ring
         ctx.globalAlpha=(1-p)*0.55;
+        ctx.strokeStyle='#dcf3ff';
+        ctx.lineWidth=1;
         ctx.beginPath();
-        ctx.ellipse(sx,sy,2+p*7,1+p*2.5,0,0,Math.PI*2);
+        ctx.ellipse(sx,sy,1.5+p*7.5,0.8+p*2.6,0,0,Math.PI*2);
         ctx.stroke();
+        // Crisp inner ripple echo
+        if(p>0.22){
+          const ip=(p-0.22)/0.78;
+          ctx.globalAlpha=(1-ip)*0.34;
+          ctx.beginPath();
+          ctx.ellipse(sx,sy,0.8+ip*4.2,0.5+ip*1.6,0,0,Math.PI*2);
+          ctx.stroke();
+        }
+        // Tiny upward crown splash droplets on initial impact!
+        if(p<0.32){
+          const cp=p/0.32;
+          const dy=Math.sin(cp*Math.PI)*4.5;
+          ctx.globalAlpha=(1-cp)*0.78;
+          ctx.fillStyle='#eef9ff';
+          ctx.fillRect(Math.round(sx-1-cp*3),Math.round(sy-dy),1,1);
+          ctx.fillRect(Math.round(sx+1+cp*3),Math.round(sy-dy),1,1);
+        }
       }
+      ctx.globalAlpha=1;
     }
     ctx.restore();
   }
