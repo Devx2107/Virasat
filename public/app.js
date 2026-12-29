@@ -11,10 +11,12 @@ const urlParams = new URLSearchParams(location.search);
 function detectInitialScene() {
   if (location.pathname === '/station') return 'station';
   if (location.pathname === '/lahore') return 'lahore';
+  if (location.pathname === '/kitchen') return 'kitchen';
+  if (location.pathname === '/ghat') return 'ghat';
   const place = urlParams.get('place');
   if (place && /^place-[a-f0-9-]+$/i.test(place)) return place;
   const param = urlParams.get('scene');
-  return param === 'station' || param === 'lahore' ? param : 'courtyard';
+  return ['station', 'lahore', 'kitchen', 'ghat'].includes(param) ? param : 'courtyard';
 }
 
 let viewerId = urlParams.get('as') || 'ananya';
@@ -92,11 +94,15 @@ const sceneTitles = {
   courtyard: 'The ancestral home',
   station: 'Neighbourhood station',
   lahore: 'Lahore · Fabric shop',
+  kitchen: 'Nani’s Rasoi · Kitchen',
+  ghat: 'River ghat · Evening aarti',
 };
 const sceneNotes = {
   courtyard: 'Walk through the open gate to reach the station.',
   station: 'Walk right to board the train, or left to return home.',
   lahore: 'Imagined layout · exact street address unknown.',
+  kitchen: 'Warm spices, bubbling chai, and family mornings.',
+  ghat: 'Sandstone steps, evening diyas, and river ripples.',
 };
 
 $('scene-title').textContent = sceneTitles[state.scene] || sceneTitles.courtyard;
@@ -410,7 +416,7 @@ function setScene(next) {
   state.inspectedId = null;
 
   const nextUrl = new URL(location.href);
-  if (['courtyard', 'station', 'lahore'].includes(next)) {
+  if (['courtyard', 'station', 'lahore', 'kitchen', 'ghat'].includes(next)) {
     nextUrl.pathname = next === 'courtyard' ? '/' : `/${next}`;
     nextUrl.searchParams.delete('place');
   } else {
@@ -437,7 +443,7 @@ function renderDestinations() {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'dest-btn';
-    b.textContent = d.id === 'courtyard' ? 'Courtyard' : d.id === 'station' ? 'Station' : d.id === 'lahore' ? 'Lahore' : d.label;
+    b.textContent = d.id === 'courtyard' ? 'Courtyard' : d.id === 'station' ? 'Station' : d.id === 'lahore' ? 'Lahore' : d.id === 'kitchen' ? 'Rasoi' : d.id === 'ghat' ? 'Ghat' : d.label;
     b.title = d.year ? `${d.label} (${d.year})` : d.label;
     if (d.id === state.scene) b.setAttribute('aria-current', 'page');
     b.addEventListener('click', () => setScene(d.id));

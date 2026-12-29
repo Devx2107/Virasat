@@ -1,5 +1,6 @@
 import {catalog,colors} from './model.js';
 import {drawCustomSprite} from './pixel-art.js';
+import {drawWorldCharacter,getSelectedCharacter} from './characters.js';
 
 export const WIDTH = 400;
 export const HEIGHT = 272;
@@ -929,30 +930,46 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
     } else if(visual==='terrace'){
       drawTwinkleLights(ctx,now);
     } else if(visual==='kitchen'){
-      // Subtle animated chulha hearth ember glow
+      // Animated chulha hearth ember glow + gentle rising chai steam wisps
       const pulse=now?0.7+0.3*Math.sin(now/240):0.85;
       ctx.save();
-      ctx.globalAlpha=0.38*pulse;
+      ctx.globalAlpha=0.44*pulse;
       ctx.fillStyle='#ff9a3b';
-      ctx.beginPath();ctx.arc(63,112,11,0,Math.PI*2);ctx.fill();
+      ctx.beginPath();ctx.arc(63,112,13,0,Math.PI*2);ctx.fill();
       ctx.globalAlpha=1;
       block(ctx,58,111,10,3,'#ffd36e');
+      if(now){
+        for(let i=0;i<3;i++){
+          const life=((now/90+i*11)%28)/28;
+          const sx=60+i*3+Math.sin(now/420+i)*3;
+          const sy=93-life*20;
+          ctx.globalAlpha=(1-life)*0.55;
+          block(ctx,sx,sy,3,2,'#fff7ea');
+        }
+      }
       ctx.restore();
     } else if(visual==='ghat'){
-      // Animated river water ripples & gently floating golden diyas
+      // Animated river water ripples, shimmering lamp reflections & gently floating golden diyas
       ctx.save();
-      for(let i=0;i<6;i++){
-        const rx=((i*67)+(now?now*0.012:0))%360+20;
-        const ry=104+(i%4)*12;
-        ctx.globalAlpha=0.32;
-        block(ctx,rx,ry,16,1,'#cde8f5');
+      for(let i=0;i<8;i++){
+        const rx=((i*53)+(now?now*0.014:0))%360+20;
+        const ry=98+(i%5)*11;
+        ctx.globalAlpha=0.34;
+        block(ctx,rx,ry,18,1,'#cde8f5');
       }
-      for(let i=0;i<4;i++){
-        const dx=96+i*62+(now?Math.sin(now/1200+i)*5:0);
-        const dy=120+(i%2)*16+(now?Math.cos(now/900+i)*1.5:0);
-        ctx.globalAlpha=0.35;ctx.fillStyle='#ffbd4a';
-        ctx.beginPath();ctx.arc(dx,dy,6,0,Math.PI*2);ctx.fill();
-        ctx.globalAlpha=1;block(ctx,dx-1,dy-1,2,2,'#ffe496');
+      // Flickering deepstambh pillar flames
+      for(const lx of [58,342]){
+        const fh=now?Math.round(Math.sin(now/160+lx)*1.5):0;
+        ctx.globalAlpha=0.45;ctx.fillStyle='#ffbe54';
+        ctx.beginPath();ctx.arc(lx,108,8,0,Math.PI*2);ctx.fill();
+        ctx.globalAlpha=1;block(ctx,lx-2,106-fh,4,4+fh,'#ffe496');
+      }
+      for(let i=0;i<5;i++){
+        const dx=82+i*58+(now?Math.sin(now/1150+i)*6:0);
+        const dy=118+(i%3)*12+(now?Math.cos(now/900+i)*1.8:0);
+        ctx.globalAlpha=0.40;ctx.fillStyle='#ffbd4a';
+        ctx.beginPath();ctx.arc(dx,dy,7,0,Math.PI*2);ctx.fill();
+        ctx.globalAlpha=1;block(ctx,dx-2,dy,4,2,'#b85c3e');block(ctx,dx-1,dy-2,2,2,'#ffe9a3');
       }
       ctx.restore();
     } else if(visual==='veranda'){
@@ -1049,10 +1066,14 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
       }});
     }
     // Remote multiplayer relatives in the same scene!
+    const PEER_CHAR = { ananya: 'girl', papa: 'uncle', dadi: 'dadi', chachu: 'uncle', dada: 'dada', guest: 'aunty' };
+    const discoOn = isDiscoParty();
     for(const peer of (state.peers||[]).filter(p=>p.scene===scene)){
-      actors.push({y:peer.y,draw:()=>avatar(ctx,Math.round(peer.x),Math.round(peer.y),now,false,peer.facing||'down',peer.color||'#7b6378',peer.name)});
+      const pChar = PEER_CHAR[peer.id] || 'boy';
+      actors.push({y:peer.y,draw:()=>drawWorldCharacter(ctx,Math.round(peer.x),Math.round(peer.y),now,false,peer.facing||'down',pChar,peer.name,discoOn,block,shadow,drawTag)});
     }
-    actors.push({y:player.y,draw:()=>avatar(ctx,Math.round(player.x),Math.round(player.y),now,Boolean(dx||dy),player.facing,state.viewerColor||'#607e72')});
+    const chosenChar = typeof getSelectedCharacter==='function' ? getSelectedCharacter() : 'boy';
+    actors.push({y:player.y,draw:()=>drawWorldCharacter(ctx,Math.round(player.x),Math.round(player.y),now,Boolean(dx||dy),player.facing,chosenChar,'',discoOn,block,shadow,drawTag)});
     actors.sort((a,b)=>a.y-b.y).forEach(actor=>actor.draw());
     drawFireflies(ctx,state.era==='afternoon'?0:now,scene);
 

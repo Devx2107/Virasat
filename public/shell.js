@@ -1,4 +1,5 @@
 import { initDadi } from './dadi.js';
+import { initCharacterPicker } from './characters.js';
 
 const VALID_ERAS = new Set(['twilight', '1940s', 'afternoon']);
 const ERA_THEME_COLORS = {
@@ -692,6 +693,9 @@ export function initShell(options = {}) {
     isReducedMotion: () => reducedMotion,
     isSoundOff: () => soundOff,
   });
+
+  // 6-character pixel-art avatar picker (boy, girl, uncle, aunty, dada, dadi)
+  initCharacterPicker({ getEra: () => currentEra });
 
   // Brief 3.2s rectangular floating welcome banner once per tab session
   try {

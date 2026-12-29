@@ -75,14 +75,119 @@ export const PRESET_SPRITES = {
     '............',
     '............',
   ],
+  tiffin: [
+    '............',
+    '....kkkk....',
+    '...kbbbbk...',
+    '...kssssk...',
+    '..kksssskk..',
+    '..kccsscck..',
+    '..kssssssk..',
+    '..kbbssbbk..',
+    '..kssssssk..',
+    '..kccsscck..',
+    '...kkkkkk...',
+    '............',
+  ],
+  kettle: [
+    '............',
+    '....kkkk....',
+    '...k....k...',
+    '..kkbbbbkk..',
+    '.krrbrrbrrk.',
+    '.kbrrrrrbkk.',
+    '.krrrrrrrrk.',
+    '.krrbrrrrbk.',
+    '..krrrrrrk..',
+    '...kkkkkk...',
+    '............',
+    '............',
+  ],
+  diya: [
+    '............',
+    '.....bb.....',
+    '....bccb....',
+    '....brrb....',
+    '.....kk.....',
+    '..kkkkkkkk..',
+    '.krrrrrrrrk.',
+    '.krrbrrbrrk.',
+    '..krrrrrrk..',
+    '...kkkkkk...',
+    '............',
+    '............',
+  ],
+  bell: [
+    '............',
+    '.....kk.....',
+    '....kbbk....',
+    '....kbbk....',
+    '...kbbbbk...',
+    '...kbccbk...',
+    '..kbbbbbbk..',
+    '..kbbccbbk..',
+    '.kbbbbbbbbk.',
+    '.kkkkkkkkkk.',
+    '.....kk.....',
+    '............',
+  ],
+  book: [
+    '............',
+    '..kkkkkkkk..',
+    '.krrrrrrrrk.',
+    '.krbbbbbbwk.',
+    '.krbrccrrwk.',
+    '.krrrrrrrwk.',
+    '.krbbbbbbrk.',
+    '.krrrrrrrwk.',
+    '.krccccccwk.',
+    '..kkkkkkkk..',
+    '............',
+    '............',
+  ],
+  bolt: [
+    '............',
+    '............',
+    '..kkkkkkkk..',
+    '.kttttttttk.',
+    '.ktbbttbbtk.',
+    '.kttttttttk.',
+    '.kttctttttk.',
+    '.ktbbttbbtk.',
+    '.kttttttttk.',
+    '..kkkkkkkk..',
+    '............',
+    '............',
+  ],
+  matka: [
+    '............',
+    '....kkkk....',
+    '...krrrrk...',
+    '....krrk....',
+    '..kkrrrrkk..',
+    '.krrbrrbrrk.',
+    '.krrrrrrrrk.',
+    '.krrbrrbrrk.',
+    '..krrrrrrk..',
+    '...kkkkkk...',
+    '............',
+    '............',
+  ],
 };
 
 export function matchPresetSprite(label = '') {
   const s = String(label || '').toLowerCase();
   if (/radio|transistor|रेडियो/.test(s)) return { name: 'Vintage radio', grid: PRESET_SPRITES.radio, source: 'template' };
-  if (/sewing|silai|सिलाई|machine|box|stitch/.test(s)) return { name: 'Sewing box', grid: PRESET_SPRITES.sewing, source: 'template' };
+  if (/sewing|silai|सिलाई|machine|stitch/.test(s)) return { name: 'Sewing box', grid: PRESET_SPRITES.sewing, source: 'template' };
   if (/gramophone|record player|ग्रामोफोन/.test(s)) return { name: 'Gramophone', grid: PRESET_SPRITES.gramophone, source: 'template' };
-  if (/trunk|sandook|संदूक|suitcase|box|chest/.test(s)) return { name: 'Steel trunk', grid: PRESET_SPRITES.trunk, source: 'template' };
+  if (/trunk|sandook|संदूक|suitcase|chest/.test(s)) return { name: 'Steel trunk', grid: PRESET_SPRITES.trunk, source: 'template' };
+  if (/tiffin|dabba|डिब्बा|टिफिन/.test(s)) return { name: 'Brass tiffin', grid: PRESET_SPRITES.tiffin, source: 'template' };
+  if (/kettle|chai|tea pot|केतली/.test(s)) return { name: 'Chai kettle', grid: PRESET_SPRITES.kettle, source: 'template' };
+  if (/diya|lamp|दीया/.test(s)) return { name: 'Clay diya', grid: PRESET_SPRITES.diya, source: 'template' };
+  if (/bell|ghanti|घंटी/.test(s)) return { name: 'Aarti bell', grid: PRESET_SPRITES.bell, source: 'template' };
+  if (/ledger|diary|book|बही|किताब/.test(s)) return { name: 'Family ledger', grid: PRESET_SPRITES.book, source: 'template' };
+  if (/cloth|bolt|fabric|कपड़ा/.test(s)) return { name: 'Fabric bolt', grid: PRESET_SPRITES.bolt, source: 'template' };
+  if (/matka|pot|मटका|घड़ा/.test(s)) return { name: 'Clay matka', grid: PRESET_SPRITES.matka, source: 'template' };
   return null;
 }
 
