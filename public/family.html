@@ -89,13 +89,8 @@
       </div>
       <div id="fam-top-controls" class="fam-inline-bar" hidden>
         <div class="fam-nav-bar">
-          <nav class="fam-nav-pills" aria-label="Family space views">
-            <button type="button" class="dest-btn" id="fam-pill-courtyard" data-fam-pill="courtyard" aria-current="page">Courtyard</button>
-            <button type="button" class="dest-btn" data-fam-pill="memories" data-ftab-jump="memories">Memories</button>
-            <button type="button" class="dest-btn" data-fam-pill="investigate" data-ftab-jump="investigate">Stories &amp; Qs</button>
-            <button type="button" class="dest-btn" data-fam-pill="circle" data-ftab-jump="circle">Circle</button>
-          </nav>
-          <button type="button" class="add-place-btn" data-ftab-jump="add">+ Add memory</button>
+          <nav class="fam-nav-pills" id="fam-destinations" aria-label="Family rooms"></nav>
+          <button type="button" class="add-place-btn" id="fam-add-place-btn" aria-haspopup="dialog" aria-controls="fam-add-place-dialog">+ Add place</button>
         </div>
         <div class="fam-top-right">
           <div class="search-wrap family-search-wrap">
@@ -151,6 +146,7 @@
             <div class="frame fam-frame">
               <canvas id="family-map" width="400" height="272" tabindex="0" aria-label="Family courtyard. Walk using arrow keys, WASD, or touch to discover your accessible memories."></canvas>
               <span class="map-label"><span class="diamond"></span><span id="fam-mapmode">Explore</span></span>
+              <button type="button" id="fam-portal-btn" class="portal-pill" hidden></button>
               <div id="fam-move-hint" class="move-hint" role="status" aria-live="polite" hidden>
                 <span>Click/tap to move · <kbd>WASD</kbd> / <kbd>↑↓←→</kbd> · <kbd>E</kbd> listen</span>
                 <button type="button" id="fam-move-hint-close" class="move-hint-close" aria-label="Dismiss movement hint">×</button>
@@ -164,7 +160,7 @@
               <button type="button" class="outline" data-ftab-jump="add" data-memory-focus="text">Write</button>
               <button type="button" class="outline" data-ftab-jump="add" data-memory-focus="photo">Add photo</button>
               <button type="button" id="fam-quick-tools" class="outline">Open Family Tools</button>
-              <span class="scene-note">Private courtyard · visible only to invited relatives.</span>
+              <span id="fam-scene-note" class="scene-note">Walk to the gate to visit Station.</span>
             </div>
             <div id="fam-dpad" class="fam-dpad" aria-label="Touch movement controls">
               <div class="dpad-grid">
@@ -197,7 +193,7 @@
               <button id="fam-drawer-expand" type="button" class="mini" aria-pressed="false">Expand</button>
               <button id="fam-drawer-close" type="button" class="mini">Close</button>
             </div>
-            <div id="family-tabs" class="fam-tabs" role="tablist" aria-label="Family space sections">
+            <div id="family-tabs" class="fam-tabs" role="tablist" aria-label="Family space sections" hidden>
               <button type="button" role="tab" class="fam-tab" id="ftab-memories" data-ftab="memories" title="Memories" aria-controls="fpanel-memories" aria-selected="true">Memories</button>
               <button type="button" role="tab" class="fam-tab" id="ftab-add" data-ftab="add" title="Add Memory" aria-controls="fpanel-add" tabindex="-1" aria-selected="false">Add</button>
               <button type="button" role="tab" class="fam-tab" id="ftab-investigate" data-ftab="investigate" title="Investigate &amp; Ask" aria-controls="fpanel-investigate" tabindex="-1" aria-selected="false">Compare</button>
@@ -449,6 +445,32 @@
       <span class="footer-powered">Powered by <a href="https://www.sarvam.ai/" target="_blank" rel="noopener noreferrer">Sarvam AI</a> · <a href="https://www.sarvam.ai/" target="_blank" rel="noopener noreferrer">Saaras</a> · <a href="https://www.sarvam.ai/" target="_blank" rel="noopener noreferrer">105B</a> · <a href="https://www.sarvam.ai/" target="_blank" rel="noopener noreferrer">Prism</a> · <a href="https://www.sarvam.ai/" target="_blank" rel="noopener noreferrer">Dictate</a> · <a href="https://www.sarvam.ai/" target="_blank" rel="noopener noreferrer">Embeddings</a> · <a href="https://www.sarvam.ai/" target="_blank" rel="noopener noreferrer">Mayura</a> · <a href="https://www.sarvam.ai/" target="_blank" rel="noopener noreferrer">Bulbul</a> · <a href="https://www.sarvam.ai/" target="_blank" rel="noopener noreferrer">Document AI</a></span>
     </footer>
   </div>
+  <dialog id="fam-add-place-dialog">
+    <form method="dialog" id="fam-add-place-form">
+      <div class="dialog-heading"><h2>Add a family place</h2><button type="button" id="fam-close-add-place" class="outline" aria-label="Close">×</button></div>
+      <p>Create a custom room for this family circle (saved on this device).</p>
+      <label for="fam-place-name">Place name</label>
+      <input id="fam-place-name" maxlength="40" placeholder="e.g. Nani’s Terrace, Amritsar" required>
+      <label for="fam-place-year" class="mt-6">Year or short note (optional)</label>
+      <input id="fam-place-year" maxlength="48" placeholder="e.g. 1970s summers · imagined layout">
+      <label for="fam-place-layout" class="mt-6">Visual layout (8 handcrafted scenes)</label>
+      <select id="fam-place-layout">
+        <option value="courtyard">Ancestral Courtyard</option>
+        <option value="terrace">Chhat · Rooftop Terrace</option>
+        <option value="kitchen">Rasoi · Family Kitchen</option>
+        <option value="veranda">Baithak · Living Room</option>
+        <option value="ghat">River Ghat &amp; Steps</option>
+        <option value="orchard">Bagh · Mango Orchard</option>
+        <option value="station">Railway Station</option>
+        <option value="lahore">Old Bazaar Lane</option>
+      </select>
+      <small id="fam-place-layout-hint">Tip: words like “terrace”, “kitchen”, “ghat”, “baithak”, or “orchard” auto-pick the matching room.</small>
+      <p id="fam-place-status" class="feedback" role="status"></p>
+      <div class="actions">
+        <button type="submit" class="primary">Add place</button>
+      </div>
+    </form>
+  </dialog>
   <script src="/supabase.js"></script>
   <script type="module" src="/family.js"></script>
 </body>

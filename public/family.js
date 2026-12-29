@@ -22,7 +22,19 @@ async function connectFamilyProject() {
 }
 const client = await connectFamilyProject();
 let activeSpokenAudio = null;
-const worldState = { mode: 'explore', scene: 'courtyard', era: 'twilight', reducedMotion: false, viewerColor: '#607e72', draft: [], saved: [], peers: [], destinations: [], selected: null, suggestion: null };
+const BUILTIN_FAMILY_DESTINATIONS = [
+  { id: 'courtyard', label: 'Courtyard', fullLabel: 'The ancestral home', layout: 'courtyard', year: 'Walk to the gate to visit Station.', custom: false },
+  { id: 'station', label: 'Station', fullLabel: 'Neighbourhood station', layout: 'station', year: 'Walk right for Shop, left for home.', custom: false },
+  { id: 'lahore', label: 'Shop', fullLabel: 'Fabric Shop', layout: 'lahore', year: 'Enter either gate for Courtyard or Rasoi.', custom: false },
+  { id: 'kitchen', label: 'Rasoi', fullLabel: 'Nani’s Rasoi · Kitchen', layout: 'kitchen', year: 'Bubbling chai & warm mornings.', custom: false },
+  { id: 'ghat', label: 'Ghat', fullLabel: 'River ghat · Evening aarti', layout: 'ghat', year: 'Click the boat to sail the river.', custom: false },
+  { id: 'terrace', label: 'Chhat', fullLabel: 'Chhat · Rooftop terrace', layout: 'terrace', year: 'String lights, evening breeze & stars.', custom: false },
+  { id: 'veranda', label: 'Baithak', fullLabel: 'Baithak · Living room', layout: 'veranda', year: 'Terrazzo floors, diwan & radio tunes.', custom: false },
+  { id: 'orchard', label: 'Bagh', fullLabel: 'Bagh · Mango orchard', layout: 'orchard', year: 'Mango shade & afternoon breezes.', custom: false },
+];
+const FAMILY_SCENE_TITLES = Object.fromEntries(BUILTIN_FAMILY_DESTINATIONS.map(d => [d.id, d.fullLabel]));
+const FAMILY_SCENE_NOTES = Object.fromEntries(BUILTIN_FAMILY_DESTINATIONS.map(d => [d.id, d.year]));
+const worldState = { mode: 'explore', scene: 'courtyard', era: 'twilight', reducedMotion: false, viewerColor: '#607e72', draft: [], saved: [], peers: [], destinations: [...BUILTIN_FAMILY_DESTINATIONS], selected: null, suggestion: null };
 const shell = initShell({
   pageId: 'family',
   isDemo: false,
@@ -306,7 +318,168 @@ const familyWorld = createWorld($('family-map'), () => ({ ...worldState, mode: $
   if (evidenceNearby) closeEvidence();
   $('nearby-memory').disabled = !nextId;
   $('nearby-memory').textContent = nextId ? 'Open nearby memory (E)' : 'Inspect nearby (E)';
-}, position => live.move(position), () => {}, () => !$('family-content').hidden);
+}, position => live.move(position), portal => {
+  const btn = $('fam-portal-btn');
+  if (!btn) return;
+  const key = portal ? `${portal.to || portal.action}:${portal.label}` : '';
+  if (btn.dataset.portalKey === key) return;
+  btn.dataset.portalKey = key;
+  if (portal) {
+    btn.textContent = portal.action === 'ride-boat'
+      ? `⛵ ${portal.label}`
+      : portal.action === 'dock-boat'
+        ? `⚓ ${portal.label}`
+        : `→ ${portal.label}`;
+    btn.onclick = () => {
+      if (portal.action === 'ride-boat' || portal.action === 'dock-boat') {
+        familyWorld.toggleBoatRide?.();
+      } else {
+        setFamilyScene(portal.to);
+      }
+    };
+    btn.hidden = false;
+  } else {
+    btn.hidden = true;
+  }
+}, () => !$('family-content').hidden);
+// Keep #fam-portal-btn inside .frame-hud-tr right before .frame-weather (matching homepage 1:1)
+(() => {
+  const portalBtn = $('fam-portal-btn');
+  const hudTr = document.querySelector('.fam-frame .frame-hud-tr');
+  if (portalBtn && hudTr && portalBtn.parentNode !== hudTr) {
+    hudTr.prepend(portalBtn);
+  }
+})();
+familyWorld.setPortalHandler?.(target => {
+  if (target === 'right-gate') setFamilyScene('kitchen');
+  else setFamilyScene(target);
+});
+
+function readCustomFamilyPlaces(familyId) {
+  if (!familyId) return [];
+  try {
+    const raw = JSON.parse(localStorage.getItem(`virasat_fam_places_${familyId}`) || '[]');
+    if (!Array.isArray(raw)) return [];
+    const validLayouts = new Set(BUILTIN_FAMILY_DESTINATIONS.map(d => d.layout));
+    return raw
+      .filter(p => p && typeof p.id === 'string' && typeof p.label === 'string' && validLayouts.has(p.layout))
+      .slice(0, 12)
+      .map(p => ({ id: p.id, label: p.label.slice(0, 40), fullLabel: p.label.slice(0, 40), layout: p.layout, year: String(p.year || '').slice(0, 48), custom: true }));
+  } catch {
+    return [];
+  }
+}
+function saveCustomFamilyPlaces(familyId, customPlaces) {
+  if (!familyId) return;
+  try { localStorage.setItem(`virasat_fam_places_${familyId}`, JSON.stringify(customPlaces)); } catch {}
+}
+function syncFamilyDestinations(familyId = $('families')?.value || '') {
+  const custom = readCustomFamilyPlaces(familyId);
+  worldState.destinations = [...BUILTIN_FAMILY_DESTINATIONS, ...custom];
+  if (!worldState.destinations.some(d => d.id === worldState.scene)) {
+    worldState.scene = 'courtyard';
+  }
+  renderFamilyDestinations();
+  updateFamilySceneHeader();
+}
+function updateFamilySceneHeader() {
+  const dest = worldState.destinations.find(d => d.id === worldState.scene) || BUILTIN_FAMILY_DESTINATIONS[0];
+  const titleEl = $('fam-stage-title');
+  const noteEl = $('fam-scene-note');
+  if (titleEl) titleEl.textContent = FAMILY_SCENE_TITLES[dest.id] || dest.fullLabel || dest.label;
+  if (noteEl) noteEl.textContent = FAMILY_SCENE_NOTES[dest.id] || dest.year || 'Custom family room.';
+}
+function setFamilyScene(next) {
+  const dest = worldState.destinations.find(d => d.id === next);
+  if (!dest) return;
+  worldState.scene = next;
+  if (evidenceNearby) closeEvidence();
+  renderFamilyDestinations();
+  updateFamilySceneHeader();
+  $('family-map')?.focus();
+}
+function renderFamilyDestinations() {
+  const host = $('fam-destinations');
+  if (!host) return;
+  const familyId = $('families')?.value || '';
+  host.replaceChildren(...worldState.destinations.map(d => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'dest-btn';
+    b.textContent = d.label;
+    b.title = d.year ? `${d.fullLabel || d.label} (${d.year})` : (d.fullLabel || d.label);
+    if (d.id === worldState.scene) b.setAttribute('aria-current', 'page');
+    b.addEventListener('click', () => setFamilyScene(d.id));
+    if (!d.custom) return b;
+    const wrap = document.createElement('span');
+    wrap.className = 'dest-pill-wrap';
+    if (d.id === worldState.scene) wrap.dataset.active = 'true';
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'dest-del';
+    del.textContent = '×';
+    del.title = `Delete ${d.label}`;
+    del.setAttribute('aria-label', `Delete ${d.label}`);
+    del.addEventListener('click', e => {
+      e.stopPropagation();
+      const remaining = readCustomFamilyPlaces(familyId).filter(p => p.id !== d.id);
+      saveCustomFamilyPlaces(familyId, remaining);
+      if (worldState.scene === d.id) worldState.scene = 'courtyard';
+      syncFamilyDestinations(familyId);
+      status(`Removed “${d.label}”.`);
+    });
+    wrap.append(b, del);
+    return wrap;
+  }));
+}
+function guessFamilyPlaceLayout(name) {
+  const s = String(name || '').toLowerCase();
+  if (/\b(chhat|terrace|roof|rooftop|barsati|patang|kite)\b/.test(s)) return 'terrace';
+  if (/\b(rasoi|kitchen|chai|stove|chulha|cook|bakers|bakery)\b/.test(s)) return 'kitchen';
+  if (/\b(ghat|river|lake|pond|nadi|ganga|banaras|varanasi|haridwar|boat)\b/.test(s)) return 'ghat';
+  if (/\b(baithak|living|room|hall|parlour|parlor|study|library|drawing|salon)\b/.test(s)) return 'veranda';
+  if (/\b(bagh|orchard|farm|garden|khet|field|village|grove|mango|park)\b/.test(s)) return 'orchard';
+  if (/\b(station|train|rail|platform|junction)\b/.test(s)) return 'station';
+  if (/\b(bazaar|market|shop|lane|gali|lahore|chandni|chowk|fabric)\b/.test(s)) return 'lahore';
+  return '';
+}
+$('fam-place-name')?.addEventListener('input', () => {
+  const guessed = guessFamilyPlaceLayout($('fam-place-name').value);
+  if (guessed && $('fam-place-layout')) $('fam-place-layout').value = guessed;
+});
+const famAddPlaceDialog = $('fam-add-place-dialog');
+$('fam-add-place-btn')?.addEventListener('click', () => {
+  if (!famAddPlaceDialog) return;
+  if ($('fam-place-status')) $('fam-place-status').textContent = '';
+  if (!famAddPlaceDialog.open) famAddPlaceDialog.showModal();
+  $('fam-place-name')?.focus();
+});
+$('fam-close-add-place')?.addEventListener('click', () => famAddPlaceDialog?.close());
+$('fam-add-place-form')?.addEventListener('submit', e => {
+  e.preventDefault();
+  const familyId = $('families')?.value || '';
+  const label = $('fam-place-name')?.value.trim() || '';
+  const year = $('fam-place-year')?.value.trim() || '';
+  const layout = $('fam-place-layout')?.value || 'courtyard';
+  if (!familyId) {
+    if ($('fam-place-status')) $('fam-place-status').textContent = 'Join or create a family first.';
+    return;
+  }
+  if (!label) {
+    if ($('fam-place-status')) $('fam-place-status').textContent = 'Enter a name for this place.';
+    return;
+  }
+  const existing = readCustomFamilyPlaces(familyId);
+  const id = `fam-place-${Date.now().toString(36)}`;
+  existing.push({ id, label, year, layout });
+  saveCustomFamilyPlaces(familyId, existing);
+  $('fam-place-name').value = '';
+  $('fam-place-year').value = '';
+  famAddPlaceDialog?.close();
+  syncFamilyDestinations(familyId);
+  setFamilyScene(id);
+  status(`Added “${label}” to your family rooms.`);
+});
 const status = message => { $('status').textContent = message; };
 const run = fn => async event => { event?.preventDefault(); try { await fn(event); } catch (error) { status(error.message || 'Something went wrong.'); } };
 const checked = ({ data, error }) => { if (error) throw error; return data; };
@@ -666,12 +839,13 @@ function rememberFamilyLocation() {
   syncFamilyBack();
 }
 function syncFamilyNavPills() {
-  const activeKey = famDrawerOpen ? familyTab : 'courtyard';
-  document.querySelectorAll('[data-fam-pill]').forEach(btn => {
-    const isActive = btn.dataset.famPill === activeKey;
-    if (isActive) btn.setAttribute('aria-current', 'page');
+  document.querySelectorAll('#family-sidebar-tools [data-ftab-jump]').forEach(btn => {
+    const isActive = famDrawerOpen && btn.dataset.ftabJump === familyTab;
+    if (isActive) btn.setAttribute('aria-current', 'true');
     else btn.removeAttribute('aria-current');
   });
+  const inboxBtn = $('family-inbox-open');
+  if (inboxBtn) inboxBtn.setAttribute('aria-pressed', String(famDrawerOpen && familyTab === 'inbox'));
   const quickBtn = $('fam-quick-tools');
   if (quickBtn) {
     quickBtn.setAttribute('aria-expanded', String(famDrawerOpen));
@@ -781,7 +955,9 @@ async function familyBack() {
   } else if (previous.kind === 'tab') {
     closeEvidence(); familyLocation = null; selectFamilyTab(previous.tab, true, false);
     $('family-drawer').scrollTop = previous.scrollTop;
-    $('ftab-' + previous.tab).focus({ preventScroll: true });
+    const targetTab = $('ftab-' + previous.tab);
+    if (targetTab && !$('family-tabs').hidden) targetTab.focus({ preventScroll: true });
+    else $('fpanel-' + previous.tab)?.focus({ preventScroll: true });
   } else {
     try { await openFamilyLocation(previous, false); }
     catch (error) { familyLocation = null; closeEvidence(); $('family-map').focus(); throw error; }
@@ -861,12 +1037,15 @@ document.querySelector('[role="tablist"]').addEventListener('keydown', event => 
 document.querySelectorAll('[data-ftab-jump]').forEach(btn => btn.addEventListener('click', () => {
   selectFamilyTab(btn.dataset.ftabJump);
   const targetId = { voice: 'voice-record', text: 'memory', photo: 'photo-file' }[btn.dataset.memoryFocus];
-  if (!targetId) $('ftab-' + btn.dataset.ftabJump).focus();
+  if (!targetId) {
+    const tabBtn = $('ftab-' + btn.dataset.ftabJump);
+    if (tabBtn && !$('family-tabs').hidden) tabBtn.focus();
+    else $('fpanel-' + btn.dataset.ftabJump)?.focus({ preventScroll: true });
+  }
   if (targetId) $(targetId)?.focus();
   if (btn.dataset.memoryFocus === 'voice') $('voice-record').click();
   if (btn.closest('#family-sidebar-tools')) {
     if (!$('nav-menu-drawer').classList.contains('nav-docked')) shell.closeNavMenu({ restoreFocus: false });
-    document.querySelector(`.fam-tab[data-ftab="${btn.dataset.ftabJump}"]`)?.focus();
   }
 }));
 $('memories').addEventListener('change', event => { if (event.target.classList?.contains('investigation-source')) updateSelectedSourcesSummary(); });
@@ -1049,6 +1228,9 @@ function clearFamilyContext() {
 }
 function clearCurrentFamily() {
   activeFamilyId = '';
+  worldState.scene = 'courtyard';
+  worldState.destinations = [...BUILTIN_FAMILY_DESTINATIONS];
+  $('fam-destinations')?.replaceChildren();
   $('families').replaceChildren();
   clearFamilyContext();
   $('family-name').value = ''; $('invite-code').value = '';
@@ -1121,6 +1303,7 @@ async function refreshFamilies({ followQuestionLink = false } = {}) {
   else {
     setFamilyDrawerOpen(false);
     const familyId = activeFamilyId;
+    syncFamilyDestinations(familyId);
     const loaded = await loadFamilyContext(familyId, currentUser);
     if (loaded && target?.familyId === familyId && linkedQuestionId() === target.id && user?.id === currentUser) {
       await openFamilyLocation(target);
@@ -1431,10 +1614,8 @@ $('create-family').onsubmit = run(async () => { const id = checked(await client.
 $('join-family').onsubmit = run(async () => { const id = checked(await client.rpc('virasat_accept_invitation', { invite_token: $('invite-code').value.trim() })); $('invite-code').value = ''; await switchFamily(id, true); status('You joined the family.'); });
 function updateFamilyTools(hasFamily) {
   for (const tab of ['memories', 'add', 'investigate']) $('ftab-' + tab).hidden = !hasFamily;
-  for (const key of ['courtyard', 'memories', 'investigate']) {
-    document.querySelectorAll(`[data-fam-pill="${key}"]`).forEach(el => { el.hidden = !hasFamily; });
-  }
-  document.querySelectorAll('.fam-nav-bar .add-place-btn').forEach(el => { el.hidden = !hasFamily; });
+  if ($('fam-destinations')) $('fam-destinations').hidden = !hasFamily;
+  if ($('fam-add-place-btn')) $('fam-add-place-btn').hidden = !hasFamily;
   $('family-rail').hidden = !hasFamily;
   document.body.classList.toggle('has-family-rail', hasFamily);
   $('family-search').disabled = !hasFamily;
@@ -1479,6 +1660,7 @@ async function switchFamily(nextFamily, newlyJoined = false) {
   }
   $('family-sidebar-tools').hidden = false;
   updateFamilyTools(true);
+  syncFamilyDestinations(nextFamily);
   return loadFamilyContext(nextFamily, actor);
 }
 $('families').onchange = run(async () => { await switchFamily($('families').value); });

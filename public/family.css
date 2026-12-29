@@ -221,6 +221,41 @@
   padding: 0 13px;
   border-radius: 999px;
 }
+.fam-nav-pills:empty {
+  display: none;
+}
+.fam-frame .portal-pill {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  z-index: 6;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffd670, #f09c24);
+  color: var(--accent-ink);
+  border: 1px solid #d98a18;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: var(--shadow-card);
+}
+.fam-frame .frame-hud-tr .portal-pill {
+  position: static;
+}
+:root[data-era="1940s"] .fam-frame .portal-pill {
+  background: linear-gradient(180deg, #ffffff 0%, #cfcfcf 100%);
+  border-color: #9e9e9e;
+  color: #111111;
+}
+#family-sidebar-tools .dest-btn[aria-current="true"] {
+  background: var(--gold-soft);
+  color: var(--gold-text);
+  border-color: var(--line-gold);
+}
+.fam-inbox-btn[aria-pressed="true"] {
+  background: var(--gold-soft);
+  border-color: var(--line-gold);
+  color: var(--gold-text);
+}
 
 .fam-layout[data-drawer-open="false"] .fam-hero-stage {
   max-width: min(960px, calc((100vh - 220px) * 400 / 272));
