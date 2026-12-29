@@ -1296,7 +1296,7 @@ function renderInvites() {
     const fullUrl = `${location.origin}/invite/${encodeURIComponent(i.token)}`;
     box.innerHTML = `<h4>${escapeHtml(i.question)}</h4>
       <small>Asked by ${escapeHtml(i.ownerName)} · ${i.replies.length} ${i.replies.length === 1 ? 'reply' : 'replies'}</small>
-      <a class="invite-link" href="${escapeHtml(fullUrl)}" target="_blank" rel="noreferrer">${escapeHtml(fullUrl)}</a>`;
+      <a class="invite-link" href="${escapeHtml(fullUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(fullUrl)}</a>`;
     const btnRow = document.createElement('div');
     btnRow.className = 'vote-row';
     const copyBtn = document.createElement('button');
@@ -1312,7 +1312,7 @@ function renderInvites() {
     openBtn.className = 'mini';
     openBtn.href = fullUrl;
     openBtn.target = '_blank';
-    openBtn.rel = 'noreferrer';
+    openBtn.rel = 'noopener noreferrer';
     openBtn.textContent = 'Open invite ↗';
     openBtn.addEventListener('click', () => {
       journey.invite = true;

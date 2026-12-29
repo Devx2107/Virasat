@@ -159,6 +159,27 @@ function familyProjectConfig() {
 }
 const familyConfig = familyProjectConfig();
 const { supabaseUrl, publishableKey: supabasePublishableKey } = familyConfig ?? {};
+const extraConnectOrigin = (() => {
+  if (!supabaseUrl) return '';
+  try {
+    const u = new URL(supabaseUrl);
+    if (u.hostname.endsWith('.supabase.co')) return '';
+    return ` ${u.origin} ${u.origin.replace(/^http/, 'ws')}`;
+  } catch { return ''; }
+})();
+const cspHeader = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob: https://*.supabase.co" + (supabaseUrl && !supabaseUrl.includes('.supabase.co') ? ` ${supabaseUrl}` : ''),
+  "media-src 'self' blob: data: https://*.supabase.co" + (supabaseUrl && !supabaseUrl.includes('.supabase.co') ? ` ${supabaseUrl}` : ''),
+  "connect-src 'self' ws: wss: https://*.supabase.co wss://*.supabase.co" + extraConnectOrigin,
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+].join('; ');
 
 const store = new VirasatStore();
 await store.init();
@@ -204,10 +225,12 @@ function classifyStoreError(error) {
 
 const securityHeaders = {
   'X-Content-Type-Options': 'nosniff',
+  'X-DNS-Prefetch-Control': 'off',
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
   'Cross-Origin-Opener-Policy': 'same-origin',
   'Permissions-Policy': 'geolocation=(), camera=(), usb=(), payment=()',
+  'Content-Security-Policy': cspHeader,
   ...(!isLoopback ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' } : {}),
 };
 
@@ -222,7 +245,7 @@ function httpErrorMessage(service, status) {
 
 function send(response, status, data, extraHeaders = {}) {
   response.writeHead(status, {
-    'Content-Type': 'application/json',
+    'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     ...securityHeaders,
     ...extraHeaders,
@@ -474,6 +497,9 @@ const server = createServer(async (request, response) => {
       return send(response, 200, info);
     }
     if (request.method === 'DELETE' && inviteManageMatch && sameOrigin(request)) {
+      if (!checkRateLimit(request, 'write', Math.max(45, rateLimitPerMin * 3))) {
+        return send(response, 429, { error: 'Too many requests. Please wait a minute and try again.' }, { 'Retry-After': '60' });
+      }
       const receipt = url.searchParams.get('receipt') || '';
       const res = await store.withdrawReplyByReceipt(inviteManageMatch[1], inviteManageMatch[2], receipt);
       if (!res) return send(response, 404, { error: 'Reply receipt not found or invalid.' });
@@ -518,6 +544,9 @@ const server = createServer(async (request, response) => {
     const isSarvamCall = sarvamRoutes.has(url.pathname) || /^\/api\/invite\/[a-z0-9-]+\/interview$/i.test(url.pathname);
     if (isSarvamCall && !checkRateLimit(request)) {
       return send(response, 429, { error: 'Too many AI requests. Please wait a minute and try again.' }, { 'Retry-After': '60' });
+    }
+    if (!isSarvamCall && !checkRateLimit(request, 'write', Math.max(45, rateLimitPerMin * 3))) {
+      return send(response, 429, { error: 'Too many requests. Please wait a minute and try again.' }, { 'Retry-After': '60' });
     }
 
     const largeRoute = ['/api/memories', '/api/photos', '/api/stories/account', '/api/capsules', '/api/documents/parse', '/api/dictate', '/api/family/transcribe'].includes(url.pathname) || url.pathname.endsWith('/reply');
@@ -631,6 +660,7 @@ const server = createServer(async (request, response) => {
       let audioId = null;
       let photoFileName = null;
       let mem = null;
+      let photoLinked = false;
       try {
         if (body.audioBase64) audioId = await store.saveAudio(body.audioBase64, body.audioMime || 'audio/wav');
         if (body.photoBase64) photoFileName = await store.savePhoto(body.photoBase64, body.photoMime || 'image/jpeg');
@@ -656,14 +686,13 @@ const server = createServer(async (request, response) => {
             linkedMemoryId: mem.id,
             fileName: photoFileName,
           });
+          photoLinked = true;
         }
         broadcastWorld();
         return send(response, 201, { memory: mem, world: store.snapshotFor(viewerId) });
       } catch (error) {
-        if (!mem) {
-          if (audioId) await store.deleteMedia('audio', audioId);
-          if (photoFileName) await store.deleteMedia('photo', photoFileName);
-        }
+        if (!mem && audioId) await store.deleteMedia('audio', audioId);
+        if (photoFileName && !photoLinked) await store.deleteMedia('photo', photoFileName);
         return send(response, classifyStoreError(error), { error: error.message });
       }
     }
@@ -1434,10 +1463,13 @@ Return ONLY valid JSON: { "grid": ["............", ...] }`;
       const status = Number.isInteger(error?.status) && error.status >= 400 && error.status < 500
         ? error.status
         : error instanceof SyntaxError ? 400 : 502;
+      const isInternalFs = typeof error?.code === 'string' && /^(ENOENT|EACCES|EPERM|EISDIR|EBUSY|ENOSPC)$/.test(error.code);
       send(response, status, {
         error: error.name === 'TimeoutError'
           ? 'Request timed out. Your draft is still available.'
-          : error.message || 'Could not process this request.',
+          : isInternalFs
+            ? 'Resource could not be processed right now.'
+            : (error.message || 'Could not process this request.'),
       });
     }
   }
@@ -1575,6 +1607,33 @@ listenSockets.on('connection', client => {
       upstream.send(JSON.stringify({ event: 'end' }));
     }
   });
+});
+
+// Slowloris / stalled-connection protections
+server.headersTimeout = 15_000;
+server.requestTimeout = 45_000;
+server.keepAliveTimeout = 65_000;
+server.maxHeadersCount = 64;
+
+let shuttingDown = false;
+function gracefulShutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`Received ${signal}; shutting down gracefully…`);
+  for (const ws of [...worldSockets.clients, ...listenSockets.clients]) {
+    try { ws.close(1001, 'Server restarting'); } catch {}
+  }
+  const timer = setTimeout(() => process.exit(0), 5000);
+  timer.unref();
+  server.close(() => {
+    clearTimeout(timer);
+    process.exit(0);
+  });
+}
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('unhandledRejection', err => {
+  console.error('Unhandled rejection:', err?.message || err);
 });
 
 server.listen(port, host, () => console.log(`Virasat is ready at http://${host}:${port}/ (hosted=${!isLoopback}, keyEdit=${allowRuntimeKeyEdit}, rateLimit=${rateLimitPerMin}/min)`));

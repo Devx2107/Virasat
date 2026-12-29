@@ -169,10 +169,10 @@ function renderStories() {
         showToast(`Invite link ready: ${d.link}`);
         inviteOut.hidden = false;
         inviteOut.innerHTML = `<small><strong>Private invitation link ready:</strong></small>
-          <a class="invite-link" href="${escapeHtml(fullUrl)}" target="_blank" rel="noreferrer">${escapeHtml(fullUrl)}</a>
+          <a class="invite-link" href="${escapeHtml(fullUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(fullUrl)}</a>
           <div class="vote-row">
             <button type="button" class="mini" data-copy-inv>Copy link</button>
-            <a class="mini" href="${escapeHtml(fullUrl)}" target="_blank" rel="noreferrer">Open invite ↗</a>
+            <a class="mini" href="${escapeHtml(fullUrl)}" target="_blank" rel="noopener noreferrer">Open invite ↗</a>
           </div>`;
         inviteOut.querySelector('[data-copy-inv]')?.addEventListener('click', () => {
           navigator.clipboard?.writeText(fullUrl).then(() => showToast('Invitation link copied.')).catch(() => showToast(fullUrl));

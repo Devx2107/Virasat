@@ -349,3 +349,24 @@ test('POST /api/dadi rejects non-object JSON, sanitizes untrusted route, and set
     await srv.stop();
   }
 });
+
+test('CSP, X-DNS-Prefetch-Control, and UTF-8 JSON charset headers are enforced', async () => {
+  const srv = await startServer({ SARVAM_API_KEY: '', GROQ_API_KEY: '' });
+  try {
+    const htmlRes = await fetch(`${srv.base}/`);
+    assert.equal(htmlRes.status, 200);
+    const csp = htmlRes.headers.get('content-security-policy') || '';
+    assert.ok(csp.includes("default-src 'self'"));
+    assert.ok(csp.includes("script-src 'self'"));
+    assert.ok(csp.includes("object-src 'none'"));
+    assert.ok(csp.includes("frame-ancestors 'none'"));
+    assert.equal(htmlRes.headers.get('x-dns-prefetch-control'), 'off');
+
+    const healthRes = await fetch(`${srv.base}/api/health`);
+    assert.equal(healthRes.status, 200);
+    assert.ok((healthRes.headers.get('content-type') || '').includes('charset=utf-8'));
+    assert.ok((healthRes.headers.get('content-security-policy') || '').includes("default-src 'self'"));
+  } finally {
+    await srv.stop();
+  }
+});
