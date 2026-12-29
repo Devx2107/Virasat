@@ -111,6 +111,8 @@ const pages = {
 };
 
 let key = process.env.SARVAM_API_KEY || '';
+const groqKey = process.env.GROQ_API_KEY || '';
+const groqModel = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
 
 function familyProjectConfig() {
   const url = process.env.SUPABASE_URL?.trim();
@@ -927,42 +929,61 @@ const server = createServer(async (request, response) => {
       }
     }
     if (url.pathname === '/api/dadi') {
-      const msg = String(body.message || '').trim().slice(0, 240);
+      const msg = String(body.message || '').trim().slice(0, 280);
       if (!msg) return send(response, 400, { error: 'Ask Dadi a question first.' });
-      if (!key) {
-        return send(response, 200, {
-          reply: 'Beta, I’m in quiet mode right now. Ask me about walking, recording memories, Stories, Capsules, Gather, or themes — or try saying "chai"!',
-          offline: true,
-        });
+      const page = String(body.page || '/').trim().slice(0, 40);
+      const history = Array.isArray(body.history)
+        ? body.history
+          .filter(h => h && (h.role === 'user' || h.role === 'assistant') && typeof h.content === 'string')
+          .slice(-6)
+          .map(h => ({ role: h.role, content: h.content.trim().slice(0, 280) }))
+        : [];
+      const systemPrompt = [
+        'You are Dadi Ji, a warm, witty, affectionate elderly Indian grandmother guiding visitors inside Virasat, a pixel-art family memory museum.',
+        'Never invent private family secrets, dates, or names. Answer in 1 to 2 short natural sentences in warm English with light Hinglish ("beta", "arre").',
+        `The visitor is currently viewing route: ${page}.`,
+        'Virasat pages & features: / (courtyard walk via click/tap or WASD/Arrows, press E to listen, 8 room layouts, Open Studio, Record memory in 10 Indian languages via Sarvam), /gather (consent-first bonfire voice, animated firepit, 60s rewind, private 1:1 call dock that persists bottom-right, 7-day AI curation), /stories (multi-account perspectives, filter/sort toolbar, compare with Sarvam 105B + Prism, Document AI letter scanner), /capsules (time locks + Memory Guardian), /family (private real-account courtyard with Supabase), and Themes (Twilight, 1940s, Sunlit).',
+      ].join(' ');
+      const messages = [{ role: 'system', content: systemPrompt }, ...history, { role: 'user', content: msg }];
+
+      // 1) Primary: Sarvam 105B
+      if (key) {
+        try {
+          const dRes = await fetch(base + '/v2/chat/completions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'api-subscription-key': key },
+            signal: AbortSignal.any([AbortSignal.timeout(10000), responseSignal(response)]),
+            body: JSON.stringify({ model: 'sarvam-105b-conversations', max_tokens: 150, temperature: 0.45, messages }),
+          });
+          if (dRes.ok) {
+            const dj = await dRes.json();
+            const reply = String(dj.choices?.[0]?.message?.content || '').trim().slice(0, 380);
+            if (reply) return send(response, 200, { reply, provider: 'sarvam' });
+          }
+        } catch { /* fall through to optional Groq fallback */ }
       }
-      try {
-        const dRes = await fetch(base + '/v2/chat/completions', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'api-subscription-key': key },
-          signal: AbortSignal.any([AbortSignal.timeout(10000), responseSignal(response)]),
-          body: JSON.stringify({
-            model: 'sarvam-105b-conversations',
-            max_tokens: 140,
-            temperature: 0.45,
-            messages: [
-              {
-                role: 'system',
-                content: 'You are Dadi Ji, a warm, affectionate elderly Indian grandmother guiding visitors inside Virasat, a pixel-art family memory museum. Never invent private family secrets, dates, or names. Answer in 1 to 2 short gentle sentences in warm English with light Hinglish ("beta", "arre"). Virasat features: courtyard exploration (click/tap or WASD/Arrows, press E to listen), Record memory (10 Indian languages via Sarvam), Gather bonfire (consent-first calls + rewind + private call dock), Stories & perspectives (compare with 105B/Prism, scan letters with Document AI), Time capsules (Memory Guardian), Family space (private real accounts), and Themes (Twilight, 1940s, Sunlit).',
-              },
-              { role: 'user', content: msg },
-            ],
-          }),
-        });
-        if (!dRes.ok) throw new Error('Sarvam unavailable');
-        const dj = await dRes.json();
-        const reply = String(dj.choices?.[0]?.message?.content || '').trim().slice(0, 360);
-        return send(response, 200, { reply: reply || 'Namaste beta! Tell me what you’d like to explore.' });
-      } catch {
-        return send(response, 200, {
-          reply: 'My spectacles fogged up for a second, beta! Ask me about walking, Stories, Capsules, Gather, or recording a memory.',
-          offline: true,
-        });
+
+      // 2) Optional fallback: Groq (when GROQ_API_KEY is configured in .env)
+      if (groqKey) {
+        try {
+          const gRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${groqKey}` },
+            signal: AbortSignal.any([AbortSignal.timeout(10000), responseSignal(response)]),
+            body: JSON.stringify({ model: groqModel, max_tokens: 150, temperature: 0.5, messages }),
+          });
+          if (gRes.ok) {
+            const gj = await gRes.json();
+            const reply = String(gj.choices?.[0]?.message?.content || '').trim().slice(0, 380);
+            if (reply) return send(response, 200, { reply, provider: 'groq' });
+          }
+        } catch { /* fall through to warm offline reply */ }
       }
+
+      return send(response, 200, {
+        reply: 'My spectacles fogged up for a second, beta! Ask me what you can do on this page, about Stories, Capsules, Gather, languages — or try saying "chai"!',
+        offline: true,
+      });
     }
     if (url.pathname === '/api/gathering/suggest') {
       if (!store.data.gathering?.aiGuide) {

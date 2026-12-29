@@ -441,9 +441,34 @@ function matchEasterEggOrOfflineReply(rawText) {
       reply: 'Use the Theme dropdown at the top right for Twilight, 1940s sepia, or warm Sunlit daylight — and toggle ✨ or 🔊 beside it anytime.',
     };
   }
+  if (/\b(this page|here|what can i do|where am i)\b/.test(text)) {
+    const p = location.pathname;
+    if (p === '/gather') return { reply: 'You’re at the bonfire! You can unmute, grant consent, try 60s Memory rewind, start a private 1:1 call (stays bottom-right!), or approve 7-day AI curation drafts.' };
+    if (p === '/stories') return { reply: 'You’re in Stories & perspectives — compare accounts side by side, filter disputed stories, listen or translate in 10 languages, add your voice, or scan old letters!' };
+    if (p === '/capsules') return { reply: 'You’re in Time capsules! Tap "+ Seal a capsule" to lock a letter for a future date, birthday, or milestone confirmed by a Memory Guardian.' };
+    if (p === '/family') return { reply: 'This is your private real-account Family space — completely separate from the fictional demo museum.' };
+    return { reply: 'You’re in the Courtyard! Walk with click/tap or WASD, press E near a clue, switch rooms from the top bar, or open Studio to record a memory.' };
+  }
+  if (/\b(language|hindi|tamil|bengali|marathi|telugu|punjabi|gujarati|kannada|malayalam|odia|hinglish)\b/.test(text)) {
+    return { reply: 'We speak 10 Indian languages beta — Hindi, English, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi, and Odia via Sarvam Saaras, Mayura, and Bulbul!' };
+  }
+  if (/\b(privacy|safe|private|who can see|audience|consent)\b/.test(text)) {
+    return { reply: 'Nobody hears your memories unless you choose their audience. Calls always start muted with consent off, and private drafts stay only with you.' };
+  }
+  if (/\b(thank|thanks|shukriya|dhanyavad)\b/.test(text)) {
+    return { reply: 'Khush raho, beta! Anytime you want to sit by the courtyard fire, I’m right here.', celebrate: true };
+  }
+  if (/\b(story|proverb|wisdom|advice|quote)\b/.test(text)) {
+    const proverbs = [
+      'A house becomes a home the day someone remembers where the tea tins used to be.',
+      'We don’t keep memories to win arguments, beta — we keep them so every voice still has a chair.',
+      'Old photographs show who stood together; old voices show why they were laughing.',
+    ];
+    return { reply: proverbs[Math.floor(Math.random() * proverbs.length)] };
+  }
   if (/\b(hello|hi|hey|hii|yo|sup|help)\b/.test(text)) {
     return {
-      reply: 'Namaste beta! Ask me how to walk, record a memory, compare stories, seal a capsule, or try saying "chai" or "achaar"…',
+      reply: 'Namaste beta! Ask me what you can do on this page, how to record a memory, or try saying "chai", "achaar", or "wisdom"…',
     };
   }
 
@@ -460,6 +485,7 @@ export function initDadi({ getEra, isReducedMotion } = {}) {
   let rapidClicks = [];
   let busy = false;
   let blessed = readBlessed();
+  const chatHistory = [];
 
   const root = document.createElement('div');
   root.id = 'dadi-widget';
@@ -552,7 +578,7 @@ export function initDadi({ getEra, isReducedMotion } = {}) {
       panel.classList.remove('is-open');
       window.setTimeout(() => {
         if (!isOpen) panel.hidden = true;
-      }, 220);
+      }, 320);
     }
   }
 
@@ -588,43 +614,66 @@ export function initDadi({ getEra, isReducedMotion } = {}) {
     lookY = dy > 30 ? 1 : 0;
   }, { passive: true });
 
+  function showTyping() {
+    const typing = document.createElement('div');
+    typing.className = 'dadi-msg dadi-msg-dadi is-typing';
+    typing.setAttribute('aria-label', 'Dadi Ji is typing');
+    typing.innerHTML = '<span class="dadi-dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+    messagesEl.appendChild(typing);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    return typing;
+  }
+
+  function wait(ms) {
+    return new Promise(resolve => window.setTimeout(resolve, ms));
+  }
+
   async function askDadi(question) {
     const q = String(question || '').trim();
     if (!q || busy) return;
     addMessage('user', q);
     if (input) input.value = '';
-
-    const local = matchEasterEggOrOfflineReply(q);
-    if (local) {
-      if (local.celebrate) triggerCelebrate(4500);
-      addMessage('dadi', local.reply);
-      return;
-    }
-
     busy = true;
     sendBtn.disabled = true;
-    const typing = document.createElement('div');
-    typing.className = 'dadi-msg dadi-msg-dadi is-typing';
-    typing.textContent = 'Dadi is thinking…';
-    messagesEl.appendChild(typing);
-    messagesEl.scrollTop = messagesEl.scrollHeight;
+
+    const typing = showTyping();
+    const reduced = typeof isReducedMotion === 'function' && isReducedMotion();
+    const minPause = reduced ? 120 : (780 + Math.min(360, q.length * 10));
+    const startedAt = Date.now();
+
+    const finishReply = async (reply, celebrate = false) => {
+      const remaining = minPause - (Date.now() - startedAt);
+      if (remaining > 0) await wait(remaining);
+      typing.remove();
+      if (celebrate) triggerCelebrate(4500);
+      addMessage('dadi', reply);
+      chatHistory.push({ role: 'user', content: q }, { role: 'assistant', content: reply });
+      if (chatHistory.length > 10) chatHistory.splice(0, chatHistory.length - 10);
+    };
 
     try {
+      const local = matchEasterEggOrOfflineReply(q);
+      if (local) {
+        await finishReply(local.reply, Boolean(local.celebrate));
+        return;
+      }
+
       const r = await fetch('/api/dadi', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: q }),
+        body: JSON.stringify({
+          message: q,
+          page: location.pathname,
+          history: chatHistory.slice(-6),
+        }),
       });
       const data = await r.json().catch(() => ({}));
-      typing.remove();
-      if (r.ok && data.reply) {
-        addMessage('dadi', data.reply);
-      } else {
-        addMessage('dadi', 'Beta, ask me about walking, recording memories, Stories, Capsules, Gather, or themes — I’m always right here.');
-      }
+      const reply = (r.ok && data.reply)
+        ? data.reply
+        : 'Beta, ask me about this page, recording memories, Stories, Capsules, Gather, or themes — or say "namaste".';
+      await finishReply(reply, false);
     } catch {
-      typing.remove();
-      addMessage('dadi', 'The courtyard signal flickered, beta. Try asking about walking, Stories, Capsules, or say "namaste".');
+      await finishReply('The courtyard signal flickered, beta. Try asking about this page, Stories, Capsules, or say "namaste".', false);
     } finally {
       busy = false;
       sendBtn.disabled = false;

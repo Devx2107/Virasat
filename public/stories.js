@@ -76,11 +76,20 @@ function renderStories() {
   const storiesWrap = $('stories-list');
   if (!storiesWrap) return;
 
+  const matchesFilter = (s, f) => {
+    if (f === 'open') return s.theoryState !== 'endorsed';
+    if (f === 'disputed') return Boolean(s.theoryState === 'disputed' || (s.voteCounts?.dispute || 0) > 0 || /disput/i.test(s.title || ''));
+    if (f === 'audio') return (s.accounts || []).some(a => Boolean(a.audioUrl));
+    return true;
+  };
+  for (const f of ['all', 'open', 'disputed', 'audio']) {
+    const badge = document.querySelector(`[data-count-for="${f}"]`);
+    if (badge) badge.textContent = String(list.filter(s => matchesFilter(s, f)).length);
+  }
+
   const q = storyQuery.trim().toLowerCase();
   let filtered = list.filter(s => {
-    if (storyFilter === 'open' && s.theoryState === 'endorsed') return false;
-    if (storyFilter === 'disputed' && !(s.theoryState === 'disputed' || (s.voteCounts?.dispute || 0) > 0 || /disput/i.test(s.title || ''))) return false;
-    if (storyFilter === 'audio' && !(s.accounts || []).some(a => Boolean(a.audioUrl))) return false;
+    if (!matchesFilter(s, storyFilter)) return false;
     if (q) {
       const hay = [
         s.title,
