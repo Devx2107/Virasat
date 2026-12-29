@@ -929,6 +929,53 @@ a:hover { text-decoration: underline; }
   box-shadow: none;
 }
 
+/* Highlighted mini-game link in left sidebar */
+.nav-drawer-links .dest-btn[data-nav="verandah-dash"] {
+  margin-top: 6px;
+  justify-content: space-between;
+  background: linear-gradient(135deg, var(--gold-soft) 0%, var(--teal-soft) 100%);
+  border: 1px solid var(--line-gold);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: 0 3px 12px var(--gold-glow);
+}
+.nav-drawer-links .dest-btn[data-nav="verandah-dash"]::after {
+  content: "PLAY";
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffd97a 0%, #ef9a20 100%);
+  color: var(--accent-ink);
+  font: 700 9.5px/1.1 var(--mono);
+  letter-spacing: 0.08em;
+}
+.nav-drawer-links .dest-btn[data-nav="verandah-dash"]:hover {
+  background: linear-gradient(135deg, rgba(244, 174, 56, 0.28) 0%, var(--teal-soft) 100%);
+  border-color: var(--gold);
+  transform: translateX(2px);
+}
+.nav-drawer-links .dest-btn[data-nav="verandah-dash"][aria-current="page"] {
+  background: linear-gradient(180deg, #ffd97a 0%, #ef9a20 100%);
+  border-color: #d48312;
+  color: var(--accent-ink);
+}
+.nav-drawer-links .dest-btn[data-nav="verandah-dash"][aria-current="page"]::after {
+  background: rgba(26, 18, 8, 0.16);
+  color: var(--accent-ink);
+}
+:root[data-era="1940s"] .nav-drawer-links .dest-btn[data-nav="verandah-dash"]::after {
+  background: linear-gradient(180deg, #ffffff 0%, #cfcfcf 100%);
+  color: #111111;
+}
+:root[data-era="1940s"] .nav-drawer-links .dest-btn[data-nav="verandah-dash"][aria-current="page"] {
+  background: linear-gradient(180deg, #ffffff 0%, #cfcfcf 100%);
+  border-color: #9e9e9e;
+  color: #111111;
+}
+:root[data-era="1940s"] .nav-drawer-links .dest-btn[data-nav="verandah-dash"][aria-current="page"]::after {
+  background: rgba(17, 17, 17, 0.16);
+  color: #111111;
+}
+
 .viewer-pick,
 .fam-pick {
   display: inline-flex;
