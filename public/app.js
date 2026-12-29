@@ -335,7 +335,7 @@ const shell = initShell({
   isDemo: true,
   onEraChange(era) {
     state.era = era;
-    if (era === '1940s') toast('Viewing in 1940s heirloom tone (imagined layout).');
+    if (era === '1940s') toast('Viewing in 1940s black & white film tone.');
   },
   onMotionChange(reduced) {
     state.reducedMotion = reduced;

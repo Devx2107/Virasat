@@ -106,7 +106,7 @@ export function setSelectedCharacter(id) {
 
 const PORTRAIT_BG = {
   twilight: '#232c4a',
-  '1940s': '#34261c',
+  '1940s': '#242424',
   afternoon: '#f2dfc0',
 };
 

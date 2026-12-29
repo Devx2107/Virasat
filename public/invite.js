@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 const token=location.pathname.split('/').pop();
 const qs=new URLSearchParams(location.search);
-const ERA_THEME_COLORS={twilight:'#101420','1940s':'#1c1510',afternoon:'#f5efe3'};
+const ERA_THEME_COLORS={twilight:'#101420','1940s':'#0f0f0f',afternoon:'#f5efe3'};
 try{
   const savedEra=localStorage.getItem('virasat_era');
   if(savedEra && Object.hasOwn(ERA_THEME_COLORS,savedEra)){

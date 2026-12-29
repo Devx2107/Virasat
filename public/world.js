@@ -1082,14 +1082,14 @@ function drawAtmosphere(ctx,now,era,visual){
     }
     ctx.restore();
   }
-  // 1940s vintage film dust motes & warm sepia edge flicker
+  // 1940s vintage black & white film dust motes
   if(era==='1940s' && now){
     ctx.save();
-    for(let i=0;i<10;i++){
+    for(let i=0;i<12;i++){
       const mx=(i*73+Math.sin(now/1100+i)*24+WIDTH)%WIDTH;
       const my=(i*41+((now*0.018+i*19)%HEIGHT))%HEIGHT;
-      ctx.globalAlpha=0.22+(i%3)*0.06;
-      block(ctx,mx,my,1,i%4===0?3:1,'#f2dfb8');
+      ctx.globalAlpha=0.22+(i%3)*0.07;
+      block(ctx,mx,my,1,i%4===0?3:1,'#f2f2f2');
     }
     ctx.restore();
   }
@@ -1921,11 +1921,9 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
     // Multi-era visual tint overlay so visitors can revisit the same place in different eras
     if(state.era==='1940s'){
       ctx.save();
-      ctx.fillStyle='rgba(122, 86, 48, 0.28)';
-      ctx.fillRect(0,0,WIDTH,HEIGHT);
-      const vig=ctx.createRadialGradient(WIDTH/2,HEIGHT/2,70,WIDTH/2,HEIGHT/2,240);
+      const vig=ctx.createRadialGradient(WIDTH/2,HEIGHT/2,68,WIDTH/2,HEIGHT/2,235);
       vig.addColorStop(0,'rgba(0,0,0,0)');
-      vig.addColorStop(1,'rgba(28,18,10,0.48)');
+      vig.addColorStop(1,'rgba(0,0,0,0.46)');
       ctx.fillStyle=vig;
       ctx.fillRect(0,0,WIDTH,HEIGHT);
       ctx.restore();

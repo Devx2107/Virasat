@@ -5,7 +5,7 @@ import { phosphorIcon } from './icons.js';
 const VALID_ERAS = new Set(['twilight', '1940s', 'afternoon']);
 const ERA_THEME_COLORS = {
   twilight: '#101420',
-  '1940s': '#1c1510',
+  '1940s': '#0f0f0f',
   afternoon: '#f5efe3',
 };
 const DEMO_ROUTES = new Set(['/', '/courtyard', '/station', '/lahore', '/kitchen', '/ghat', '/terrace', '/veranda', '/orchard', '/gather', '/stories', '/capsules']);
