@@ -2399,6 +2399,111 @@ body.has-dadi-open:not(.has-active-call) .shell-toast { bottom: 120px; }
   to { transform: translateY(-7px) rotate(6deg) scale(1.06); }
 }
 
+/* Full-screen confetti cannon canvas */
+.dadi-confetti-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 280;
+}
+
+/* Live glowing disco floor checkerboard along bottom edge */
+.dadi-disco-floor {
+  position: fixed;
+  left: -6%;
+  right: -6%;
+  bottom: 0;
+  height: 92px;
+  pointer-events: none;
+  z-index: 215;
+  opacity: 0;
+  transform: perspective(360px) rotateX(60deg);
+  transform-origin: bottom center;
+  background-image:
+    repeating-linear-gradient(90deg, rgba(255, 106, 213, 0.36) 0 42px, rgba(87, 240, 255, 0.36) 42px 84px, rgba(255, 216, 91, 0.36) 84px 126px, rgba(126, 255, 155, 0.34) 126px 168px),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.16) 0 26px, transparent 26px 52px);
+  mask-image: linear-gradient(0deg, rgba(0,0,0,0.92), transparent 95%);
+  -webkit-mask-image: linear-gradient(0deg, rgba(0,0,0,0.92), transparent 95%);
+  transition: opacity 0.35s ease;
+}
+.dadi-disco-stage.is-active .dadi-disco-floor {
+  opacity: 0.72;
+  animation: disco-floor-shift 1.04s steps(4) infinite;
+}
+@keyframes disco-floor-shift {
+  from { background-position: 0 0, 0 0; }
+  to { background-position: 168px 0, 0 52px; }
+}
+
+/* Grooving bottom disco marquee ribbon */
+.dadi-disco-marquee {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translate(-50%, 60px);
+  z-index: 242;
+  max-width: min(560px, calc(100vw - 130px));
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 216, 91, 0.65);
+  background: rgba(18, 12, 34, 0.88);
+  color: #fff5d6;
+  font: 700 11px/1.2 var(--mono);
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: auto;
+  cursor: pointer;
+  opacity: 0;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4), 0 0 18px rgba(255, 106, 213, 0.42);
+  transition: opacity 0.3s ease, transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dadi-disco-stage.is-active .dadi-disco-marquee {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.dadi-disco-marquee span {
+  display: inline-block;
+  animation: disco-marquee 12s linear infinite;
+}
+@keyframes disco-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+body.has-active-call .dadi-disco-marquee {
+  bottom: 84px;
+}
+
+/* Grooving card glow pulses while party mode is active */
+@keyframes ui-groove {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(255, 106, 213, 0.38), 0 12px 32px rgba(255, 106, 213, 0.14); }
+  33% { box-shadow: 0 0 0 1px rgba(87, 240, 255, 0.38), 0 12px 32px rgba(87, 240, 255, 0.14); }
+  66% { box-shadow: 0 0 0 1px rgba(255, 216, 91, 0.42), 0 12px 32px rgba(255, 216, 91, 0.16); }
+}
+body.is-disco-party .sp-card,
+body.is-disco-party .sp-story-card,
+body.is-disco-party .sp-capsule-card,
+body.is-disco-party .nav-scenes,
+body.is-disco-party .frame {
+  animation: ui-groove 1.56s ease-in-out infinite;
+}
+
+/* Golden Dadi trophy badge in chat header */
+.dadi-golden-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe388, #e69d1f);
+  color: #1c1205;
+  font: 700 9.5px/1.2 var(--sans);
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
 /* Brief 3.2s rectangular floating welcome banner (on visit & sign-in) */
 .welcome-flash {
   position: fixed;

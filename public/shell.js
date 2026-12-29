@@ -686,10 +686,11 @@ export function initShell(options = {}) {
   // Animated custom dropdown enhancer (keeps native <select> intact & synced)
   enhanceSelects();
 
-  // Persistent Dadi Ji pixel-art guide chatbot (Namaste when open, cursor-tracking idle)
+  // Persistent Dadi Ji pixel-art guide chatbot (Namaste when open, cursor-tracking idle, disco Easter egg)
   initDadi({
     getEra: () => currentEra,
     isReducedMotion: () => reducedMotion,
+    isSoundOff: () => soundOff,
   });
 
   // Brief 3.2s rectangular floating welcome banner once per tab session

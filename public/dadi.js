@@ -6,6 +6,7 @@ const DADI_W = 64;
 const DADI_H = 64;
 const BLESSED_KEY = 'virasat_dadi_blessed';
 const PARTY_KEY = 'virasat_disco_party';
+const GOLDEN_KEY = 'virasat_golden_dadi';
 
 const DADI_PALETTES = {
   twilight: {
@@ -91,8 +92,14 @@ function writeParty(on) {
     else localStorage.removeItem(PARTY_KEY);
   } catch {}
 }
+function readGolden() {
+  try { return localStorage.getItem(GOLDEN_KEY) === 'true'; } catch { return false; }
+}
+function markGolden() {
+  try { localStorage.setItem(GOLDEN_KEY, 'true'); } catch {}
+}
 
-function drawDadiPortrait(ctx, { namaste, party, tick, lookX, lookY, era, celebrate, reducedMotion }) {
+function drawDadiPortrait(ctx, { namaste, party, golden, shadesDrop = 0, tick, lookX, lookY, era, celebrate, reducedMotion }) {
   const pal = DADI_PALETTES[era] || DADI_PALETTES.twilight;
   ctx.clearRect(0, 0, DADI_W, DADI_H);
 
@@ -273,6 +280,53 @@ function drawDadiPortrait(ctx, { namaste, party, tick, lookX, lookY, era, celebr
   ctx.fillStyle = 'rgba(255,255,255,0.45)';
   ctx.fillRect(24, 22 + hy, 1, 1);
   ctx.fillRect(35, 22 + hy, 1, 1);
+
+  // --- Secret DJ Shutter Shades drop down onto Dadi's glasses in Disco Party mode! ---
+  if (shadesDrop > 0.01) {
+    const sy = Math.round((1 - shadesDrop) * -18) + hy;
+    // Frame bar
+    ctx.fillStyle = '#111622';
+    ctx.fillRect(21, 21 + sy, 22, 6);
+    ctx.fillRect(20, 22 + sy, 2, 2);
+    ctx.fillRect(42, 22 + sy, 2, 2);
+    // Neon shutter slats
+    const slatCol = reducedMotion ? '#57f0ff' : (Math.floor(tick / 3) % 2 === 0 ? '#57f0ff' : '#ff6ad5');
+    ctx.fillStyle = slatCol;
+    ctx.fillRect(22, 22 + sy, 8, 1);
+    ctx.fillRect(22, 24 + sy, 8, 1);
+    ctx.fillRect(34, 22 + sy, 8, 1);
+    ctx.fillRect(34, 24 + sy, 8, 1);
+    ctx.fillStyle = '#ffd85b';
+    ctx.fillRect(22, 26 + sy, 8, 1);
+    ctx.fillRect(34, 26 + sy, 8, 1);
+    // Specular flash stripe
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(23, 22 + sy, 2, 1);
+    ctx.fillRect(35, 22 + sy, 2, 1);
+  }
+
+  // --- Royal Golden Crown (unlocked via Konami Code ↑↑↓↓←→←→!) ---
+  if (golden) {
+    const cy = hy - 1;
+    ctx.fillStyle = '#b9770e';
+    ctx.fillRect(23, 9 + cy, 18, 4);
+    ctx.fillStyle = '#ffd85b';
+    ctx.fillRect(24, 10 + cy, 16, 2);
+    // Three crown peaks
+    ctx.fillRect(23, 5 + cy, 3, 5);
+    ctx.fillRect(30, 3 + cy, 4, 7);
+    ctx.fillRect(38, 5 + cy, 3, 5);
+    ctx.fillStyle = '#fff5c2';
+    ctx.fillRect(24, 5 + cy, 1, 2);
+    ctx.fillRect(31, 3 + cy, 2, 2);
+    ctx.fillRect(39, 5 + cy, 1, 2);
+    // Ruby & emerald jewels
+    ctx.fillStyle = '#e63946';
+    ctx.fillRect(31, 9 + cy, 2, 2);
+    ctx.fillStyle = '#2ecc71';
+    ctx.fillRect(25, 10 + cy, 2, 1);
+    ctx.fillRect(37, 10 + cy, 2, 1);
+  }
 
   // Soft nose + laugh lines
   ctx.fillStyle = pal.skinShade;
@@ -546,7 +600,7 @@ function matchEasterEggOrOfflineReply(rawText) {
   return null;
 }
 
-export function initDadi({ getEra, isReducedMotion } = {}) {
+export function initDadi({ getEra, isReducedMotion, isSoundOff } = {}) {
   if (typeof document === 'undefined' || document.getElementById('dadi-widget')) return;
 
   let isOpen = false;
@@ -556,7 +610,9 @@ export function initDadi({ getEra, isReducedMotion } = {}) {
   let rapidClicks = [];
   let busy = false;
   let blessed = readBlessed();
+  let golden = readGolden();
   let partyOn = readParty();
+  let shadesDrop = partyOn ? 1 : 0;
   const chatHistory = [];
 
   // Disco ball + ambient disco light overlay (lives at body level, click ball to stop!)
@@ -582,11 +638,150 @@ export function initDadi({ getEra, isReducedMotion } = {}) {
       <span></span><span></span><span></span><span></span><span></span><span></span>
     </div>
     <div class="dadi-disco-strobe"></div>
+    <div class="dadi-disco-floor"></div>
+    <button type="button" id="dadi-disco-marquee" class="dadi-disco-marquee" aria-label="Stop courtyard disco night">
+      <span>🪩 COURTYARD DISCO NIGHT · CLICK DISCO BALL OR 🥚 TO STOP · BALLE BALLE! &nbsp;&nbsp;&nbsp; 🪩 COURTYARD DISCO NIGHT · CLICK DISCO BALL OR 🥚 TO STOP · BALLE BALLE! &nbsp;&nbsp;&nbsp;</span>
+    </button>
   `;
   document.body.appendChild(discoStage);
   const discoCanvas = discoStage.querySelector('#dadi-disco-canvas');
   const discoCtx = discoCanvas?.getContext('2d');
   if (discoCtx) discoCtx.imageSmoothingEnabled = false;
+  const marqueeBtn = discoStage.querySelector('#dadi-disco-marquee');
+
+  // Full-screen marigold & glitter confetti cannon canvas
+  const confettiCanvas = document.createElement('canvas');
+  confettiCanvas.id = 'dadi-confetti-canvas';
+  confettiCanvas.className = 'dadi-confetti-canvas';
+  confettiCanvas.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(confettiCanvas);
+  const confettiCtx = confettiCanvas.getContext('2d');
+  let confettiPieces = [];
+  let confettiRaf = 0;
+
+  function fireConfettiBurst(double = false) {
+    if ((typeof isReducedMotion === 'function' && isReducedMotion()) || !confettiCtx) return;
+    confettiCanvas.width = window.innerWidth;
+    confettiCanvas.height = window.innerHeight;
+    const colors = ['#ff9c2a', '#ffd85b', '#ff6ad5', '#57f0ff', '#7eff9b', '#fff5d6', '#b88cff'];
+    const count = double ? 140 : 90;
+    for (let i = 0; i < count; i++) {
+      const fromLeft = i % 2 === 0;
+      const angle = fromLeft
+        ? (-Math.PI * 0.44 + Math.random() * 0.34)
+        : (-Math.PI * 0.56 - Math.random() * 0.34);
+      const speed = 9 + Math.random() * 11;
+      confettiPieces.push({
+        x: fromLeft ? 16 : confettiCanvas.width - 16,
+        y: confettiCanvas.height - 20,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        size: 5 + Math.floor(Math.random() * 6),
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.25,
+        color: colors[i % colors.length],
+        life: 1,
+      });
+    }
+    if (!confettiRaf) {
+      const stepConfetti = () => {
+        confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+        confettiPieces = confettiPieces.filter(p => p.life > 0.02 && p.y < confettiCanvas.height + 40);
+        for (const p of confettiPieces) {
+          p.vy += 0.26;
+          p.vx *= 0.992;
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vrot;
+          p.life -= 0.008;
+          confettiCtx.save();
+          confettiCtx.globalAlpha = Math.max(0, p.life);
+          confettiCtx.translate(p.x, p.y);
+          confettiCtx.rotate(p.rot);
+          confettiCtx.fillStyle = p.color;
+          confettiCtx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.65);
+          confettiCtx.restore();
+        }
+        if (confettiPieces.length) confettiRaf = requestAnimationFrame(stepConfetti);
+        else {
+          confettiRaf = 0;
+          confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+        }
+      };
+      confettiRaf = requestAnimationFrame(stepConfetti);
+    }
+  }
+
+  // Synthesized retro Dhol / Disco beat via Web Audio API (zero MP3s, respects Sound toggle!)
+  let beatCtx = null;
+  let beatTimer = 0;
+  let beatStep = 0;
+  const bassNotes = [110, 110, 130.81, 146.83, 110, 110, 164.81, 146.83];
+
+  function playDholTick() {
+    if (!partyOn) return;
+    if (typeof isSoundOff === 'function' && isSoundOff()) return;
+    if (!beatCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      try { beatCtx = new AC(); } catch { return; }
+    }
+    if (beatCtx.state === 'suspended') beatCtx.resume().catch(() => {});
+    const now = beatCtx.currentTime;
+    const step = beatStep++ % 8;
+
+    // Warm dholki low thump ("Dha") on beats 0, 3, 4, 6
+    if (step === 0 || step === 3 || step === 4 || step === 6) {
+      const osc = beatCtx.createOscillator();
+      const gain = beatCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(step === 0 ? 150 : 128, now);
+      osc.frequency.exponentialRampToValueAtTime(52, now + 0.14);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.connect(gain).connect(beatCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    }
+    // Crisp high slap ("Ta") on 2, 6
+    if (step === 2 || step === 6) {
+      const slap = beatCtx.createOscillator();
+      const sg = beatCtx.createGain();
+      slap.type = 'square';
+      slap.frequency.setValueAtTime(340, now);
+      slap.frequency.exponentialRampToValueAtTime(160, now + 0.05);
+      sg.gain.setValueAtTime(0.024, now);
+      sg.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      slap.connect(sg).connect(beatCtx.destination);
+      slap.start(now);
+      slap.stop(now + 0.08);
+    }
+    // Funky retro disco bass pulse
+    const bass = beatCtx.createOscillator();
+    const bg = beatCtx.createGain();
+    bass.type = 'sawtooth';
+    bass.frequency.setValueAtTime(bassNotes[step], now);
+    const flt = beatCtx.createBiquadFilter();
+    flt.type = 'lowpass';
+    flt.frequency.setValueAtTime(420, now);
+    bg.gain.setValueAtTime(0.02, now);
+    bg.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+    bass.connect(flt).connect(bg).connect(beatCtx.destination);
+    bass.start(now);
+    bass.stop(now + 0.22);
+  }
+
+  function startBeat() {
+    if (beatTimer) return;
+    beatStep = 0;
+    beatTimer = window.setInterval(playDholTick, 258); // ~116 BPM eighth-note groove
+  }
+  function stopBeat() {
+    if (beatTimer) {
+      clearInterval(beatTimer);
+      beatTimer = 0;
+    }
+  }
 
   // Mount the 🥚 Easter egg toggle right to the right of the volume (#toggle-sound) button
   let partyBtn = null;
@@ -618,7 +813,7 @@ export function initDadi({ getEra, isReducedMotion } = {}) {
           <canvas id="dadi-head-canvas" width="64" height="64" aria-hidden="true"></canvas>
         </div>
         <div class="dadi-head-meta">
-          <strong>Dadi Ji</strong>
+          <strong>Dadi Ji <span id="dadi-golden-badge" class="dadi-golden-badge"${golden ? '' : ' hidden'}>👑 Golden</span></strong>
           <small id="dadi-subtitle">${blessed ? 'Favourite grandchild · Namaste' : 'Your courtyard guide'}</small>
         </div>
         <button type="button" id="dadi-close" class="mini dadi-close" aria-label="Close chat with Dadi Ji">×</button>
@@ -650,9 +845,10 @@ export function initDadi({ getEra, isReducedMotion } = {}) {
   const sendBtn = root.querySelector('#dadi-send');
   const bubbleEl = root.querySelector('#dadi-bubble');
   const subtitleEl = root.querySelector('#dadi-subtitle');
+  const goldenBadgeEl = root.querySelector('#dadi-golden-badge');
   const discoBallBtn = discoStage.querySelector('#dadi-disco-ball');
 
-  function syncPartyUI({ announce = false } = {}) {
+  function syncPartyUI({ announce = false, burst = false } = {}) {
     document.body.classList.toggle('is-disco-party', partyOn);
     root.classList.toggle('is-party', partyOn);
     discoStage.classList.toggle('is-active', partyOn);
@@ -664,23 +860,56 @@ export function initDadi({ getEra, isReducedMotion } = {}) {
     }
     if (subtitleEl) {
       subtitleEl.textContent = partyOn
-        ? 'Disco Dadi · Party mode!'
-        : (blessed ? 'Favourite grandchild · Namaste' : 'Your courtyard guide');
+        ? (golden ? 'Golden Disco Dadi!' : 'Disco Dadi · Party mode!')
+        : (golden ? 'Golden Dadi · Legend' : (blessed ? 'Favourite grandchild · Namaste' : 'Your courtyard guide'));
+    }
+    if (goldenBadgeEl) goldenBadgeEl.hidden = !golden;
+    if (partyOn) {
+      startBeat();
+      if (burst) fireConfettiBurst(false);
+    } else {
+      stopBeat();
     }
     if (announce && !isOpen) {
       showBubble(partyOn ? 'Balle balle! Click the disco ball or 🥚 to stop!' : 'Phew! Back to chai time, beta.', 3800);
     }
   }
 
-  function setParty(next, opts) {
+  function setParty(next, opts = {}) {
+    const turningOn = Boolean(next) && !partyOn;
     partyOn = Boolean(next);
     writeParty(partyOn);
-    syncPartyUI(opts);
+    syncPartyUI({ ...opts, burst: turningOn || opts.burst });
   }
 
   partyBtn?.addEventListener('click', () => setParty(!partyOn, { announce: true }));
   discoBallBtn?.addEventListener('click', () => setParty(false, { announce: true }));
+  marqueeBtn?.addEventListener('click', () => setParty(false, { announce: true }));
   syncPartyUI({ announce: false });
+
+  // Secret Konami Code (↑ ↑ ↓ ↓ ← → ← →) unlocks permanent GOLDEN DADI crown!
+  const KONAMI = ['arrowup', 'arrowup', 'arrowdown', 'arrowdown', 'arrowleft', 'arrowright', 'arrowleft', 'arrowright'];
+  let konamiIdx = 0;
+  window.addEventListener('keydown', e => {
+    if (e.target?.closest?.('input,textarea,select')) return;
+    const k = String(e.key || '').toLowerCase();
+    if (k === KONAMI[konamiIdx]) {
+      konamiIdx++;
+      if (konamiIdx === KONAMI.length) {
+        konamiIdx = 0;
+        golden = true;
+        markGolden();
+        triggerCelebrate(5500);
+        fireConfettiBurst(true);
+        syncPartyUI({ announce: false });
+        const msg = '👑 Golden Dadi unlocked! Jeete raho, legend — you found the royal crown!';
+        if (isOpen) addMessage('dadi', msg);
+        else showBubble(msg, 5200);
+      }
+    } else {
+      konamiIdx = k === KONAMI[0] ? 1 : 0;
+    }
+  });
 
   const btnCanvas = root.querySelector('#dadi-canvas');
   const headCanvas = root.querySelector('#dadi-head-canvas');
@@ -898,7 +1127,11 @@ export function initDadi({ getEra, isReducedMotion } = {}) {
       tick++;
       const era = typeof getEra === 'function' ? getEra() : 'twilight';
       const celebrate = Date.now() < celebrateUntil;
-      const frameOpts = { namaste: isOpen, party: partyOn, tick, lookX, lookY, era, celebrate, reducedMotion: reduced };
+      // Smoothly drop DJ shutter shades onto Dadi when party starts, lift when party ends
+      const targetDrop = partyOn ? 1 : 0;
+      shadesDrop = reduced ? targetDrop : (shadesDrop + (targetDrop - shadesDrop) * 0.28);
+      if (Math.abs(shadesDrop - targetDrop) < 0.02) shadesDrop = targetDrop;
+      const frameOpts = { namaste: isOpen, party: partyOn, golden, shadesDrop, tick, lookX, lookY, era, celebrate, reducedMotion: reduced };
       if (btnCtx) drawDadiPortrait(btnCtx, frameOpts);
       if (isOpen && headCtx) drawDadiPortrait(headCtx, frameOpts);
       if (partyOn && discoCtx) drawDiscoBall(discoCtx, tick, reduced);
