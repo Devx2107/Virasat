@@ -46,9 +46,22 @@
 ### 0:59–1:12 · Privacy proof & real `/family` space
 - **Click:** Back on the museum, open the left **`☰ Menu`** drawer → switch **`Viewing as`** to **`Mausi · Invited guest`** (private lantern, heirlooms, and `Lahore` disappear completely — zero leaked clues or cloud gaps).
 - **Click:** Close with **`Family space`** (`/family`) in the navbar (or **`Open your family space ↗`**). Briefly highlight **`Gather`** (`/gather`: consent-first bonfire + 60s rewind + 7-day curation) and **`Capsules`** (`/capsules`: milestone guardian with zero access to contents) if you have 5 extra seconds.
-- **Say:** *"Guests never see private memories or unshared rooms — not even in search. And when you're ready for real family stories, `/family` runs on Supabase Auth and Row-Level Security with voice memories, photo attachments, and live presence. That's Virasat — turning stories into a reason to call home."*
+- **Say:** *"Guests never see private memories or unshared rooms — not even in search. And when you're ready for real family stories, `/family` runs on Supabase Auth and Row-Level Security with voice memories, photo attachments, and live presence. Family search, private recording review and an inbox make it easier to pick up the next story. That's Virasat — turning stories into a reason to call home."*
 
 ---
+
+## Family space walkthrough · 45–60 seconds
+
+Use two demo accounts in a staging family. Apply migrations through `202612290017_family_inbox.sql` and connect a Sarvam key before recording the live service. Use a synthetic story and a fresh recording.
+
+| Time | On screen | Voiceover |
+| --- | --- | --- |
+| 0:00–0:10 | From **Add Memory → Private drafts**, choose automatic backup. Open **Record a story**, then start, pause briefly and finish a short story about a mango tree. | “I chose to back up finished takes to my private drafts. I can listen before I share anything.” |
+| 0:10–0:25 | Play the take, transcribe it, and correct a word. Open **Create private discovery preview**, adjust the label or position, then approve it for this memory. | “I review the transcript and decide how the story appears in our courtyard.” |
+| 0:25–0:37 | Continue to the audience, select **This family**, then save. Show **Saved drafts** after publication. | “The family gets the reviewed recording and discovery together. The private draft clears after the save.” |
+| 0:37–0:52 | On the second account, open **Inbox** and select the unread discovery. Choose **Go to source memory**, then **Back to discovery**. Search for the story with `Ctrl+K` or `⌘K`. | “A relative can open the discovery from their inbox, trace it to the original story, or find it again through search.” |
+
+To include an invitation, send one from **Circle & Invites** to the second demo account and accept it from that account’s Inbox before the recording segment. For a replies segment, share a family question, submit a reply on the second account, and reopen the question from the asker’s Inbox.
 
 ## Quick Recording Tips
 - **Best theme to record in:** **Twilight** shows off the glowing diorama lanterns; **Sunlit** (`afternoon`) shows off the warm-ivory museum aesthetic & `Newsreader` typography — switching once at `0:05` lets judges see both!

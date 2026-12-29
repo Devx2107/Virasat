@@ -1,7 +1,9 @@
 import { initShell, escapeHtml, blobToBase64, showToast } from '/shell.js';
-import { createWorld } from './world.js';
+import { createWorld, drawCourtyardPreview } from './world.js';
 import { familyMarkers } from './family-world.js';
-import { createFamilyLive } from './family-live.js';
+import { publishFamilyMemory } from './family-save.js';
+import { createPrivateDraftWriter, readVoiceBackupPreference, writeVoiceBackupPreference, savePrivateDraftAudio } from './family-drafts.js';
+import { createFamilyLive, quarantineSharedMemories } from './family-live.js';
 import { languages } from './languages.js';
 import { catalog, colors } from './model.js';
 
@@ -27,6 +29,12 @@ const shell = initShell({
     }
   },
 });
+$('family-help-button').addEventListener('click', () => {
+  const help = $('family-help');
+  help.open = true;
+  help.scrollIntoView({ behavior: document.documentElement.dataset.reducedMotion === 'true' ? 'auto' : 'smooth', block: 'start' });
+  help.querySelector('summary').focus({ preventScroll: true });
+});
 worldState.era = shell.getEra();
 worldState.reducedMotion = shell.isReducedMotion();
 $('nav-signin-jump')?.addEventListener('click', () => {
@@ -36,6 +44,9 @@ $('nav-signin-jump')?.addEventListener('click', () => {
   }
 });
 let user = null;
+let activeFamilyId = '';
+let cloudDraft = null, cloudDraftTimer = null;
+let voicePreferenceRequest = 0, voiceBackupPreference = null, backupOperation = null;
 let memoryVersion = 0;
 let investigationVersion = 0;
 const pendingDiscoveries = new Set();
@@ -43,9 +54,13 @@ let accessibleMemories = [];
 let accessibleArtwork = [];
 let accessiblePhotos = new Map();
 let nearbyMemoryId = null;
-let activeEvidenceId = null;
+let activeEvidenceId = null, evidenceNearby = false;
 let currentComparison = null;
+let pendingMemorySave = null, memorySaveBusy = false;
 let audioDraft = null, audioUrl = '', recorder = null, recorderStream = null, recordTimer = null, recordingGeneration = 0;
+let recordedMs = 0, recordingStarted = 0;
+let captureStarting = false, voiceArt = null, voiceSuggestions = [], voiceArtRequest = 0;
+let publicationId = null;
 let photoDraft = null, photoUrl = '';
 function clearPhotoDraft() {
   photoDraft = null;
@@ -71,18 +86,61 @@ async function blobBase64(blob) {
   const dataUrl = await blobToBase64(blob);
   return String(dataUrl).split(',')[1];
 }
+function clearVoiceArt() {
+  voiceArtRequest++;
+  voiceArt = null;
+  voiceSuggestions = [];
+  $('voice-art-preview').hidden = true;
+  $('voice-propose').disabled = false;
+  $('voice-summary').textContent = audioDraft ? 'Recording ready for review.' : '';
+  $('save-memory').textContent = 'Save memory';
+}
 function clearRecording() {
   recordingGeneration++;
-  clearTimeout(recordTimer);
+  captureStarting = false;
+  clearInterval(recordTimer);
   if (recorder && recorder.state !== 'inactive') recorder.stop();
   recorderStream?.getTracks().forEach(track => track.stop());
   recorder = null; recorderStream = null; audioDraft = null;
   if (audioUrl) URL.revokeObjectURL(audioUrl);
-  audioUrl = ''; $('voice-preview').removeAttribute('src'); $('voice-preview').hidden = true;
-  $('voice-discard').hidden = true; $('voice-transcribe').hidden = true; $('voice-record').textContent = 'Record audio';
+  audioUrl = ''; $('voice-preview').removeAttribute('src');
+  $('voice-review').hidden = true; $('voice-discard').hidden = true;
+  $('voice-capture').disabled = false; $('voice-capture').textContent = 'Start recording';
+  $('voice-record').textContent = 'Open recording studio';
+  $('voice-pause').hidden = true; $('voice-pause').textContent = 'Pause'; $('voice-timer').hidden = true;
+  $('voice-backup').hidden = true; $('voice-backup').disabled = false; $('voice-transcribe').disabled = false;
+  $('voice-draft-feedback').textContent = '';
+  $('voice-stage').dataset.phase = 'ready';
+  $('voice-notice').textContent = 'Record up to 30 seconds. Review your recording before you choose who can hear it.';
+  recordedMs = 0; recordingStarted = 0;
+  clearVoiceArt();
+}
+function showVoiceReview(blob) {
+  audioDraft = blob;
+  audioUrl = URL.createObjectURL(blob);
+  $('voice-preview').src = audioUrl;
+  $('voice-review').hidden = false;
+  $('voice-discard').hidden = false;
+  $('voice-capture').textContent = 'Record again';
+  $('voice-record').textContent = 'Review recording';
+  $('voice-stage').dataset.phase = 'review';
+  $('voice-transcript').value = $('memory').value;
+  $('voice-notice').textContent = 'Recording complete. Listen back and review your transcript.';
+  $('voice-summary').textContent = 'Recording ready for review.';
+  if ($('voice-studio').open) $('voice-review-heading').focus();
+}
+function closeVoiceStudio() {
+  if (captureStarting) {
+    if (audioDraft) { recordingGeneration++; captureStarting = false; $('voice-capture').disabled = false; }
+    else clearRecording();
+  }
+  if (recorder && recorder.state !== 'inactive') recorder.stop();
+  $('voice-preview').pause();
+  if ($('voice-studio').open) $('voice-studio').close();
 }
 function closeEvidence() {
-  activeEvidenceId = null;
+  activeEvidenceId = null; evidenceNearby = false;
+  $('back-to-discovery').hidden = true;
   $('evidence-card').hidden = true;
   $('evidence-title').textContent = ''; $('evidence-meta').textContent = ''; $('evidence-text').textContent = ''; $('evidence-audio-status').textContent = '';
   if ($('evidence-photo')) { $('evidence-photo').removeAttribute('src'); $('evidence-photo').hidden = true; }
@@ -90,7 +148,7 @@ function closeEvidence() {
   const audio = $('nearby-audio'); audio.pause(); audio.removeAttribute('src'); audio.hidden = true;
 }
 let discoveryRefresh = 0;
-let memoryUpdateTimer = null, memoryUpdatePending = false;
+let memoryUpdateTimer = null, memoryUpdatePending = false, memoryUpdateGeneration = 0;
 const live = createFamilyLive({
   client,
   onPeers: peers => { worldState.peers = peers; },
@@ -98,24 +156,81 @@ const live = createFamilyLive({
   onDiscovery: () => refreshDiscoveries().catch(() => { $('live-status').textContent = 'Could not update discoveries; refresh to retry.'; }),
   onMemoryChange: () => scheduleMemoryUpdate(),
   onRevoked: () => {
-    clearQuestionVoice(); clearRecording(); clearMemories(); $('family-content').hidden = true;
+    memoryUpdateGeneration++;
+    closeVoiceStudio(); resetCloudDraft();
+    resetFamilyTabHistory();
+    publicationId = null; pendingMemorySave = null; setMemorySaveLock(false);
+    $('memory').value = ''; $('audience').value = 'private';
+    clearQuestionVoice(); clearRecording(); clearPhotoDraft(); clearMemories(); $('family-content').hidden = true;
+    $('family-sidebar-tools').hidden = true; updateFamilyTools(false);
     status('Your access to this family was removed.');
     refreshFamilies().catch(() => status('Your family access changed. Refresh to continue.'));
   },
 });
 function scheduleMemoryUpdate() {
+  const generation = ++memoryUpdateGeneration;
+  clearFamilySearch(); refreshUnread();
   memoryUpdatePending = true;
+  // An open editor must not keep other people's withdrawn content on screen.
+  // Keep the owner's draft, but hide shared material until it can be re-read.
+  if ($('memories').querySelector('article form')) {
+    memoryVersion++;
+    closeEvidence(); nearbyMemoryId = null;
+    $('nearby-memory').disabled = true;
+    $('nearby-memory').textContent = 'Walk near a discovery to open its memory';
+    $('discovered').textContent = ''; $('family-comparison').textContent = '';
+    if (activeSpokenAudio) { activeSpokenAudio.pause(); activeSpokenAudio = null; }
+    $('family-questions').querySelectorAll('audio').forEach(audio => audio.pause());
+    currentComparison = null;
+    const safe = quarantineSharedMemories(accessibleMemories, accessibleArtwork, accessiblePhotos, worldState.saved, user?.id);
+    accessibleMemories = safe.memories; accessibleArtwork = safe.artwork; accessiblePhotos = safe.photos; worldState.saved = safe.markers;
+    for (const article of $('memories').querySelectorAll('article[data-author-id]')) {
+      if (article.dataset.authorId !== user?.id) { article.querySelectorAll('audio').forEach(audio => audio.pause()); article.remove(); }
+    }
+    for (const id of ['family-questions','investigations','shared-investigations']) $(id).hidden = true;
+  }
   clearTimeout(memoryUpdateTimer);
   memoryUpdateTimer = setTimeout(async () => {
     if (!user || !$('families').value) return;
     if ($('memories').querySelector('article form')) {
-      $('live-status').textContent = 'Family updates are waiting until you finish editing.';
+      $('live-status').textContent = 'Shared memories are hidden until you finish editing and family access is refreshed.';
       return;
     }
-    memoryUpdatePending = false;
-    try { await refreshMemories(true); } catch { $('live-status').textContent = 'Could not refresh memories; try again.'; }
+    try {
+      const familyId = $('families').value, userId = user.id;
+      const evidence = activeEvidenceId && familyLocation?.kind === 'discovery' ? familyLocation : null;
+      const wasInEvidence = $('evidence-card').contains(document.activeElement);
+      await refreshMemories(true, evidence?.id);
+      const questionsRefreshed = await refreshQuestions();
+      await refreshInvestigations();
+      if (generation !== memoryUpdateGeneration || user?.id !== userId || $('families').value !== familyId) return;
+      $('investigations').hidden = false; $('shared-investigations').hidden = false;
+      if (evidence && familyLocation === evidence && accessibleMemories.some(row => row.id === evidence.id) &&
+          (evidence.nearby || accessibleArtwork.some(row => row.memory_id === evidence.id))) {
+        openEvidence(evidence.id, { nearby: evidence.nearby, focus: wasInEvidence }).catch(() => {});
+      }
+      if (questionsRefreshed) {
+        $('family-questions').hidden = false; $('recover-questions').hidden = true;
+        memoryUpdatePending = false;
+      } else {
+        $('family-questions').hidden = true; $('recover-questions').hidden = false;
+        $('recover-questions').textContent = questionVoice ? 'Discard recording and refresh questions' : 'Retry refreshing questions';
+        $('live-status').textContent = questionVoice ? 'Questions are hidden while access is checked. Your recording is still on this device.' : 'Questions are hidden until they can be refreshed.';
+      }
+    } catch {
+      if (generation !== memoryUpdateGeneration) return;
+      $('family-questions').hidden = true;
+      $('investigations').hidden = true; $('shared-investigations').hidden = true;
+      $('recover-questions').hidden = false;
+      $('live-status').textContent = 'Could not refresh memories; try again.';
+    }
   }, 300);
 }
+$('recover-questions').addEventListener('click', () => {
+  if (questionVoice && !confirm('Discard the current voice recording and refresh questions? Your typed reply will be kept if the question is still available.')) return;
+  if (questionVoice) clearQuestionVoice();
+  scheduleMemoryUpdate();
+});
 $('memories').addEventListener('click', () => {
   if (memoryUpdatePending) setTimeout(() => { if (!$('memories').querySelector('article form')) scheduleMemoryUpdate(); }, 0);
 });
@@ -138,6 +253,7 @@ async function connectLive() {
 }
 function clearMemories() {
   memoryVersion++;
+  clearFamilySearch();
   accessibleMemories = [];
   accessibleArtwork = [];
   accessiblePhotos = new Map();
@@ -172,19 +288,286 @@ const familyWorld = createWorld($('family-map'), () => ({ ...worldState, mode: $
   if (nearbyMemoryId === nextId) return;
   nearbyMemoryId = nextId;
   $('discovered').textContent = '';
-  closeEvidence();
+  if (evidenceNearby) closeEvidence();
   $('nearby-memory').disabled = !nextId;
   $('nearby-memory').textContent = nextId ? 'Open nearby memory' : 'Walk near a discovery to open its memory';
 }, position => live.move(position), () => {}, () => !$('family-content').hidden);
 const status = message => { $('status').textContent = message; };
 const run = fn => async event => { event?.preventDefault(); try { await fn(); } catch (error) { status(error.message || 'Something went wrong.'); } };
 const checked = ({ data, error }) => { if (error) throw error; return data; };
-$('nearby-memory').onclick = run(async () => {
-  const id = nearbyMemoryId, version = memoryVersion;
+let familySearchVersion = 0, searchTimer = null;
+const searchLabels = {
+  memory: 'Memory', investigation: 'Investigation', 'shared-investigation': 'Shared investigation',
+  question: 'Question', person: 'Person', discovery: 'Discovery',
+};
+function clearFamilySearch() {
+  familySearchVersion++;
+  clearTimeout(searchTimer);
+  $('family-search-results').hidden = true;
+  $('family-search-hits').replaceChildren();
+  $('family-search-status').textContent = '';
+}
+function renderFamilySearch() {
+  const query = $('family-search').value.trim();
+  const familyId = $('families').value, userId = user?.id;
+  const all = $('family-search-all').checked, request = ++familySearchVersion;
+  clearTimeout(searchTimer);
+  $('family-search-hits').replaceChildren();
+  $('family-search-status').textContent = '';
+  if (!userId || !familyId) return;
+  $('family-search-results').hidden = false;
+  if (!query) return;
+  $('family-search-status').textContent = 'Searching…';
+  searchTimer = setTimeout(async () => {
+    const current = () => request === familySearchVersion && user?.id === userId && familyId === $('families').value;
+    try {
+      const rows = checked(await client.rpc('virasat_search_family', { search_text: query, target_family: all ? null : familyId }));
+      if (!current()) return;
+      $('family-search-status').textContent = rows.length ? `${rows.length}${rows.length === 30 ? '+' : ''} matches` : 'No matching family content.';
+      for (const row of rows) {
+        const button = document.createElement('button');
+        button.type = 'button'; button.className = 'search-hit';
+        const title = document.createElement('strong'); title.textContent = row.title;
+        const detail = document.createElement('small'); detail.textContent = `${searchLabels[row.kind]} · ${row.family_name}`;
+        button.append(title, detail);
+        if (row.excerpt) { const text = document.createElement('span'); text.textContent = row.excerpt; button.append(text); }
+        button.onclick = run(() => openFamilyLocation({ kind: row.kind, id: row.object_id, familyId: row.family_id }));
+        $('family-search-hits').append(button);
+      }
+    } catch {
+      if (current()) $('family-search-status').textContent = 'Search is unavailable. Try again.';
+    }
+  }, 240);
+}
+$('family-search').addEventListener('input', renderFamilySearch);
+$('family-search').addEventListener('focus', renderFamilySearch);
+$('family-search-all').addEventListener('change', renderFamilySearch);
+$('family-search').addEventListener('keydown', event => {
+  if (event.key === 'Escape') { event.stopPropagation(); clearFamilySearch(); }
+  if (event.key === 'ArrowDown' && !$('family-search-results').hidden) {
+    const first = $('family-search-hits').querySelector('button') || $('family-search-all');
+    event.preventDefault(); first.focus();
+  }
+});
+$('family-search-results').addEventListener('keydown', event => {
+  const buttons = [$('family-search-all'), ...$('family-search-hits').querySelectorAll('button')];
+  const index = buttons.indexOf(document.activeElement);
+  if (event.key === 'Escape') { event.stopPropagation(); $('family-search').focus(); clearFamilySearch(); }
+  else if (event.key === 'ArrowDown' && index < buttons.length - 1) { event.preventDefault(); buttons[index + 1].focus(); }
+  else if (event.key === 'ArrowUp') { event.preventDefault(); (buttons[index - 1] || $('family-search')).focus(); }
+});
+document.addEventListener('keydown', event => {
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k' && user && $('families').value && !$('voice-studio').open) {
+    event.preventDefault(); $('family-search').focus(); $('family-search').select(); renderFamilySearch();
+  }
+});
+document.addEventListener('click', event => { if (!event.target.closest('.family-search-wrap')) clearFamilySearch(); });
+async function refreshVoiceBackupPreference() {
+  const userId = user?.id, request = ++voicePreferenceRequest;
+  voiceBackupPreference = null;
+  const select = $('voice-backup-preference');
+  select.disabled = true;
+  $('voice-backup-retry').hidden = true;
+  if (!userId) { select.value = 'unset'; return; }
+  try {
+    const preference = await readVoiceBackupPreference(client, userId);
+    if (request !== voicePreferenceRequest || user?.id !== userId) return;
+    voiceBackupPreference = preference;
+    select.value = preference === null ? 'unset' : preference ? 'cloud' : 'local';
+    $('voice-backup-status').textContent = 'Voice backup is separate from transcription and sharing. Saving a memory clears its current draft and backup.';
+    select.disabled = false;
+    if (audioDraft) queueVoiceBackup();
+  } catch {
+    if (request !== voicePreferenceRequest || user?.id !== userId) return;
+    $('voice-backup-status').textContent = 'Could not load your preference. New recordings cannot be backed up until it loads.';
+    $('voice-backup-retry').hidden = false;
+    if (audioDraft && !cloudDraft?.audioBackedUp) $('voice-backup').hidden = false;
+  }
+}
+$('voice-backup-retry').addEventListener('click', () => refreshVoiceBackupPreference());
+$('voice-backup-preference').addEventListener('change', async event => {
+  const select = event.currentTarget, value = select.value, userId = user?.id;
+  if (!userId || value === 'unset') { await refreshVoiceBackupPreference(); return; }
+  const request = ++voicePreferenceRequest; select.disabled = true;
+  voiceBackupPreference = null;
+  try {
+    await writeVoiceBackupPreference(client, userId, value === 'cloud');
+    if (request !== voicePreferenceRequest || user?.id !== userId) return;
+    voiceBackupPreference = value === 'cloud';
+    $('voice-backup-status').textContent = voiceBackupPreference
+      ? 'Finished recordings will back up automatically to your private drafts.'
+      : 'New recordings stay in this tab unless you save a memory. Existing backups stay with their drafts.';
+    select.disabled = false;
+    if (audioDraft) queueVoiceBackup();
+  } catch {
+    if (request !== voicePreferenceRequest || user?.id !== userId) return;
+    await refreshVoiceBackupPreference();
+    $('voice-backup-status').textContent = 'Could not save that preference. Recordings remain on this device.';
+  }
+});
+function resetCloudDraft() {
+  clearTimeout(cloudDraftTimer); cloudDraftTimer = null; cloudDraft = null;
+  $('cloud-draft-status').textContent = 'Text drafts save privately as you write.';
+  $('cloud-draft-retry').hidden = true; $('cloud-draft-fork').hidden = true;
+  $('cloud-draft-list').replaceChildren(new Option('Choose a draft', ''));
+}
+function cloudSnapshot() {
+  return { content: $('memory').value, audience: $('audience').value, caption: $('photo-caption').value.trim().slice(0, 200) };
+}
+async function saveCloudDraft(state, allowEmpty = false) {
+  if (!state || cloudDraft !== state || user?.id !== state.authorId || $('families').value !== state.familyId) return false;
+  const edit = state.edit;
+  const snapshot = cloudSnapshot();
+  if (!allowEmpty && !snapshot.content.trim() && state.writer.getRevision() == null) {
+    state.dirty = false;
+    return true;
+  }
+  $('cloud-draft-status').textContent = 'Saving private text draft…';
+  const saving = state.writer.save(snapshot);
+  state.dirty = true;
+  try {
+    await saving;
+    if (cloudDraft === state && state.edit === edit) {
+      state.dirty = false;
+      $('cloud-draft-retry').hidden = true; $('cloud-draft-fork').hidden = true;
+      $('cloud-draft-status').textContent = 'Text saved privately. Photos stay in this tab until the memory is saved.';
+    }
+    return true;
+  } catch (error) {
+    if (cloudDraft === state) {
+      state.conflicted = error.code === 'PVD01';
+      $('cloud-draft-fork').hidden = !state.conflicted;
+      $('cloud-draft-retry').hidden = state.conflicted;
+      $('cloud-draft-status').textContent = state.conflicted
+        ? 'This draft changed elsewhere. Save your edits as a new draft to keep both versions.'
+        : 'The private draft could not be saved. Your edits are still in this tab.';
+    }
+    return false;
+  }
+}
+function ensureCloudDraft() {
+  if (!cloudDraft) {
+    const identity = { id: crypto.randomUUID(), familyId: $('families').value, authorId: user.id };
+    cloudDraft = { ...identity, writer: createPrivateDraftWriter(client, identity), edit: 0 };
+  }
+  return cloudDraft;
+}
+function scheduleCloudDraft() {
+  if (!user || !$('families').value || pendingMemorySave) return;
+  if (!cloudDraft && !$('memory').value.trim()) return;
+  ensureCloudDraft();
+  const state = cloudDraft; state.edit++; state.dirty = true;
+  if (state.conflicted) return;
+  clearTimeout(cloudDraftTimer);
+  $('cloud-draft-status').textContent = 'Unsaved text changes…';
+  cloudDraftTimer = setTimeout(() => { cloudDraftTimer = null; saveCloudDraft(state); }, 1000);
+}
+async function refreshCloudDraftList() {
+  const familyId = $('families').value, authorId = user?.id;
+  if (!familyId || !authorId) return;
+  const result = await client.from('virasat_family_drafts').select('id,content,updated_at').eq('family_id', familyId).eq('author_id', authorId).order('updated_at', { ascending: false }).limit(30);
+  if (familyId !== $('families').value || authorId !== user?.id) return;
+  if (result.error) { $('cloud-draft-status').textContent = 'Private drafts are unavailable. Your current text remains here.'; return; }
+  $('cloud-draft-list').replaceChildren(new Option('Choose a draft', ''), ...result.data.map(row => new Option(row.content.trim().slice(0, 65) || 'Untitled draft', row.id)));
+}
+function updateDraftTranscript(value) {
+  if ($('memory').value !== value) $('memory').value = value;
+  $('voice-transcript').value = value;
+  if (voiceSuggestions.length || voiceArt || $('voice-propose').disabled) clearVoiceArt();
+  scheduleCloudDraft();
+}
+$('memory').addEventListener('input', event => updateDraftTranscript(event.target.value));
+$('voice-transcript').addEventListener('input', event => updateDraftTranscript(event.target.value));
+$('photo-caption').addEventListener('input', scheduleCloudDraft);
+$('audience').addEventListener('change', scheduleCloudDraft);
+$('cloud-draft-retry').onclick = run(async () => {
+  if (await saveCloudDraft(cloudDraft, Boolean(audioDraft))) queueVoiceBackup();
+});
+$('cloud-draft-fork').onclick = run(async () => {
+  if (pendingMemorySave || !cloudDraft?.conflicted) return;
+  clearTimeout(cloudDraftTimer); cloudDraftTimer = null; cloudDraft = null;
+  const copy = ensureCloudDraft();
+  if (await saveCloudDraft(copy, true)) {
+    $('cloud-draft-status').textContent = 'Your edits were saved as a new private draft.';
+    queueVoiceBackup();
+    await refreshCloudDraftList();
+  }
+});
+$('cloud-draft-refresh').addEventListener('click', () => refreshCloudDraftList().catch(() => { $('cloud-draft-status').textContent = 'Could not load drafts. Try again.'; }));
+$('cloud-draft-delete').addEventListener('click', run(async () => {
+  const id = $('cloud-draft-list').value, familyId = $('families').value, authorId = user?.id;
+  if (pendingMemorySave || captureStarting || recorder) throw new Error('Finish the current recording or save first.');
+  if (!id || !familyId || !authorId) throw new Error('Choose a draft first.');
+  if (cloudDraft?.id === id) throw new Error('This draft is currently open. Save the memory or open another draft before deleting it.');
+  const row = checked(await client.from('virasat_family_drafts').select('id,revision').eq('id', id).eq('family_id', familyId).eq('author_id', authorId).maybeSingle());
+  if (!row || familyId !== $('families').value || authorId !== user?.id) throw new Error('This draft is no longer available.');
+  if (!confirm('Permanently delete this private draft? This cannot be undone.')) return;
+  if (familyId !== $('families').value || authorId !== user?.id || cloudDraft?.id === id) return;
+  const deleted = checked(await client.from('virasat_family_drafts').delete().eq('id', id).eq('family_id', familyId).eq('author_id', authorId).eq('revision', row.revision).select('id').maybeSingle());
+  if (!deleted) throw new Error('The draft changed or access was removed. Refresh before trying again.');
+  if (familyId !== $('families').value || authorId !== user?.id) return;
+  await refreshCloudDraftList(); $('cloud-draft-status').textContent = 'Private draft deleted.';
+}));
+$('cloud-draft-controls').addEventListener('toggle', event => {
+  if (event.currentTarget.open) refreshCloudDraftList().catch(() => { $('cloud-draft-status').textContent = 'Could not load drafts. Try again.'; });
+});
+async function prepareToLeaveDraft(prompt) {
+  if (pendingMemorySave || captureStarting || recorder) throw new Error('Finish the current recording or save first.');
+  if (cloudDraft?.conflicted) throw new Error('Save your current edits as a new draft first.');
+  if ((photoDraft || (audioDraft && cloudDraft?.audioBackedUp !== audioDraft)) && !confirm(prompt)) return false;
+  if (cloudDraft?.dirty) {
+    clearTimeout(cloudDraftTimer); cloudDraftTimer = null;
+    if (!(await saveCloudDraft(cloudDraft))) throw new Error('Save the current text draft before leaving it.');
+  }
+  return true;
+}
+$('cloud-draft-new').onclick = run(async () => {
+  const familyId = $('families').value, actor = user?.id;
+  if (!familyId || !actor || !(await prepareToLeaveDraft('Start a new draft and discard the recording or photo that is only in this tab?'))) return;
+  if (familyId !== $('families').value || actor !== user?.id) return;
+  resetCloudDraft(); closeVoiceStudio(); clearRecording(); clearPhotoDraft();
+  publicationId = null;
+  $('memory').value = ''; $('audience').value = 'private';
+  $('memory').focus();
+  await refreshCloudDraftList();
+});
+$('cloud-draft-resume').addEventListener('click', run(async () => {
+  const id = $('cloud-draft-list').value, familyId = $('families').value, authorId = user?.id;
+  if (pendingMemorySave || captureStarting || recorder) throw new Error('Finish the current recording or save first.');
+  if (!id || !familyId || !authorId) throw new Error('Choose a draft first.');
+  if (!(await prepareToLeaveDraft('Open this draft and discard the recording or photo that is only in this tab?'))) return;
+  const existing = cloudDraft, edit = existing?.edit;
+  const row = checked(await client.from('virasat_family_drafts').select('id,family_id,author_id,content,audience,caption,revision').eq('id', id).eq('family_id', familyId).eq('author_id', authorId).maybeSingle());
+  if (!row || familyId !== $('families').value || authorId !== user?.id) throw new Error('This draft is no longer available.');
+  if (cloudDraft !== existing || existing?.edit !== edit || pendingMemorySave) return;
+  closeVoiceStudio(); clearRecording(); clearPhotoDraft();
+  publicationId = null;
+  const identity = { id: row.id, familyId, authorId };
+  cloudDraft = { ...identity, writer: createPrivateDraftWriter(client, identity, row.revision), edit: 0 };
+  const restoredState = cloudDraft, audioGeneration = recordingGeneration;
+  $('memory').value = row.content; $('audience').value = row.audience; $('photo-caption').value = row.caption;
+  $('cloud-draft-status').textContent = 'Private text draft restored. Add any recording or photo again.';
+  $('memory').focus();
+  const audioResult = await client.from('virasat_family_draft_audio').select('audio_base64,mime_type').eq('draft_id', row.id).maybeSingle();
+  if (cloudDraft !== restoredState || audioGeneration !== recordingGeneration || familyId !== $('families').value || authorId !== user?.id) return;
+  if (audioResult.error) { $('cloud-draft-status').textContent = 'Text restored, but the backed-up recording could not be loaded.'; return; }
+  if (audioResult.data) {
+    try {
+      const binary = atob(audioResult.data.audio_base64);
+      const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+      showVoiceReview(new Blob([bytes], { type: audioResult.data.mime_type }));
+      restoredState.audioBackedUp = audioDraft;
+      $('voice-draft-feedback').textContent = 'Private backup restored.';
+      $('cloud-draft-status').textContent = 'Private text and recording restored. Add any photo again.';
+    } catch { $('cloud-draft-status').textContent = 'Text restored, but the backed-up recording could not be opened.'; }
+  }
+}));
+async function openEvidence(id, { nearby = false, play = false, focus = true } = {}) {
+  const version = memoryVersion;
   const memory = accessibleMemories.find(item => item.id === id);
   if (!memory) throw new Error('This memory is no longer available.');
   closeEvidence();
-  activeEvidenceId = id;
+  activeEvidenceId = id; evidenceNearby = nearby;
   $('discovered').textContent = '';
   const artwork = accessibleArtwork.find(item => item.memory_id === id);
   $('evidence-title').textContent = artwork ? artwork.label : 'Memory';
@@ -192,66 +575,162 @@ $('nearby-memory').onclick = run(async () => {
   $('evidence-text').textContent = memory.content;
   $('evidence-audio-status').textContent = 'Loading recording…';
   $('evidence-card').hidden = false;
-  const photoMeta = accessiblePhotos.get(id);
-  if (photoMeta && $('evidence-photo')) {
+  if (focus) focusFamilyItem($('evidence-title'));
+  const current = () => version === memoryVersion && activeEvidenceId === id;
+  if (accessiblePhotos.has(id)) {
     client.from('virasat_family_memory_photos').select('photo_base64,mime_type,caption').eq('memory_id', id).maybeSingle()
       .then(({ data: photo }) => {
-        if (version !== memoryVersion || nearbyMemoryId !== id || activeEvidenceId !== id || !photo) return;
+        if (!current() || !photo) return;
         $('evidence-photo').src = `data:${photo.mime_type};base64,${photo.photo_base64}`;
         $('evidence-photo').hidden = false;
-        if (photo.caption && $('evidence-photo-caption')) {
-          $('evidence-photo-caption').textContent = photo.caption;
-          $('evidence-photo-caption').hidden = false;
-        }
+        $('evidence-photo-caption').textContent = photo.caption;
+        $('evidence-photo-caption').hidden = !photo.caption;
       }).catch(() => {});
   }
   try {
     const recording = checked(await client.from('virasat_voice_recordings').select('audio_base64,mime_type').eq('memory_id', id).maybeSingle());
-    if (version !== memoryVersion || nearbyMemoryId !== id || activeEvidenceId !== id) return;
+    if (!current()) return;
     if (!recording) { $('evidence-audio-status').textContent = 'This memory has no voice recording.'; return; }
     $('evidence-audio-status').textContent = 'Original voice recording';
-    const audio = $('nearby-audio'); audio.src = `data:${recording.mime_type};base64,${recording.audio_base64}`; audio.hidden = false;
-    if (shell.isSoundOff()) {
-      $('evidence-audio-status').textContent = 'Sound is off — enable Sound on in the top bar to play.';
-      showToast('Sound is off — click Sound off toggle to enable playback.');
-    } else {
-      try { await audio.play(); }
-      catch {
-        if (version === memoryVersion && activeEvidenceId === id) {
-          $('evidence-audio-status').textContent = 'Original voice recording — press play to listen.';
-        }
-      }
-    }
+    const audio = $('nearby-audio');
+    audio.src = `data:${recording.mime_type};base64,${recording.audio_base64}`;
+    audio.hidden = false;
+    if (play && !shell.isSoundOff()) await audio.play().catch(() => {});
   } catch (error) {
-    if (version === memoryVersion && activeEvidenceId === id) {
-      $('evidence-audio-status').textContent = error.message || 'Could not load the voice recording.';
-    }
+    if (current()) $('evidence-audio-status').textContent = error.message || 'Could not load the voice recording.';
   }
-});
-$('evidence-close').onclick = () => { closeEvidence(); $('family-map').focus(); };
-document.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || $('evidence-card').hidden) return;
-  if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
-  closeEvidence(); $('family-map').focus();
-});
-// Family drawer state & 4-tab navigation
-let famDrawerOpen = false;
+}
+$('nearby-memory').onclick = run(() => openFamilyLocation({
+  kind: 'discovery', id: nearbyMemoryId, familyId: $('families').value, nearby: true,
+}));
+
+let famDrawerOpen = false, familyTab = 'memories', familyLocation = null, locationRequest = 0;
+const familyTabHistory = [];
+function resetFamilyTabHistory() {
+  familyTabHistory.length = 0;
+  familyLocation = null; locationRequest++;
+  syncFamilyBack();
+}
+function syncFamilyBack() {
+  $('fam-drawer-back').disabled = !familyTabHistory.length;
+  $('evidence-back').hidden = !familyTabHistory.length;
+  $('back-to-discovery').hidden = familyTabHistory.at(-1)?.kind !== 'discovery';
+}
+function rememberFamilyLocation() {
+  const previous = familyLocation || (famDrawerOpen ? { kind: 'tab', tab: familyTab } : { kind: 'courtyard' });
+  familyTabHistory.push({ ...previous, scrollTop: $('family-drawer').scrollTop });
+  if (familyTabHistory.length > 30) familyTabHistory.shift();
+  syncFamilyBack();
+}
 function setFamilyDrawerOpen(open) {
   famDrawerOpen = Boolean(open);
-  const layout = $('family-layout'), drawer = $('family-drawer'), toggle = $('fam-drawer-toggle');
-  if (layout) layout.dataset.drawerOpen = String(famDrawerOpen);
-  if (drawer) drawer.hidden = !famDrawerOpen;
-  if (toggle) {
-    toggle.setAttribute('aria-expanded', String(famDrawerOpen));
-    toggle.textContent = famDrawerOpen ? 'Close Tools' : 'Open Family Tools';
+  $('family-layout').dataset.drawerOpen = String(famDrawerOpen);
+  $('family-drawer').hidden = !famDrawerOpen;
+  $('fam-drawer-toggle').setAttribute('aria-expanded', String(famDrawerOpen));
+  $('fam-drawer-toggle').textContent = famDrawerOpen ? 'Close Tools' : 'Open Family Tools';
+}
+function selectFamilyTab(tab, openDrawer = true, remember = true) {
+  const selected = $('ftab-' + tab);
+  if (!selected || selected.hidden) return;
+  if (remember && (tab !== familyTab || familyLocation?.kind === 'discovery' || !famDrawerOpen)) {
+    rememberFamilyLocation();
+    familyLocation = null;
+    closeEvidence();
+  }
+  familyTab = tab;
+  if (openDrawer) setFamilyDrawerOpen(true);
+  document.querySelectorAll('.fam-tab').forEach(button => {
+    const active = button === selected;
+    button.setAttribute('aria-selected', String(active));
+    button.tabIndex = active ? 0 : -1;
+  });
+  document.querySelectorAll('.fam-panel').forEach(panel => { panel.hidden = panel.id !== `fpanel-${tab}`; });
+  if (tab === 'investigate') updateSelectedSourcesSummary();
+  if (tab === 'inbox') refreshInbox();
+  if (tab === 'circle' && $('families').value) refreshSentInvites().catch(error => status(error.message));
+  syncFamilyBack();
+}
+function focusFamilyItem(element) {
+  if (!element) return;
+  element.focus({ preventScroll: true });
+  element.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+}
+async function openFamilyLocation(target, remember = true) {
+  if (!target.id || !user) return;
+  if (target.familyId !== $('families').value && !(await switchFamily(target.familyId))) return false;
+  const request = ++locationRequest, actor = user.id, familyId = target.familyId;
+  const current = () => request === locationRequest && actor === user?.id && familyId === $('families').value;
+  const sources = {
+    memory: ['virasat_family_memories', 'id'], discovery: ['virasat_family_memories', 'id'],
+    question: ['virasat_family_questions', 'id'], investigation: ['virasat_investigations', 'id'],
+    'shared-investigation': ['virasat_shared_investigations', 'investigation_id'],
+  };
+  if (sources[target.kind]) {
+    const [table, key] = sources[target.kind];
+    const row = checked(await client.from(table).select(key).eq('family_id', familyId).eq(key, target.id).maybeSingle());
+    if (!current()) return false;
+    if (!row) throw new Error('This item is no longer available.');
+  }
+  if (target.kind === 'discovery' && !target.nearby) {
+    const art = checked(await client.from('virasat_family_memory_art').select('memory_id').eq('memory_id', target.id).maybeSingle());
+    if (!current()) return;
+    if (!art) throw new Error('This discovery is no longer available.');
+  }
+  if (remember && (familyLocation?.kind !== target.kind || familyLocation.id !== target.id)) rememberFamilyLocation();
+  const { kind, id } = target;
+  clearFamilySearch();
+  if (kind === 'discovery') {
+    if (!accessibleMemories.some(row => row.id === id)) await refreshMemories(true, id);
+    if (!current()) return;
+    if (!target.nearby && !accessibleArtwork.some(row => row.memory_id === id)) throw new Error('This discovery is no longer available.');
+    setFamilyDrawerOpen(false);
+    familyLocation = target;
+    syncFamilyBack();
+    await openEvidence(id, { nearby: Boolean(target.nearby), play: Boolean(target.nearby && remember) });
+    return current();
+  }
+
+  const tab = kind === 'memory' ? 'memories' : kind === 'person' ? 'circle' : 'investigate';
+  const itemId = `${kind}-${id}`;
+  if (kind === 'memory' && !$(itemId)) await refreshMemories(true, id);
+  if (kind === 'question' && !$(itemId)) await refreshQuestions(id);
+  if (kind.endsWith('investigation')) await refreshInvestigations({ kind, id });
+  if (kind === 'person') await refreshMembers();
+  if (!current()) return;
+  const item = $(itemId);
+  if (!item) throw new Error('This item is no longer available.');
+  closeEvidence();
+  familyLocation = target;
+  selectFamilyTab(tab, true, false);
+  item.closest('details')?.setAttribute('open', '');
+  focusFamilyItem(item);
+  return true;
+}
+async function familyBack() {
+  const previous = familyTabHistory.pop();
+  syncFamilyBack();
+  if (!previous) return;
+  if (previous.kind === 'courtyard') {
+    closeEvidence(); familyLocation = null; setFamilyDrawerOpen(false); ($('family-content').hidden ? $('fam-drawer-toggle') : $('family-map')).focus();
+  } else if (previous.kind === 'tab') {
+    closeEvidence(); familyLocation = null; selectFamilyTab(previous.tab, true, false);
+    $('family-drawer').scrollTop = previous.scrollTop;
+    $('ftab-' + previous.tab).focus({ preventScroll: true });
+  } else {
+    try { await openFamilyLocation(previous, false); }
+    catch (error) { familyLocation = null; closeEvidence(); $('family-map').focus(); throw error; }
   }
 }
-function selectFamilyTab(tab, openDrawer = true) {
-  if (openDrawer) setFamilyDrawerOpen(true);
-  document.querySelectorAll('.fam-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.ftab === tab)));
-  document.querySelectorAll('.fam-panel').forEach(p => p.hidden = p.id !== `fpanel-${tab}`);
-  if (tab === 'investigate') updateSelectedSourcesSummary();
-}
+$('evidence-back').onclick = run(familyBack);
+$('back-to-discovery').onclick = run(familyBack);
+$('evidence-close').onclick = () => { closeEvidence(); familyLocation = null; $('family-map').focus(); };
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || $('voice-studio').open) return;
+  if (!$('evidence-card').hidden) { event.preventDefault(); $('evidence-close').click(); }
+  else if (famDrawerOpen && $('family-drawer').contains(document.activeElement)) {
+    event.preventDefault(); setFamilyDrawerOpen(false); $('fam-drawer-toggle').focus();
+  }
+});
 function updateSelectedSourcesSummary() {
   const n = document.querySelectorAll('.investigation-source:checked').length;
   if ($('selected-sources-summary')) {
@@ -259,13 +738,45 @@ function updateSelectedSourcesSummary() {
   }
 }
 $('fam-drawer-toggle')?.addEventListener('click', () => setFamilyDrawerOpen(!famDrawerOpen));
-$('fam-drawer-close')?.addEventListener('click', () => { worldState.draft = []; setFamilyDrawerOpen(false); $('family-map')?.focus(); });
-document.querySelectorAll('.fam-tab').forEach(btn => btn.addEventListener('click', () => selectFamilyTab(btn.dataset.ftab)));
-document.querySelectorAll('[data-ftab-jump]').forEach(btn => btn.addEventListener('click', () => selectFamilyTab(btn.dataset.ftabJump)));
+$('fam-drawer-close').addEventListener('click', () => { setFamilyDrawerOpen(false); $('fam-drawer-toggle').focus(); });
+$('fam-drawer-back').onclick = run(familyBack);
+$('fam-drawer-expand')?.addEventListener('click', event => {
+  const expanded = event.currentTarget.getAttribute('aria-pressed') !== 'true';
+  event.currentTarget.setAttribute('aria-pressed', String(expanded));
+  event.currentTarget.textContent = expanded ? 'Collapse' : 'Expand';
+  $('family-layout').dataset.drawerExpanded = String(expanded);
+});
+document.querySelectorAll('.fam-tab').forEach(button => button.onclick = () => selectFamilyTab(button.dataset.ftab));
+document.querySelector('[role="tablist"]').addEventListener('keydown', event => {
+  const tabs = [...document.querySelectorAll('.fam-tab:not([hidden])')], index = tabs.indexOf(document.activeElement);
+  if (index < 0 || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+  event.preventDefault();
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+    : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+  tabs[next].click(); tabs[next].focus();
+});
+document.querySelectorAll('[data-ftab-jump]').forEach(btn => btn.addEventListener('click', () => {
+  selectFamilyTab(btn.dataset.ftabJump);
+  const targetId = { voice: 'voice-record', text: 'memory', photo: 'photo-file' }[btn.dataset.memoryFocus];
+  if (!targetId) $('ftab-' + btn.dataset.ftabJump).focus();
+  if (targetId) $(targetId)?.focus();
+  if (btn.dataset.memoryFocus === 'voice') $('voice-record').click();
+  if (btn.closest('#family-sidebar-tools')) {
+    if (!document.body.classList.contains('nav-pinned')) shell.closeNavMenu({ restoreFocus: false });
+    document.querySelector(`.fam-tab[data-ftab="${btn.dataset.ftabJump}"]`)?.focus();
+  }
+}));
 $('memories').addEventListener('change', event => { if (event.target.classList?.contains('investigation-source')) updateSelectedSourcesSummary(); });
 // Touch D-pad + tap-to-walk on /family courtyard
+$('family-rail-menu').onclick = () => $('nav-menu-toggle').click();
+$('family-rail-home').onclick = () => { setFamilyDrawerOpen(false); closeEvidence(); familyLocation = null; $('family-map').focus(); };
+$('family-map').addEventListener('keydown', event => {
+  if (event.key.toLowerCase() !== 'e' || $('nearby-memory').disabled) return;
+  event.preventDefault(); $('nearby-memory').click();
+});
 document.querySelectorAll('#fam-dpad [data-dx]').forEach(btn => {
   const dx = Number(btn.dataset.dx), dy = Number(btn.dataset.dy);
+  btn.addEventListener('click', event => { if (event.detail === 0) familyWorld.stepTo(familyWorld.x + dx * 14, familyWorld.y + dy * 14); });
   btn.addEventListener('pointerdown', e => { e.preventDefault(); familyWorld.setDirection(dx, dy); });
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(ev, () => familyWorld.setDirection(0, 0));
 });
@@ -277,20 +788,126 @@ $('family-map')?.addEventListener('pointerup', e => {
   familyWorld.stepTo((e.clientX - r.left) * (400 / r.width), (e.clientY - r.top) * (272 / r.height));
 });
 
-$('evidence-source').onclick = () => {
-  selectFamilyTab('memories', true);
-  const article = activeEvidenceId && document.getElementById(`memory-${activeEvidenceId}`);
-  if (!article) { status('This source is no longer available. Refresh the family memories.'); return; }
-  article.scrollIntoView({ behavior:'smooth', block:'center' }); article.focus({ preventScroll:true });
-};
+$('evidence-source').onclick = run(() => openFamilyLocation({
+  kind: 'memory', id: activeEvidenceId, familyId: $('families').value,
+}));
+
+let inboxVersion = 0, inboxCursor = null, inboxBusy = false;
+const notificationLabels = { reply: 'New reply to your question', invitation: 'Family invitation', discovery: 'New courtyard discovery' };
+function clearInbox() {
+  inboxVersion++; inboxCursor = null; inboxBusy = false;
+  $('inbox-items').replaceChildren();
+  $('inbox-status').textContent = '';
+  $('inbox-count').hidden = true;
+  $('family-inbox-open').setAttribute('aria-label', 'Inbox');
+  $('inbox-more').hidden = true;
+}
+async function refreshUnread() {
+  const actor = user?.id, version = inboxVersion;
+  if (!actor) return;
+  try {
+    const result = await client.from('virasat_family_notifications').select('id', { count: 'exact', head: true }).is('read_at', null);
+    if (result.error || actor !== user?.id || version !== inboxVersion) return;
+    $('inbox-count').textContent = result.count > 99 ? '99+' : String(result.count || 0);
+    $('inbox-count').hidden = !result.count;
+    $('family-inbox-open').setAttribute('aria-label', result.count ? `Inbox, ${result.count} unread` : 'Inbox');
+  } catch { /* Another poll will retry. */ }
+}
+async function markInboxRead(id = null) {
+  let update = client.from('virasat_family_notifications').update({ read_at: new Date().toISOString() }).is('read_at', null);
+  if (id) update = update.eq('id', id);
+  checked(await update);
+  await refreshUnread();
+}
+async function refreshInbox(more = false) {
+  const actor = user?.id;
+  if (!actor || inboxBusy || (more && !inboxCursor)) return;
+  const version = ++inboxVersion;
+  const current = () => actor === user?.id && version === inboxVersion;
+  const items = $('inbox-items'), cursor = more ? inboxCursor : null;
+  inboxBusy = true;
+  $('inbox-more').disabled = true;
+  $('inbox-status').textContent = 'Loading inbox…';
+  try {
+    const rows = checked(await client.rpc('virasat_family_inbox', cursor
+      ? { before_time: cursor.created_at, before_id: cursor.id } : {}));
+    if (!current()) return;
+    if (!more) items.replaceChildren();
+    for (const row of rows) {
+      const item = document.createElement('article');
+      item.className = 'inbox-item'; item.dataset.unread = String(!row.read_at);
+      const title = document.createElement('h3'); title.textContent = notificationLabels[row.kind];
+      const detail = document.createElement('p');
+      detail.textContent = `${row.family_name} · ${new Date(row.created_at).toLocaleString()}`;
+      const read = document.createElement('span'); read.className = 'inbox-read-state'; read.textContent = row.read_at ? 'Read' : 'Unread';
+      const action = document.createElement('button'); action.type = 'button';
+      action.textContent = row.kind === 'invitation' ? row.accepted ? 'Open family' : 'Accept invitation'
+        : row.kind === 'reply' ? 'Open question' : 'Open discovery';
+      action.onclick = run(async () => {
+        if (user?.id !== actor) return;
+        action.disabled = true;
+        try {
+          // Re-read the event immediately before opening it, including invitations.
+          const event = checked(await client.from('virasat_family_notifications').select('id').eq('id', row.id).maybeSingle());
+          if (user?.id !== actor) return;
+          if (!event) { item.remove(); await refreshUnread(); throw new Error('This notification is no longer available.'); }
+          if (row.kind === 'invitation') {
+            const familyId = row.accepted ? row.family_id
+              : checked(await client.rpc('virasat_accept_inbox_invitation', { target_id: row.object_id }));
+            if (user?.id !== actor) return;
+            if (!await switchFamily(familyId, !row.accepted)) return;
+            if (row.accepted) await markInboxRead(row.id);
+            selectFamilyTab('circle');
+            $('ftab-circle').focus();
+            if (!row.accepted) status('Invitation accepted. You joined the family.');
+          } else {
+            const opened = await openFamilyLocation({
+              kind: row.kind === 'reply' ? 'question' : 'discovery', id: row.target_id, familyId: row.family_id,
+            });
+            if (!opened || user?.id !== actor) return;
+            await markInboxRead(row.id);
+          }
+          item.dataset.unread = 'false'; read.textContent = 'Read';
+        } finally { action.disabled = false; }
+      });
+      item.append(title, detail, read, action); items.append(item);
+    }
+    inboxCursor = rows.length === 25 ? rows.at(-1) : null;
+    $('inbox-more').hidden = !inboxCursor;
+    $('inbox-status').textContent = items.childElementCount ? '' : 'Your inbox is empty.';
+    refreshUnread();
+  } catch {
+    if (!current()) return;
+    items.replaceChildren();
+    inboxCursor = null; $('inbox-more').hidden = true;
+    $('inbox-status').textContent = 'Inbox unavailable. Refresh to try again.';
+  } finally {
+    if (current()) { inboxBusy = false; $('inbox-more').disabled = false; }
+  }
+}
+$('family-inbox-open').onclick = () => { selectFamilyTab('inbox'); $('ftab-inbox').focus(); };
+$('inbox-refresh').onclick = () => refreshInbox();
+$('inbox-more').onclick = () => refreshInbox(true);
+$('inbox-read-all').onclick = run(async () => { await markInboxRead(); await refreshInbox(); });
+setInterval(() => { if (!document.hidden) refreshUnread(); }, 20000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && user) { refreshUnread(); if (familyTab === 'inbox' && famDrawerOpen) refreshInbox(); }
+});
 
 async function showSession(session) {
+  const nextUserId = session?.user?.id;
+  if (user && user.id === nextUserId) { user = session.user; return; }
+  memoryUpdateGeneration++;
+  clearInbox(); closeVoiceStudio();
+  $('recover-questions').hidden = true;
+  resetFamilyTabHistory();
   live.stop();
   investigationVersion++;
   $('investigations').replaceChildren();
   $('shared-investigations').replaceChildren();
-  const nextUserId = session?.user?.id || null;
   if (user?.id !== nextUserId) {
+    resetCloudDraft();
+    pendingMemorySave = null; publicationId = null; setMemorySaveLock(false);
     clearQuestionVoice();
     clearRecording();
     clearPhotoDraft();
@@ -299,35 +916,39 @@ async function showSession(session) {
   }
   clearMemories();
   user = session?.user || null;
+  if (!user) updateFamilyTools(false);
+  refreshVoiceBackupPreference();
   $('auth').hidden = !!user; $('space').hidden = !user;
+  $('family-sidebar-tools').hidden = true;
   if ($('fam-top-controls')) $('fam-top-controls').hidden = !user;
   if ($('nav-auth-signedin')) $('nav-auth-signedin').hidden = !user;
   if ($('nav-auth-signedout')) $('nav-auth-signedout').hidden = Boolean(user);
   $('account').textContent = user ? `Signed in as ${user.email}` : '';
   $('invite-result').textContent = ''; $('password').value = '';
-  if (user) await refreshFamilies();
-  else { setFamilyDrawerOpen(false); $('families').replaceChildren(); $('family-content').hidden = true; }
+  if (user) { refreshUnread(); await refreshFamilies(); }
+  else { activeFamilyId = ''; setFamilyDrawerOpen(false); $('families').replaceChildren(); $('family-content').hidden = true; }
 }
-async function refreshFamilies(selected) {
+async function refreshFamilies() {
   live.stop();
   clearMemories();
   const currentUser = user?.id;
   const families = checked(await client.from('virasat_families').select('id,name').order('created_at'));
   if (!user || user.id !== currentUser) return;
   $('families').replaceChildren(...families.map(f => new Option(f.name, f.id)));
-  if (selected) $('families').value = selected;
-  else {
-    const questionId = new URLSearchParams(location.hash.slice(1)).get('question');
-    if (questionId && /^[0-9a-f-]{36}$/i.test(questionId)) {
-      const target = checked(await client.from('virasat_family_questions').select('family_id').eq('id', questionId).maybeSingle());
-      if (target && families.some(f => f.id === target.family_id)) $('families').value = target.family_id;
-    }
+  const questionId = new URLSearchParams(location.hash.slice(1)).get('question');
+  if (questionId && /^[0-9a-f-]{36}$/i.test(questionId)) {
+    const target = checked(await client.from('virasat_family_questions').select('family_id').eq('id', questionId).maybeSingle());
+    if (!user || user.id !== currentUser) return;
+    if (target && families.some(f => f.id === target.family_id)) $('families').value = target.family_id;
   }
   $('family-content').hidden = !$('families').value;
+  updateFamilyTools(Boolean($('families').value));
+  activeFamilyId = $('families').value;
+  $('family-sidebar-tools').hidden = !$('families').value;
   if ($('fam-empty-setup')) $('fam-empty-setup').hidden = Boolean($('families').value);
-  if (!$('families').value) { setFamilyDrawerOpen(true); selectFamilyTab('circle', true); }
+  if (!$('families').value) selectFamilyTab('circle', true, false);
   else setFamilyDrawerOpen(false);
-  if ($('families').value) { await refreshMemories(); await refreshInvestigations(); await refreshQuestions(); await refreshMembers(); await refreshPendingInvites(); await connectLive(); }
+  if ($('families').value) { await refreshMemories(); await refreshInvestigations(); await refreshQuestions(); await refreshMembers(); await refreshPendingInvites(); for (const id of ['family-questions','investigations','shared-investigations']) $(id).hidden = false; await connectLive(); }
 }
 async function refreshPendingInvites() {
   const wrap = $('pending-invites-wrap'), list = $('pending-invites');
@@ -356,18 +977,22 @@ async function refreshPendingInvites() {
   } catch { wrap.hidden = true; }
 }
 async function refreshMembers() {
-  const familyId = $('families').value, currentUser = user?.id;
-  const members = checked(await client.rpc('virasat_list_family_members', { target_family: familyId }));
-  if (familyId !== $('families').value || currentUser !== user?.id) return;
+  const familyId = $('families').value, actor = user?.id;
+  if (!familyId || !actor) return;
+  const members = checked(await client.rpc('virasat_family_people', { target_family: familyId }));
+  if (familyId !== $('families').value || actor !== user?.id) return;
+  const owner = members.some(member => member.user_id === actor && member.is_owner);
+  $('family-display-name').value = user.user_metadata?.family_display_name || '';
   $('family-members').replaceChildren(...members.map(member => {
     const row = document.createElement('p');
-    row.append(document.createTextNode(`Member ID: ${member.user_id}${member.is_owner ? ' (owner)' : ''} `));
-    if (!member.is_owner) {
+    row.id = `person-${member.user_id}`; row.tabIndex = -1;
+    row.append(document.createTextNode(`${member.display_name}${member.user_id === actor ? ' (you)' : ''}${member.is_owner ? ' · Family owner' : ''} `));
+    if (owner && !member.is_owner) {
       const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Remove access';
       remove.onclick = run(async () => {
-        if (!confirm(`Remove member ${member.user_id} from this family? They will lose access to its memories and live world.`)) return;
+        if (!confirm(`Remove ${member.display_name} from this family? They will lose access to its memories and live world.`)) return;
         checked(await client.rpc('virasat_remove_family_member', { target_family: familyId, target_user: member.user_id }));
-        await refreshMembers(); status('Family member access removed.');
+        clearFamilySearch(); await refreshMembers(); status('Family member access removed.');
       });
       row.append(remove);
     }
@@ -375,13 +1000,56 @@ async function refreshMembers() {
   }));
   $('member-controls').hidden = !members.length;
 }
-async function refreshMemories(preserveSelection = false) {
+$('family-name-form').onsubmit = run(async () => {
+  const actor = user?.id;
+  if (!actor) return;
+  const name = $('family-display-name').value.trim();
+  const result = checked(await client.auth.updateUser({ data: { family_display_name: name } }));
+  if (actor !== user?.id) return;
+  user = result.user;
+  await refreshMembers();
+  status('Your display name was saved.');
+});
+async function refreshSentInvites() {
+  const familyId = $('families').value, actor = user?.id;
+  if (!familyId || !actor) return;
+  const rows = checked(await client.rpc('virasat_sent_inbox_invitations', { target_family: familyId }));
+  if (familyId !== $('families').value || actor !== user?.id) return;
+  $('sent-inbox-invites').replaceChildren(...rows.map(invite => {
+    const line = document.createElement('p');
+    line.textContent = `Invitation for ${invite.email_address} · expires ${new Date(invite.expires_at).toLocaleDateString()} `;
+    const revoke = document.createElement('button'); revoke.type = 'button'; revoke.textContent = 'Revoke';
+    revoke.onclick = run(async () => {
+      checked(await client.rpc('virasat_revoke_inbox_invitation', { target_id: invite.id }));
+      await refreshSentInvites(); status('Inbox invitation revoked.');
+    });
+    line.append(revoke);
+    return line;
+  }));
+}
+$('invite-by-email').onsubmit = run(async event => {
+  const familyId = $('families').value, button = event.currentTarget.querySelector('button');
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    checked(await client.rpc('virasat_send_inbox_invitation', { target_family: familyId, email_address: $('invite-email').value.trim() }));
+    $('invite-email').value = '';
+    status('Eligible accounts receive the invitation in their Virasat inbox.');
+    await refreshSentInvites();
+  } finally { button.disabled = false; }
+});
+async function refreshMemories(preserveSelection = false, targetId = null) {
   const selected = preserveSelection ? new Set([...document.querySelectorAll('.investigation-source:checked')].map(input => input.value)) : new Set();
   clearMemories();
   const requestVersion = memoryVersion, familyId = $('families').value, currentUser = user?.id;
   const rows = checked(await client.from('virasat_family_memories').select('id,author_id,content,audience,created_at').eq('family_id', familyId).order('created_at', { ascending: false }));
   if (memoryVersion !== requestVersion || !user || user.id !== currentUser || $('families').value !== familyId) return;
   const ids = rows.slice(0, 6).map(row => row.id);
+  if (targetId && !rows.some(row => row.id === targetId)) {
+    const target = checked(await client.from('virasat_family_memories').select('id,author_id,content,audience,created_at')
+      .eq('family_id', familyId).eq('id', targetId).maybeSingle());
+    if (target) rows.push(target);
+  }
   const discoveries = ids.length ? checked(await client.from('virasat_family_discoveries').select('memory_id').in('memory_id', ids)) : [];
   const allIds = rows.map(row => row.id);
   const artwork = allIds.length ? checked(await client.from('virasat_family_memory_art').select('memory_id,kind,label,color,slot').in('memory_id', allIds)) : [];
@@ -398,7 +1066,7 @@ async function refreshMemories(preserveSelection = false) {
   accessiblePhotos = new Map(photoMetaRows.map(p => [p.memory_id, p]));
   worldState.saved = familyMarkers(rows, new Set(discoveries.map(item => item.memory_id)), artwork);
   $('memories').replaceChildren(...rows.map(row => {
-    const article = document.createElement('article'); article.className = 'memory'; article.id = `memory-${row.id}`; article.tabIndex = -1;
+    const article = document.createElement('article'); article.className = 'memory'; article.id = `memory-${row.id}`; article.tabIndex = -1; article.dataset.authorId = row.author_id;
     const pickLabel = document.createElement('label');
     const pick = document.createElement('input'); pick.type = 'checkbox'; pick.className = 'investigation-source'; pick.value = row.id;
     pick.checked = selected.has(row.id);
@@ -463,10 +1131,9 @@ async function refreshMemories(preserveSelection = false) {
         if (version !== memoryVersion || familyId !== $('families').value) return;
         if (!confirm('Send this memory’s transcript to Sarvam to suggest a courtyard object? The preview will not be saved until you approve it.')) return;
         status('Creating a private preview…');
-        const response = await fetch('/api/interpret', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ transcript:row.content }) });
-        const result = await response.json();
-        if (version !== memoryVersion || familyId !== $('families').value) return;
-        if (!response.ok) throw new Error(result.error || 'Could not create a preview.');
+        const result = await requestFamilyAI('interpret', { transcript: row.content },
+          () => version === memoryVersion && familyId === $('families').value);
+        if (!result) return;
         if (!result.objects?.length) throw new Error('No object was found. Edit the transcript or try another memory.');
         const form = document.createElement('form');
         const instruction = document.createElement('p'); instruction.textContent = 'Preview only — choose one object, correct it, then click Approve discovery to save it. Sharing the memory alone does not approve an object. The object inherits the memory’s audience.';
@@ -484,8 +1151,7 @@ async function refreshMemories(preserveSelection = false) {
         const name = document.createElement('input'); name.required = true; name.maxLength = 48; label.append(name); form.append(label);
         const color = makeSelect('Colour', [['','Unspecified'], ...Object.keys(colors).map(key => [key,key])]);
         const position = makeSelect('Courtyard position', [['0','Left'],['1','Centre left'],['2','Centre right'],['3','Right'],['4','Lower left'],['5','Lower centre']]);
-        const coords = [[116,162],[168,166],[252,162],[284,186],[146,204],[228,205]];
-        const drawPreview = () => { const [x,y] = coords[Number(position.value)]; worldState.draft = [{ id:'family-preview', kind:kind.value, label:name.value || 'Memory', color:color.value, x, y }]; };
+        const drawPreview = () => { const [,x,y] = artSlots[Number(position.value)]; worldState.draft = [{ id:'family-preview', kind:kind.value, label:name.value || 'Memory', color:color.value, x, y }]; };
         const selectSuggestion = () => { const item = result.objects[Number(suggested.value)]; kind.value = item.kind; name.value = item.label; color.value = item.color || ''; drawPreview(); };
         suggested.onchange = selectSuggestion; kind.onchange = drawPreview; name.oninput = drawPreview; color.onchange = drawPreview; position.onchange = drawPreview;
         const approve = document.createElement('button'); approve.type = 'submit'; approve.textContent = 'Approve discovery';
@@ -542,9 +1208,66 @@ async function refreshMemories(preserveSelection = false) {
 $('auth-form').onsubmit = run(async () => { const data = checked(await client.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value })); await showSession(data.session); status('Signed in.'); });
 $('signup').onclick = run(async () => { if (!$('auth-form').reportValidity()) return; const data = checked(await client.auth.signUp({ email: $('email').value.trim(), password: $('password').value })); $('password').value = ''; if (data.session) { await showSession(data.session); status('Account created.'); } else status('Check your email to confirm your account, then return here to sign in.'); });
 $('signout').onclick = run(async () => { checked(await client.auth.signOut()); await showSession(null); status('Signed out.'); });
-$('create-family').onsubmit = run(async () => { const id = checked(await client.rpc('virasat_create_family', { family_name: $('family-name').value })); $('family-name').value = ''; await refreshFamilies(id); status('Family created.'); });
-$('join-family').onsubmit = run(async () => { const id = checked(await client.rpc('virasat_accept_invitation', { invite_token: $('invite-code').value.trim() })); $('invite-code').value = ''; await refreshFamilies(id); status('You joined the family.'); });
-$('families').onchange = run(async () => { live.stop(); clearRecording(); clearQuestionVoice(); $('memory').value = ''; $('investigation-title').value = ''; $('invite-result').textContent = ''; await refreshMemories(); await refreshInvestigations(); await refreshQuestions(); await refreshMembers(); await connectLive(); });
+$('create-family').onsubmit = run(async () => { const id = checked(await client.rpc('virasat_create_family', { family_name: $('family-name').value })); $('family-name').value = ''; await switchFamily(id, true); status('Family created.'); });
+$('join-family').onsubmit = run(async () => { const id = checked(await client.rpc('virasat_accept_invitation', { invite_token: $('invite-code').value.trim() })); $('invite-code').value = ''; await switchFamily(id, true); status('You joined the family.'); });
+function updateFamilyTools(hasFamily) {
+  for (const tab of ['memories', 'add', 'investigate']) $('ftab-' + tab).hidden = !hasFamily;
+  $('family-rail').hidden = !hasFamily;
+  document.body.classList.toggle('has-family-rail', hasFamily);
+  $('family-search').disabled = !hasFamily;
+  $('family-search-all').disabled = !hasFamily;
+  if (!hasFamily) $('family-search').value = '';
+  $('invite-by-email').closest('.invite-tools').hidden = !hasFamily;
+}
+async function switchFamily(nextFamily, newlyJoined = false) {
+  if (!user || !nextFamily || pendingMemorySave || memorySaveBusy) {
+    $('families').value = activeFamilyId;
+    return false;
+  }
+  if (nextFamily === activeFamilyId) return true;
+  const familySelect = $('families');
+  const actor = user.id;
+  familySelect.value = activeFamilyId;
+  if (cloudDraft?.dirty && !cloudDraft.conflicted && !(await saveCloudDraft(cloudDraft, Boolean(audioDraft)))) {
+    status('Your draft could not be saved. Retry it before switching families.');
+    return false;
+  }
+  if (actor !== user?.id) return false;
+  const volatile = cloudDraft?.conflicted || (audioDraft && cloudDraft?.audioBackedUp !== audioDraft) ||
+    recorder || captureStarting || photoDraft || questionVoice || $('investigation-title').value.trim() ||
+    $('memories').querySelector('article form') ||
+    [...$('family-questions').querySelectorAll('form textarea')].some(field => field.value.trim());
+  if (volatile && !confirm('Switch families and discard unfinished changes in this tab? Backed-up drafts remain in Saved drafts.')) return false;
+  if (newlyJoined || ![...familySelect.options].some(option => option.value === nextFamily)) {
+    const families = checked(await client.from('virasat_families').select('id,name').order('created_at'));
+    if (actor !== user?.id) return false;
+    familySelect.replaceChildren(...families.map(f => new Option(f.name, f.id)));
+  }
+  if (![...familySelect.options].some(option => option.value === nextFamily)) throw new Error('This family is no longer available.');
+  familySelect.value = nextFamily;
+  activeFamilyId = nextFamily;
+  memoryUpdateGeneration++; publicationId = null;
+  closeVoiceStudio(); resetCloudDraft();
+  $('recover-questions').hidden = true;
+  resetFamilyTabHistory(); live.stop(); clearRecording(); clearQuestionVoice(); clearPhotoDraft(); clearMemories();
+  questionVersion++; investigationVersion++;
+  $('memory').value = ''; $('audience').value = 'private'; $('investigation-title').value = ''; $('invite-result').textContent = '';
+  $('question-link').value = ''; $('question-link-wrap').hidden = true;
+  $('pending-invites-wrap').hidden = true; $('pending-invites').replaceChildren();
+  $('member-controls').hidden = true; $('family-members').replaceChildren(); $('sent-inbox-invites').replaceChildren();
+  for (const id of ['family-questions', 'investigations', 'shared-investigations']) { $(id).replaceChildren(); $(id).hidden = true; }
+  $('fam-empty-setup').hidden = true;
+  $('family-content').hidden = false;
+  $('family-sidebar-tools').hidden = false;
+  updateFamilyTools(true);
+  await refreshMemories();
+  await Promise.all([refreshInvestigations(), refreshQuestions(), refreshMembers(), refreshPendingInvites()]);
+  if (familySelect.value !== nextFamily || user?.id !== actor) return false;
+  for (const id of ['family-questions','investigations','shared-investigations']) $(id).hidden = false;
+  await connectLive();
+  return true;
+}
+$('families').onchange = run(async () => { await switchFamily($('families').value); });
 $('refresh-memories').onclick = run(async () => { await refreshMemories(); status('Family memories refreshed.'); });
 $('compare-family').onclick = run(async () => {
   const memoryIds = [...document.querySelectorAll('.investigation-source:checked')].map(input => input.value);
@@ -560,19 +1283,31 @@ $('compare-family').onclick = run(async () => {
   currentComparison = { familyId, version, memoryIds: [...memoryIds].sort(), comparison: data.comparison, neutralQuestion: data.neutralQuestion };
   $('family-comparison').textContent = `${data.comparison}\n\nQuestion to explore: ${data.neutralQuestion}`;
 });
-async function refreshInvestigations() {
+async function refreshInvestigations(target = null) {
   const requestVersion = ++investigationVersion;
   $('investigations').replaceChildren();
   $('shared-investigations').replaceChildren();
   const familyId = $('families').value, currentUser = user?.id;
+  const ownFields = 'id,title,memory_ids,comparison,neutral_question';
+  const sharedFields = 'investigation_id,owner_id,title,memory_ids';
   const [ownResult, sharedResult] = await Promise.all([
-    client.from('virasat_investigations').select('id,title,memory_ids,comparison,neutral_question').eq('family_id', familyId).order('created_at', { ascending: false }),
-    client.from('virasat_shared_investigations').select('investigation_id,owner_id,title,memory_ids').eq('family_id', familyId).order('created_at', { ascending: false }),
+    client.from('virasat_investigations').select(ownFields).eq('family_id', familyId).order('created_at', { ascending: false }),
+    client.from('virasat_shared_investigations').select(sharedFields).eq('family_id', familyId).order('created_at', { ascending: false }),
   ]);
   const rows = checked(ownResult), shared = checked(sharedResult);
+  if (target?.kind === 'investigation' && !rows.some(row => row.id === target.id)) {
+    const match = checked(await client.from('virasat_investigations').select(ownFields)
+      .eq('family_id', familyId).eq('id', target.id).maybeSingle());
+    if (match) rows.push(match);
+  } else if (target?.kind === 'shared-investigation' && !shared.some(row => row.investigation_id === target.id)) {
+    const match = checked(await client.from('virasat_shared_investigations').select(sharedFields)
+      .eq('family_id', familyId).eq('investigation_id', target.id).maybeSingle());
+    if (match) shared.push(match);
+  }
   if (requestVersion !== investigationVersion || !user || user.id !== currentUser || $('families').value !== familyId) return;
   for (const investigation of rows) {
-    const item = document.createElement('div');
+    const item = document.createElement('div'); item.tabIndex = -1;
+    item.id = investigation.id ? `investigation-${investigation.id}` : `shared-investigation-${investigation.investigation_id}`;
     const title = document.createElement('span'); title.textContent = investigation.title + ' ';
     const open = document.createElement('button'); open.type = 'button'; open.textContent = 'Select sources';
     open.onclick = () => { for (const input of document.querySelectorAll('.investigation-source')) input.checked = investigation.memory_ids.includes(input.value); status('Sources selected. Compare them when ready.'); };
@@ -618,7 +1353,8 @@ async function refreshInvestigations() {
     item.append(title, open, saveResult, share, ask, remove, resultText); $('investigations').append(item);
   }
   for (const investigation of shared) {
-    const item = document.createElement('div');
+    const item = document.createElement('div'); item.tabIndex = -1;
+    item.id = investigation.id ? `investigation-${investigation.id}` : `shared-investigation-${investigation.investigation_id}`;
     const title = document.createElement('span'); title.textContent = investigation.title + ' ';
     const open = document.createElement('button'); open.type = 'button'; open.textContent = 'Select shared sources';
     open.onclick = () => { for (const input of document.querySelectorAll('.investigation-source')) input.checked = investigation.memory_ids.includes(input.value); status('Shared sources selected. Compare them when ready.'); };
@@ -632,23 +1368,35 @@ async function refreshInvestigations() {
   }
 }
 let questionVersion = 0;
-async function refreshQuestions() {
+async function refreshQuestions(targetId = null) {
   // Preserve an in-progress recording or reviewed draft during live refreshes.
-  if (questionVoice) return;
+  if (questionVoice) return false;
   const version = ++questionVersion, familyId = $('families').value, userId = user?.id;
-  const result = await client.from('virasat_family_questions').select('id,family_id,asked_by,question,created_at').eq('family_id', familyId).order('created_at', { ascending: false });
-  if (result.error) { $('family-questions').textContent = 'Questions are unavailable. Check the family questions database migration.'; return; }
+  const questionFields = 'id,family_id,asked_by,question,created_at';
+  const result = await client.from('virasat_family_questions').select(questionFields).eq('family_id', familyId).order('created_at', { ascending: false });
+  if (result.error) {
+    if (version === questionVersion && familyId === $('families').value && user?.id === userId) status('Could not refresh questions. Your current replies are still here.');
+    return false;
+  }
   const questions = result.data;
+  if (targetId && !questions.some(question => question.id === targetId)) {
+    const match = checked(await client.from('virasat_family_questions').select(questionFields)
+      .eq('family_id', familyId).eq('id', targetId).maybeSingle());
+    if (match) questions.push(match);
+  }
   const ids = questions.map(q => q.id);
   const replies = ids.length ? checked(await client.from('virasat_family_question_replies').select('id,question_id,memory_id,created_at').in('question_id', ids).order('created_at')) : [];
   // Load reply text independently: a concurrent live memory refresh can clear
   // the main list while this thread is being rendered.
   const replyIds = replies.map(reply => reply.memory_id);
   const replyMemories = replyIds.length ? checked(await client.from('virasat_family_memories').select('id,author_id,content').eq('family_id', familyId).in('id', replyIds)) : [];
-  if (version !== questionVersion || familyId !== $('families').value || user?.id !== userId) return;
+  if (version !== questionVersion || familyId !== $('families').value || user?.id !== userId || questionVoice) return false;
+  // Capture at the end of the request so typing during the fetch is retained.
+  const pendingReplies = new Map([...$('family-questions').querySelectorAll('article[id^="question-"]')]
+    .map(article => [article.id, article.querySelector('form textarea')?.value || '']));
   const memoryById = new Map(replyMemories.map(m => [m.id, m]));
   $('family-questions').replaceChildren(...questions.map(q => {
-    const article = document.createElement('article'); article.className = 'memory'; article.id = `question-${q.id}`;
+    const article = document.createElement('article'); article.className = 'memory'; article.id = `question-${q.id}`; article.tabIndex = -1;
     const text = document.createElement('p'); text.textContent = q.question; article.append(text);
     const voiceLabel = document.createElement('label'); voiceLabel.textContent = 'Question language for spoken playback';
     const voiceLanguage = document.createElement('select');
@@ -711,7 +1459,8 @@ async function refreshQuestions() {
     }
     const form = document.createElement('form');
     const label = document.createElement('label'); label.textContent = 'Your reply, visible to this family';
-    const field = document.createElement('textarea'); field.required = true; field.maxLength = 10000; label.append(field);
+    const field = document.createElement('textarea'); field.required = true; field.maxLength = 10000;
+    field.value = pendingReplies.get(article.id) || ''; label.append(field);
     const record = document.createElement('button'); record.type = 'button'; record.textContent = 'Record voice reply';
     const discard = document.createElement('button'); discard.type = 'button'; discard.textContent = 'Discard recording'; discard.hidden = true;
     const transcribe = document.createElement('button'); transcribe.type = 'button'; transcribe.textContent = 'Transcribe with Sarvam'; transcribe.hidden = true;
@@ -779,6 +1528,7 @@ async function refreshQuestions() {
           clearQuestionVoice();
         } else checked(await client.rpc('virasat_reply_to_question', { target_question: q.id, reply_text: field.value.trim() }));
       } finally { submit.disabled = false; }
+      field.value = '';
       await refreshMemories(); await refreshQuestions(); status('Reply shared as your family memory.');
     });
     article.append(form);
@@ -811,6 +1561,7 @@ async function refreshQuestions() {
   }));
   const linked = new URLSearchParams(location.hash.slice(1)).get('question');
   if (linked) { selectFamilyTab('investigate', true); document.getElementById(`question-${linked}`)?.scrollIntoView({ block: 'center' }); }
+  return true;
 }
 $('refresh-questions').onclick = run(async () => { await refreshMemories(true); await refreshQuestions(); status('Family questions refreshed.'); });
 $('save-investigation').onclick = run(async () => {
@@ -821,43 +1572,273 @@ $('save-investigation').onclick = run(async () => {
   $('investigation-title').value = ''; await refreshInvestigations(); status('Investigation sources saved to your account.');
 });
 $('invite').onclick = run(async () => { const token = checked(await client.rpc('virasat_create_invitation', { target_family: $('families').value })); $('invite-result').textContent = `Share privately: ${token} (one use, expires in seven days). Anyone with this code who signs in can join this family.`; await refreshPendingInvites(); });
-$('voice-record').onclick = run(async () => {
-  if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
-  clearRecording();
-  const generation = recordingGeneration;
-  const mime = ['audio/webm','audio/ogg','audio/mp4'].find(type => MediaRecorder.isTypeSupported(type));
-  if (!mime) throw new Error('This browser cannot record a supported audio format.');
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  if (generation !== recordingGeneration || !user) { stream.getTracks().forEach(t => t.stop()); return; }
-  recorderStream = stream; recorder = new MediaRecorder(stream, { mimeType: mime });
-  const chunks = [];
-  recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-  recorder.onstop = () => {
-    stream.getTracks().forEach(t => t.stop()); clearTimeout(recordTimer);
-    if (generation !== recordingGeneration) return;
-    audioDraft = new Blob(chunks, { type: mime }); recorder = null; recorderStream = null;
-    $('voice-record').textContent = 'Record again';
-    if (!audioDraft.size || audioDraft.size > 4000000) { audioDraft = null; status('Recording is empty or larger than 4 MB.'); return; }
-    audioUrl = URL.createObjectURL(audioDraft); $('voice-preview').src = audioUrl; $('voice-preview').hidden = false; $('voice-discard').hidden = false; $('voice-transcribe').hidden = false;
-    status('Recording ready. Add a transcript, choose its audience, and save.');
+const artSlots = [
+  ['Left', 116, 162], ['Centre left', 168, 166], ['Centre right', 252, 162],
+  ['Right', 284, 186], ['Lower left', 146, 204], ['Lower centre', 228, 205],
+];
+for (const [value, item] of Object.entries(catalog)) $('voice-art-kind').add(new Option(item.label, value));
+$('voice-art-color').add(new Option('Unspecified', ''));
+for (const color of Object.keys(colors)) $('voice-art-color').add(new Option(color, color));
+artSlots.forEach(([label], index) => $('voice-art-slot').add(new Option(label, String(index))));
+
+function studioAction(action) {
+  return async event => {
+    event.preventDefault();
+    try { await action(event); }
+    catch (error) { $('voice-notice').textContent = error.message || 'Try again to continue.'; }
   };
-  recorder.start(); $('voice-record').textContent = 'Stop recording';
-  recordTimer = setTimeout(() => { if (recorder?.state === 'recording') recorder.stop(); }, 29500);
-});
-$('voice-discard').onclick = clearRecording;
-$('voice-transcribe').onclick = run(async () => {
-  const draft = audioDraft, generation = recordingGeneration;
-  if (!draft) throw new Error('Record audio first.');
-  if ($('memory').value.trim() && !confirm('Replace the current transcript with Sarvam’s transcription?')) return;
+}
+async function requestFamilyAI(endpoint, body, current) {
   const session = checked(await client.auth.getSession()).session;
-  if (!session) throw new Error('Sign in again to transcribe.');
-  const audioBase64 = await blobBase64(draft);
-  status('Sending recording to Sarvam for transcription…');
-  const response = await fetch('/api/family/transcribe', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ audioBase64, mimeType: draft.type }) });
+  if (!session || session.user.id !== user?.id) throw new Error('Sign in again to continue.');
+  if (!current()) return null;
+  const response = await fetch(`/api/family/${endpoint}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+    body: JSON.stringify(body),
+  });
   const data = await response.json();
-  if (generation !== recordingGeneration || draft !== audioDraft) return;
-  if (!response.ok) throw new Error(data.error || 'Transcription failed.');
-  $('memory').value = data.transcript; status(data.transcript ? 'Review and correct the transcript before saving.' : 'No speech detected; you can enter the transcript yourself.');
+  if (!current()) return null;
+  if (!response.ok) throw new Error(data.error || 'AI request failed. Your recording remains in review.');
+  return data;
+}
+$('voice-record').onclick = () => {
+  $('voice-transcript').value = $('memory').value;
+  if (!$('voice-studio').open) $('voice-studio').showModal();
+  $(audioDraft ? 'voice-review-heading' : 'voice-capture').focus();
+};
+$('voice-close').onclick = closeVoiceStudio;
+$('voice-studio').addEventListener('cancel', event => { event.preventDefault(); closeVoiceStudio(); });
+$('voice-studio').addEventListener('keydown', event => {
+  if (event.key === 'Enter' && event.target.tagName === 'INPUT') event.preventDefault();
+});
+$('voice-continue').onclick = () => { closeVoiceStudio(); $('audience').focus(); };
+
+function separateBackedUpTake() {
+  if (!cloudDraft?.audioAttempted && !cloudDraft?.audioBackedUp) return;
+  clearTimeout(cloudDraftTimer); cloudDraftTimer = null; cloudDraft = null;
+  $('cloud-draft-status').textContent = 'The previous take remains in Saved drafts. This edit will use a new draft.';
+  scheduleCloudDraft();
+}
+$('voice-capture').onclick = studioAction(async () => {
+  if (recorder && ['recording', 'paused'].includes(recorder.state)) { recorder.stop(); return; }
+  if (captureStarting) return;
+  if (audioDraft && !confirm('Record a new take? A previous private backup will stay in Saved drafts.')) return;
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error('Microphone capture requires a supported browser and a secure connection.');
+  const mime = ['audio/webm', 'audio/ogg', 'audio/mp4'].find(type => MediaRecorder.isTypeSupported(type));
+  if (!mime) throw new Error('This browser cannot record a supported audio format.');
+  const generation = recordingGeneration;
+  captureStarting = true;
+  $('voice-capture').disabled = true;
+  $('voice-notice').textContent = 'Waiting for microphone permission…';
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (error) {
+    if (generation !== recordingGeneration) return;
+    throw new Error(error.name === 'NotAllowedError' ? 'Microphone access was denied. Allow it in your browser and try again.' : 'The microphone is unavailable. Check your input and try again.');
+  } finally {
+    if (generation === recordingGeneration) { captureStarting = false; $('voice-capture').disabled = false; }
+  }
+  if (generation !== recordingGeneration || !$('voice-studio').open || !user) {
+    stream.getTracks().forEach(track => track.stop());
+    return;
+  }
+
+  let next;
+  try { next = new MediaRecorder(stream, { mimeType: mime }); }
+  catch (error) { stream.getTracks().forEach(track => track.stop()); throw error; }
+  separateBackedUpTake(); clearRecording();
+  const take = recordingGeneration, chunks = [];
+  recorderStream = stream; recorder = next;
+  let interrupted = false;
+  next.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+  next.onerror = () => { interrupted = true; };
+  stream.getAudioTracks().forEach(track => track.addEventListener('ended', () => {
+    interrupted = true;
+    if (next.state !== 'inactive') next.stop();
+  }));
+  next.onstop = () => {
+    stream.getTracks().forEach(track => track.stop());
+    if (take !== recordingGeneration) return;
+    clearInterval(recordTimer);
+    recorder = null; recorderStream = null;
+    $('voice-pause').hidden = true; $('voice-timer').hidden = true;
+    const blob = new Blob(chunks, { type: mime });
+    if (!blob.size || blob.size > 4000000) {
+      clearRecording();
+      $('voice-notice').textContent = 'No usable recording was captured. Try a new take under 4 MB.';
+      return;
+    }
+    showVoiceReview(blob);
+    if (interrupted) $('voice-notice').textContent = 'The microphone was interrupted. Review the audio that was captured.';
+    queueVoiceBackup();
+  };
+  try { next.start(); }
+  catch (error) { clearRecording(); throw error; }
+  $('voice-preview').pause();
+  $('voice-stage').dataset.phase = 'recording';
+  $('voice-capture').textContent = 'Finish recording';
+  $('voice-notice').textContent = 'Microphone is recording.';
+  $('voice-pause').hidden = false; $('voice-timer').hidden = false;
+  $('voice-timer').textContent = '00:00 / 00:30';
+  recordedMs = 0; recordingStarted = performance.now();
+  recordTimer = setInterval(() => {
+    if (take !== recordingGeneration || !recorder) return;
+    const elapsed = recordedMs + (next.state === 'recording' ? performance.now() - recordingStarted : 0);
+    $('voice-timer').textContent = `00:${String(Math.min(30, Math.floor(elapsed / 1000))).padStart(2, '0')} / 00:30`;
+    if (elapsed >= 29500 && next.state === 'recording') next.stop();
+  }, 200);
+});
+$('voice-pause').onclick = studioAction(async () => {
+  if (recorder?.state === 'recording') {
+    recordedMs += performance.now() - recordingStarted;
+    recorder.pause(); $('voice-pause').textContent = 'Resume';
+    $('voice-stage').dataset.phase = 'paused';
+    $('voice-notice').textContent = 'Recording paused.';
+  } else if (recorder?.state === 'paused') {
+    recorder.resume(); recordingStarted = performance.now(); $('voice-pause').textContent = 'Pause';
+    $('voice-stage').dataset.phase = 'recording';
+    $('voice-notice').textContent = 'Microphone is recording.';
+  }
+});
+
+function queueVoiceBackup() {
+  const blob = audioDraft, generation = recordingGeneration, authorId = user?.id, familyId = $('families').value;
+  if (!blob || !authorId || !familyId || pendingMemorySave || cloudDraft?.audioBackedUp === blob) return;
+  $('voice-backup').hidden = true;
+  if (voiceBackupPreference !== true) {
+    $('voice-draft-feedback').textContent = 'This recording is in this tab. Set automatic backup in Private drafts.';
+    return;
+  }
+  if (backupOperation?.blob === blob && backupOperation.state === cloudDraft) return backupOperation.promise;
+  const state = ensureCloudDraft();
+  const current = () => audioDraft === blob && generation === recordingGeneration &&
+    cloudDraft === state && user?.id === authorId && $('families').value === familyId;
+  const operation = { blob, state };
+  backupOperation = operation;
+  operation.promise = (async () => {
+    $('voice-draft-feedback').textContent = 'Backing up this recording privately…';
+    clearTimeout(cloudDraftTimer); cloudDraftTimer = null;
+    try {
+      if (!(await saveCloudDraft(state, true))) throw new Error('Save the private draft and retry.');
+      if (await readVoiceBackupPreference(client, authorId) !== true) {
+        if (current()) { voiceBackupPreference = false; $('voice-draft-feedback').textContent = 'Voice backup is off. Your recording remains in this tab.'; }
+        return;
+      }
+      const encoded = await blobBase64(blob);
+      if (!current() || voiceBackupPreference !== true) return;
+      state.audioAttempted = true;
+      await savePrivateDraftAudio(client, state.id, state.writer.getRevision(), encoded, blob.type);
+      if (!current()) return;
+      state.audioBackedUp = blob;
+      $('voice-draft-feedback').textContent = 'Recording backed up privately.';
+    } catch (error) {
+      if (!current()) return;
+      if (error.code === 'PVD01') {
+        state.conflicted = true;
+        $('cloud-draft-fork').hidden = false;
+        $('voice-draft-feedback').textContent = 'This draft changed elsewhere. Close the studio and save your edits as a new draft.';
+      } else if (error.code === 'PVD02') {
+        $('voice-draft-feedback').textContent = 'Voice backup is off. Your recording remains in this tab.';
+        refreshVoiceBackupPreference();
+      } else {
+        $('voice-draft-feedback').textContent = 'Private backup failed. Your recording remains in this tab.';
+        $('voice-backup').hidden = false;
+      }
+    } finally {
+      if (backupOperation === operation) backupOperation = null;
+    }
+  })();
+  return operation.promise;
+}
+$('voice-backup').onclick = async () => {
+  if (voiceBackupPreference === null) await refreshVoiceBackupPreference();
+  await queueVoiceBackup();
+};
+window.addEventListener('online', () => {
+  if (audioDraft && voiceBackupPreference === true) queueVoiceBackup();
+  else if (cloudDraft?.dirty && !cloudDraft.conflicted && !pendingMemorySave) saveCloudDraft(cloudDraft);
+});
+window.addEventListener('beforeunload', event => {
+  const volatileDraft = captureStarting || recorder || photoDraft || cloudDraft?.dirty ||
+    (audioDraft && cloudDraft?.audioBackedUp !== audioDraft) || pendingMemorySave;
+  if (volatileDraft) { event.preventDefault(); event.returnValue = ''; }
+});
+$('voice-discard').onclick = () => {
+  if (!confirm('Discard this take? A previous private backup will stay in Saved drafts.')) return;
+  separateBackedUpTake();
+  clearRecording();
+  $('voice-capture').focus();
+};
+$('voice-transcribe').onclick = studioAction(async () => {
+  const blob = audioDraft, generation = recordingGeneration, previous = $('memory').value;
+  if (!blob || (previous.trim() && !confirm('Replace the current transcript with Sarvam’s transcription?'))) return;
+  const button = $('voice-transcribe');
+  button.disabled = true;
+  $('voice-notice').textContent = 'Sending the recording to Sarvam for transcription…';
+  try {
+    const current = () => blob === audioDraft && generation === recordingGeneration && !pendingMemorySave;
+    const audioBase64 = await blobBase64(blob);
+    const result = await requestFamilyAI('transcribe', { audioBase64, mimeType: blob.type }, current);
+    if (!result) return;
+    if ($('memory').value !== previous) throw new Error('The transcript changed during transcription. Your edits were kept.');
+    if (result.transcript) updateDraftTranscript(result.transcript);
+    $('voice-notice').textContent = result.transcript ? 'Review and correct the transcript.' : 'No speech detected. You can enter the transcript yourself.';
+    if ($('voice-studio').open) $('voice-transcript').focus();
+  } finally { if (generation === recordingGeneration) button.disabled = false; }
+});
+function readVoiceArt() {
+  return { kind: $('voice-art-kind').value, label: $('voice-art-label').value.trim(),
+    color: $('voice-art-color').value, slot: Number($('voice-art-slot').value) };
+}
+function drawVoiceArt() {
+  voiceArt = null;
+  $('save-memory').textContent = 'Save memory';
+  $('voice-summary').textContent = 'Recording ready for review.';
+  const item = readVoiceArt(), [position, x, y] = artSlots[item.slot];
+  const label = item.label || 'Memory';
+  $('voice-art-map').setAttribute('aria-label', `${label}, ${position.toLowerCase()}, in the private courtyard preview`);
+  drawCourtyardPreview($('voice-art-map'), { ...item, label, x, y });
+}
+function selectVoiceSuggestion() {
+  const item = voiceSuggestions[Number($('voice-art-suggestion').value)];
+  if (!item) return;
+  $('voice-art-kind').value = item.kind;
+  $('voice-art-label').value = item.label;
+  $('voice-art-color').value = item.color || '';
+  drawVoiceArt();
+}
+$('voice-art-suggestion').onchange = selectVoiceSuggestion;
+for (const key of ['kind', 'label', 'color', 'slot']) $('voice-art-' + key).oninput = drawVoiceArt;
+$('voice-art-cancel').onclick = () => { clearVoiceArt(); $('voice-propose').focus(); };
+$('voice-art-approve').onclick = studioAction(async () => {
+  const item = readVoiceArt();
+  if (!item.label) { $('voice-art-label').focus(); throw new Error('Enter a label for the discovery.'); }
+  voiceArt = item;
+  $('voice-notice').textContent = 'Discovery approved for this draft. It will appear when you save the memory.';
+  $('voice-summary').textContent = `Recording and approved discovery · ${item.label}`;
+  $('save-memory').textContent = 'Save memory and discovery';
+  $('voice-continue').focus();
+});
+$('voice-propose').onclick = studioAction(async () => {
+  const transcript = $('memory').value.trim(), blob = audioDraft, request = ++voiceArtRequest;
+  if (!blob || !transcript || transcript.length > 4000) throw new Error('Add a transcript of 1–4,000 characters first.');
+  if (!confirm('Send this transcript to Sarvam to suggest a courtyard object?')) return;
+  const button = $('voice-propose');
+  button.disabled = true;
+  $('voice-notice').textContent = 'Preparing your private courtyard preview…';
+  try {
+    const result = await requestFamilyAI('interpret', { transcript }, () =>
+      request === voiceArtRequest && blob === audioDraft && !pendingMemorySave);
+    if (!result) return;
+    if (!result.objects?.length) throw new Error('No object was found. Adjust the transcript and try again.');
+    voiceSuggestions = result.objects;
+    $('voice-art-suggestion').replaceChildren(...voiceSuggestions.map((item, index) => new Option(item.label, index)));
+    $('voice-art-preview').hidden = false;
+    selectVoiceSuggestion();
+    $('voice-notice').textContent = 'Review the object, label, colour and position before approving.';
+    $('voice-art-suggestion').focus();
+  } finally { if (request === voiceArtRequest) button.disabled = false; }
 });
 $('photo-file')?.addEventListener('change', () => {
   const file = $('photo-file').files?.[0];
@@ -876,23 +1857,84 @@ $('photo-file')?.addEventListener('change', () => {
   status('Photo ready. It will inherit this memory’s privacy setting.');
 });
 $('photo-discard')?.addEventListener('click', clearPhotoDraft);
+function setMemorySaveLock(locked) {
+  $('create-memory').querySelectorAll('input,textarea,select,button').forEach(control => { control.disabled = locked; });
+  $('families').disabled = locked;
+  $('memory-save-retry').hidden = !locked;
+}
+async function retryMemorySave() {
+  const draft = pendingMemorySave;
+  if (!draft || memorySaveBusy) return;
+  const current = () => pendingMemorySave === draft && user?.id === draft.authorId && $('families').value === draft.familyId;
+  if (!current()) return;
+  memorySaveBusy = true;
+  $('retry-memory-save').disabled = true; $('discard-memory-retry').disabled = true;
+  $('memory-save-retry').hidden = true;
+  status('Saving your reviewed memory…');
+  try {
+    if (!draft.prepared) {
+      await backupOperation?.promise;
+      if (!current()) return;
+      const state = cloudDraft;
+      if (state) {
+        clearTimeout(cloudDraftTimer); cloudDraftTimer = null;
+        if (!(await saveCloudDraft(state, true))) {
+          if (state.conflicted) throw Object.assign(new Error('Save your edits as a new draft before publishing.'), { code: 'PVD01' });
+          throw new Error('Private draft save failed. Your edits remain in this tab.');
+        }
+        draft.cloudId = state.id;
+        draft.revision = state.writer.getRevision();
+      }
+      draft.prepared = true;
+    }
+    if (!current()) return;
+    draft.submitted = true;
+    await publishFamilyMemory(client, draft, blobBase64);
+    if (!current()) return;
+    pendingMemorySave = null; publicationId = null; setMemorySaveLock(false);
+    resetCloudDraft();
+    $('memory').value = ''; $('audience').value = 'private'; closeVoiceStudio(); clearRecording(); clearPhotoDraft();
+    status(draft.art ? 'Memory and discovery saved. Your private draft was cleared.' : 'Memory saved. Your private draft was cleared.');
+    await refreshMemories().catch(() => status('Memory saved. Refresh the library to see it.'));
+  } catch (error) {
+    if (!current()) return;
+    if (error.code === 'PVD01') {
+      pendingMemorySave = null; publicationId = null; setMemorySaveLock(false);
+      if (cloudDraft) { cloudDraft.conflicted = true; $('cloud-draft-fork').hidden = false; }
+      status('This draft changed elsewhere. Save your edits as a new draft to keep both versions.');
+    } else {
+      $('memory-save-retry').hidden = false;
+      status(`Save could not be confirmed. ${error.message || 'Connection interrupted.'}`);
+    }
+  } finally {
+    memorySaveBusy = false;
+    $('retry-memory-save').disabled = false; $('discard-memory-retry').disabled = false;
+  }
+}
+$('retry-memory-save').onclick = run(retryMemorySave);
+$('discard-memory-retry').onclick = run(async () => {
+  if (memorySaveBusy || !pendingMemorySave) return;
+  const draft = pendingMemorySave;
+  if (draft.submitted) {
+    const saved = checked(await client.from('virasat_family_memories').select('id').eq('id', draft.id).maybeSingle());
+    if (pendingMemorySave !== draft) return;
+    if (saved) { await retryMemorySave(); return; }
+  }
+  pendingMemorySave = null; setMemorySaveLock(false);
+  $('memory').focus();
+  status('Your memory is still in the editor.');
+});
 $('create-memory').onsubmit = run(async () => {
-  if (recorder) throw new Error('Stop recording before saving.');
-  const familyId = $('families').value, authorId = user.id, draft = audioDraft, selectedPhoto = photoDraft, caption = ($('photo-caption')?.value || '').trim().slice(0, 200);
-  const memory = checked(await client.from('virasat_family_memories').insert({ family_id: familyId, author_id: authorId, content: $('memory').value, audience: $('audience').value }).select('id').single());
-  if (draft) {
-    try {
-      const base64 = await blobBase64(draft);
-      checked(await client.from('virasat_voice_recordings').insert({ memory_id: memory.id, audio_base64: base64, mime_type: draft.type }));
-    } catch (error) { status(`Text saved, but audio did not: ${error.message}. Please try a new recording.`); await refreshMemories(); return; }
-  }
-  if (selectedPhoto) {
-    try {
-      const photoBase64 = await blobBase64(selectedPhoto);
-      checked(await client.from('virasat_family_memory_photos').insert({ memory_id: memory.id, photo_base64: photoBase64, mime_type: selectedPhoto.type, caption }));
-    } catch (error) { status(`Memory saved, but photo did not: ${error.message}.`); clearPhotoDraft(); await refreshMemories(); return; }
-  }
-  $('memory').value = ''; clearRecording(); clearPhotoDraft(); await refreshMemories(); status('Memory saved.');
+  if ($('voice-studio').open || captureStarting || recorder) throw new Error('Finish reviewing the recording before saving.');
+  if (!user || !$('families').value || pendingMemorySave || memorySaveBusy) return;
+  const snapshot = cloudSnapshot();
+  if (!snapshot.content.trim()) { $('memory').focus(); throw new Error('Enter a transcript or memory.'); }
+  if (snapshot.audience === 'family' && !confirm(`Share this reviewed memory${voiceArt ? ' and its discovery' : ''} with your selected family?`)) return;
+  publicationId ??= crypto.randomUUID();
+  pendingMemorySave = { ...snapshot, id: publicationId, familyId: $('families').value, authorId: user.id,
+    cloudId: null, revision: null, audio: audioDraft, photo: photoDraft, art: voiceArt };
+  setMemorySaveLock(true);
+  await retryMemorySave();
 });
 client.auth.getSession().then(({ data, error }) => { if (error) throw error; return showSession(data.session); }).catch(error => status(error.message));
 client.auth.onAuthStateChange((_event, session) => { setTimeout(() => showSession(session).catch(error => status(error.message)), 0); });

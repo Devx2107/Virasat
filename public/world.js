@@ -543,6 +543,16 @@ function drawLahore(ctx) {
   drawTwilightWash(ctx,'lahore');
 }
 
+export function drawCourtyardPreview(canvas, item) {
+  const ctx = canvas.getContext('2d');
+  drawGround(ctx);
+  ctx.globalAlpha = 0.7;
+  object(ctx, item, 0);
+  ctx.globalAlpha = 1;
+  ring(ctx, item.x, item.y, 12, '#fff3b0');
+  drawTag(ctx, item.label, item.x, item.y - Math.min(48, catalog[item.kind].height) - 4, '#ffe5a5', '#e2bb78');
+}
+
 export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>{},onPortal=()=>{},isActive=()=>true) {
   const ctx=canvas.getContext('2d');
   const bgs={};
@@ -761,7 +771,7 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
   requestAnimationFrame(render);
   window.addEventListener('keydown',event=>{
     if(!isActive())return;
-    if(document.querySelector?.('#nav-menu-drawer:not([hidden]), dialog[open]')) return;
+    if(document.querySelector?.('#nav-menu-drawer:not([hidden]):not(.nav-docked), dialog[open]')) return;
     if(event.target?.closest?.('textarea,input,button,dialog,select,[data-drawer],.journal,.family-drawer')) return;
     const key=typeof event.key==='string'?event.key.toLowerCase():'';
     if(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright'].includes(key)){

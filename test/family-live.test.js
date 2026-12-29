@@ -1,6 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFamilyLive, peerPositions } from '../public/family-live.js';
+import { createFamilyLive, peerPositions, quarantineSharedMemories } from '../public/family-live.js';
+
+test('a shared change hides other sources and related media while preserving the editor’s draft', () => {
+  const result = quarantineSharedMemories([{id:'mine',author_id:'me'}, {id:'other',author_id:'relative'}],
+    [{memory_id:'mine'},{memory_id:'other'}], new Map([['mine','mine photo'],['other','private photo']]),
+    [{id:'mine'},{id:'other'}], 'me');
+  assert.deepEqual(result.memories.map(row => row.id), ['mine']);
+  assert.deepEqual(result.artwork.map(row => row.memory_id), ['mine']);
+  assert.deepEqual([...result.photos.keys()], ['mine']);
+  assert.deepEqual(result.markers.map(row => row.id), ['mine']);
+  assert.equal(quarantineSharedMemories(result.memories, result.artwork, result.photos, result.markers, null).memories.length, 0);
+});
 
 test('avatars reject stale and malformed positions and do not trust labels', () => {
   const now = Date.now(), updated_at = new Date(now).toISOString();

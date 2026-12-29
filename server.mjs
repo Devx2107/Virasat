@@ -28,6 +28,7 @@ const allowedOrigins = new Set([
 ]);
 const sarvamRoutes = new Set([
   '/api/interpret',
+  '/api/family/interpret',
   '/api/translate',
   '/api/speak',
   '/api/onboarding/parse',
@@ -95,6 +96,8 @@ const pages = {
   '/languages.js': ['languages.js', 'text/javascript'],
   '/family.js': ['family.js', 'text/javascript'],
   '/family-world.js': ['family-world.js', 'text/javascript'],
+  '/family-save.js': ['family-save.js', 'text/javascript'],
+  '/family-drafts.js': ['family-drafts.js', 'text/javascript'],
   '/family-live.js': ['family-live.js', 'text/javascript'],
 };
 
@@ -1015,7 +1018,13 @@ const server = createServer(async (request, response) => {
     }
 
     // Sarvam 105B object extraction
-    if (url.pathname === '/api/interpret') {
+    if (url.pathname === '/api/interpret' || url.pathname === '/api/family/interpret') {
+      if (url.pathname === '/api/family/interpret') {
+        let identity;
+        try { identity = await verifyIdentity({ authorization: request.headers.authorization, supabaseUrl, publishableKey: supabasePublishableKey }); }
+        catch { return send(response, 503, { error: 'Identity verification is unavailable.' }); }
+        if (!identity) return send(response, 401, { error: 'Sign in required.' });
+      }
       if (!key) return send(response, 409, { error: 'Connect your Sarvam API key to interpret a memory.' });
       const transcript = typeof body.transcript === 'string' ? body.transcript.trim() : '';
       if (!transcript || transcript.length > 4000) return send(response, 400, { error: 'Enter a transcript of 1–4,000 characters.' });

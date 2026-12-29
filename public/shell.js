@@ -137,6 +137,7 @@ export function initShell(options = {}) {
   let reducedMotion = readPref('virasat_motion', 'false') === 'true';
   let soundOff = readPref('virasat_sound', 'false') === 'true';
   let keyReady = false;
+  let invalidateSearch = () => {};
 
   // Mark active nav link when pageId matches
   if (pageId) {
@@ -150,19 +151,83 @@ export function initShell(options = {}) {
   const navBackdrop = document.getElementById('nav-menu-backdrop');
   const navToggle = document.getElementById('nav-menu-toggle');
   const navClose = document.getElementById('nav-menu-close');
+  const menuLinks = navDrawer?.querySelector('.nav-drawer-links');
+  if (menuLinks) {
+    const sections = isDemo
+      ? [['Explore', []], ['Memories', []], ['Family', []]]
+      : [['Your family', []], ['Demo museum', []]];
+    for (const link of [...menuLinks.querySelectorAll(':scope > a')]) {
+      const destination = link.dataset.nav || link.dataset.scene || '';
+      const href = link.getAttribute('href') || '';
+      let group;
+      if (isDemo) {
+        group = ['stories', 'capsules'].includes(destination) ? 1
+          : ['gather', 'family'].includes(destination) ? 2 : 0;
+      } else {
+        group = destination === 'family' || href.startsWith('/family') ? 0 : 1;
+      }
+      sections[group][1].push(link);
+    }
+    for (const [label, links] of sections) {
+      if (!links.length) continue;
+      const heading = document.createElement('span');
+      heading.className = 'nav-group-label';
+      heading.textContent = label;
+      menuLinks.append(heading, ...links);
+    }
+  }
+  const desktopNav = matchMedia('(min-width: 1200px)');
+  let navPinned = readPref('virasat_nav_pinned', 'false') === 'true';
+  let pinButton = null;
+
+  function syncPinnedNav() {
+    const pinned = navPinned && desktopNav.matches;
+    document.body.classList.toggle('nav-pinned', pinned);
+    navDrawer?.classList.toggle('nav-docked', pinned);
+    if (pinButton) {
+      pinButton.setAttribute('aria-pressed', String(navPinned));
+      pinButton.textContent = navPinned ? 'Unpin sidebar' : 'Pin sidebar';
+    }
+    if (pinned && navDrawer) {
+      navDrawer.hidden = false;
+      if (navBackdrop) navBackdrop.hidden = true;
+      navToggle?.setAttribute('aria-expanded', 'true');
+    } else if (navDrawer && !navDrawer.hidden && navBackdrop) {
+      navBackdrop.hidden = false;
+    }
+  }
+
+  if (navDrawer) {
+    pinButton = document.createElement('button');
+    pinButton.type = 'button';
+    pinButton.className = 'mini nav-pin';
+    pinButton.addEventListener('click', () => {
+      navPinned = !navPinned;
+      writePref('virasat_nav_pinned', navPinned);
+      syncPinnedNav();
+    });
+    navDrawer.querySelector('.nav-drawer-head')?.append(pinButton);
+    desktopNav.addEventListener('change', syncPinnedNav);
+    syncPinnedNav();
+  }
 
   if (navDrawer) navDrawer.setAttribute('data-drawer', '');
 
   function openNavMenu() {
     if (!navDrawer) return;
     navDrawer.hidden = false;
-    if (navBackdrop) navBackdrop.hidden = false;
+    if (navBackdrop) navBackdrop.hidden = navPinned && desktopNav.matches;
     navToggle?.setAttribute('aria-expanded', 'true');
     navClose?.focus();
   }
 
   function closeNavMenu({ restoreFocus = true } = {}) {
     if (!navDrawer) return;
+    if (navPinned && desktopNav.matches) {
+      navPinned = false;
+      writePref('virasat_nav_pinned', false);
+      syncPinnedNav();
+    }
     const wasOpen = !navDrawer.hidden;
     navDrawer.hidden = true;
     if (navBackdrop) navBackdrop.hidden = true;
@@ -177,8 +242,38 @@ export function initShell(options = {}) {
   navClose?.addEventListener('click', () => closeNavMenu({ restoreFocus: true }));
   navBackdrop?.addEventListener('click', () => closeNavMenu({ restoreFocus: true }));
 
+  // Keep the current space visible and use the existing menu for switching.
+  const topLeft = document.querySelector('.top-left');
+  if (topLeft && navDrawer && navToggle) {
+    const spaceButton = document.createElement('button');
+    spaceButton.type = 'button';
+    spaceButton.className = 'space-switcher';
+    spaceButton.setAttribute('aria-controls', 'nav-menu-drawer');
+    spaceButton.setAttribute('aria-label', 'Open space and account menu');
+    const familySelect = document.getElementById('families');
+    const updateSpace = () => {
+      const signedIn = document.getElementById('nav-auth-signedin');
+      const option = familySelect?.selectedOptions?.[0];
+      const name = !isDemo && signedIn && !signedIn.hidden && familySelect?.value
+        ? option?.textContent?.trim() : '';
+      spaceButton.textContent = isDemo ? 'Demo museum ▾' : `${name || 'Family space'} ▾`;
+      spaceButton.setAttribute('aria-expanded', String(!navDrawer.hidden));
+    };
+    topLeft.append(spaceButton);
+    spaceButton.addEventListener('click', () => {
+      if (navDrawer.hidden) openNavMenu();
+      else closeNavMenu({ restoreFocus: false });
+      updateSpace();
+    });
+    familySelect?.addEventListener('change', updateSpace);
+    const observer = new MutationObserver(updateSpace);
+    observer.observe(navDrawer, { attributes: true, childList: true, subtree: true, attributeFilter: ['hidden', 'selected'] });
+    updateSpace();
+  }
+
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && navDrawer && !navDrawer.hidden) {
+    if (!e.defaultPrevented && e.key === 'Escape' && navDrawer && !navDrawer.hidden &&
+        !document.querySelector('dialog[open]') && (!navPinned || !desktopNav.matches || navDrawer.contains(e.target))) {
       e.stopPropagation();
       e.stopImmediatePropagation();
       closeNavMenu({ restoreFocus: true });
@@ -277,6 +372,7 @@ export function initShell(options = {}) {
 
   function setViewerId(nextId, { notify = false } = {}) {
     if (!isDemo || !nextId) return;
+    if (nextId !== currentViewerId) invalidateSearch();
     currentViewerId = nextId;
     const sel = document.getElementById('viewer');
     if (sel && sel.value !== currentViewerId) sel.value = currentViewerId;
@@ -298,6 +394,7 @@ export function initShell(options = {}) {
     if (members.some(m => m.id === currentViewerId)) {
       sel.value = currentViewerId;
     } else if (members[0]) {
+      invalidateSearch();
       currentViewerId = members[0].id;
       sel.value = currentViewerId;
     }
@@ -413,6 +510,12 @@ export function initShell(options = {}) {
   const searchPop = document.getElementById('search-results');
   let searchTimer = null;
   let semanticSearch = false;
+  let searchGeneration = 0;
+  invalidateSearch = () => {
+    searchGeneration++;
+    clearTimeout(searchTimer);
+    if (searchPop) { searchPop.hidden = true; searchPop.replaceChildren(); }
+  };
 
   function defaultSearchHitNavigate(hit, vId) {
     const asParam = `?as=${encodeURIComponent(vId)}`;
@@ -459,6 +562,7 @@ export function initShell(options = {}) {
   async function runSearch() {
     if (!searchInput || !searchPop) return;
     const q = searchInput.value.trim();
+    const viewer = currentViewerId, modeAtStart = semanticSearch, generation = ++searchGeneration;
     if (!q) {
       searchPop.hidden = true;
       return;
@@ -466,11 +570,13 @@ export function initShell(options = {}) {
     const modeParam = semanticSearch ? '&mode=semantic' : '';
     try {
       const r = await fetch(`/api/search?as=${encodeURIComponent(currentViewerId)}&q=${encodeURIComponent(q)}${modeParam}`);
+      if (generation !== searchGeneration || viewer !== currentViewerId || q !== searchInput.value.trim() || semanticSearch !== modeAtStart) return;
       if (!r.ok) {
         searchPop.hidden = true;
         return;
       }
       const { results = [], mode, elapsedMs } = await r.json();
+      if (generation !== searchGeneration || viewer !== currentViewerId || q !== searchInput.value.trim() || semanticSearch !== modeAtStart) return;
       if (!results.length) {
         searchPop.innerHTML = '<small style="padding:8px 10px;display:block">No accessible matches found.</small>';
         searchPop.hidden = false;
@@ -484,6 +590,7 @@ export function initShell(options = {}) {
         const scoreTxt = typeof hit.score === 'number' ? ` · ${Math.round(hit.score * 100)}%` : '';
         b.innerHTML = `<strong>${escapeHtml(hit.title)}</strong><small>${escapeHtml(String(hit.type || '').toUpperCase())}${scoreTxt} · ${escapeHtml(hit.subtitle || '')}${escapeHtml(badge)}</small>`;
         b.addEventListener('click', () => {
+          searchGeneration++;
           searchPop.hidden = true;
           searchInput.value = '';
           if (typeof onSearchHit === 'function') onSearchHit(hit, currentViewerId);
@@ -493,11 +600,19 @@ export function initShell(options = {}) {
       }));
       searchPop.hidden = false;
     } catch {
-      searchPop.hidden = true;
+      if (generation === searchGeneration) searchPop.hidden = true;
     }
   }
 
   if (isDemo && searchInput && searchPop) {
+    searchInput.title = 'Search memories (Ctrl+K or Command+K)';
+    document.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (navDrawer && !navDrawer.hidden && !document.body.classList.contains('nav-pinned')) closeNavMenu({ restoreFocus: false });
+        searchInput.focus(); searchInput.select();
+      }
+    });
     semanticBtn?.addEventListener('click', () => {
       semanticSearch = !semanticSearch;
       semanticBtn.setAttribute('aria-pressed', String(semanticSearch));
@@ -505,14 +620,26 @@ export function initShell(options = {}) {
       if (searchInput.value.trim()) runSearch();
     });
     searchInput.addEventListener('input', () => {
+      searchGeneration++;
       clearTimeout(searchTimer);
       searchTimer = setTimeout(runSearch, 160);
     });
     searchInput.addEventListener('keydown', e => {
-      if (e.key === 'Escape') searchPop.hidden = true;
+      if (e.key === 'Escape') { searchGeneration++; searchPop.hidden = true; }
+      if (e.key === 'ArrowDown' && !searchPop.hidden) {
+        const first = searchPop.querySelector('button');
+        if (first) { e.preventDefault(); first.focus(); }
+      }
+    });
+    searchPop.addEventListener('keydown', e => {
+      const items = [...searchPop.querySelectorAll('button')];
+      const index = items.indexOf(document.activeElement);
+      if (e.key === 'Escape') { searchGeneration++; searchPop.hidden = true; searchInput.focus(); }
+      else if (e.key === 'ArrowDown' && index < items.length - 1) { e.preventDefault(); items[index + 1].focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); if (index > 0) items[index - 1].focus(); else searchInput.focus(); }
     });
     document.addEventListener('click', e => {
-      if (!e.target.closest('.search-wrap')) searchPop.hidden = true;
+      if (!e.target.closest('.search-wrap')) { searchGeneration++; searchPop.hidden = true; }
     });
   }
 

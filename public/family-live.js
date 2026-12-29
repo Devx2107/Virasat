@@ -1,4 +1,13 @@
 // Postgres Changes checks row permissions for each event; no cached presence channel.
+// While an editor is open, keep the author's draft but hide all other sources
+// until a fresh RLS-checked read can safely repopulate the view.
+export function quarantineSharedMemories(memories, artwork, photos, markers, userId) {
+  const own = memories.filter(memory => userId && memory.author_id === userId);
+  const ids = new Set(own.map(memory => memory.id));
+  return { memories:own, artwork:artwork.filter(item => ids.has(item.memory_id)),
+    photos:new Map([...photos].filter(([id]) => ids.has(id))), markers:markers.filter(item => ids.has(item.id)) };
+}
+
 export function peerPositions(rows, ownUserId, now = Date.now()) {
   return (rows || []).filter(p => p.user_id !== ownUserId && Number.isFinite(p.x) && Number.isFinite(p.y) &&
     p.x >= 47 && p.x <= 355 && p.y >= 116 && p.y <= 218 &&

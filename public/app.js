@@ -275,6 +275,13 @@ $('journey-minimize')?.addEventListener('click', () => {
   btn.setAttribute('aria-expanded', String(!nextHidden));
   btn.textContent = nextHidden ? 'Show guide' : 'Hide';
 });
+$('open-journey-help')?.addEventListener('click', () => {
+  $('journey-body').hidden = false;
+  $('journey-minimize').setAttribute('aria-expanded', 'true');
+  $('journey-minimize').textContent = 'Hide';
+  $('journey-next').scrollIntoView({ behavior: document.documentElement.dataset.reducedMotion === 'true' ? 'auto' : 'smooth', block: 'center' });
+  $('journey-next').focus({ preventScroll: true });
+});
 
 document.querySelectorAll('.subnav-btn').forEach(btn => {
   btn.addEventListener('click', () => setJournalView(btn.dataset.jviewBtn));

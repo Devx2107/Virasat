@@ -15,3 +15,16 @@ test('saved discoveries only reveal markers belonging to supplied accessible mem
   const markers = familyMarkers([{ id: 'visible' }, { id: 'another' }], new Set(['visible', 'inaccessible']));
   assert.deepEqual(markers.map(marker => [marker.id, marker.revealed]), [['visible', true], ['another', false]]);
 });
+
+test('approved and neutral markers do not occupy the same slot', () => {
+  const memories = [{ id: 'one' }, { id: 'two' }, { id: 'three' }];
+  const art = [
+    { memory_id: 'one', kind: 'charpai', label: 'Bed', color: 'blue', slot: 1 },
+    { memory_id: 'three', kind: 'neem', label: 'Tree', color: '', slot: 1 },
+  ];
+  const markers = familyMarkers(memories, new Set(), art);
+  assert.equal(new Set(markers.map(item => `${item.x},${item.y}`)).size, 3);
+  assert.deepEqual([markers[0].x, markers[0].y], [168,166]);
+  assert.equal(markers[2].kind, 'neem');
+  assert.deepEqual(familyMarkers(memories, new Set(), art), markers);
+});

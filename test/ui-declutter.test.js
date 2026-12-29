@@ -117,7 +117,7 @@ test('/gather, /stories, and /capsules share shell, preserve Sarvam triggers, re
   assert.ok(capsulesJs.includes('/api/capsules'), 'capsules.js missing /api/capsules');
 });
 
-test('/family uses courtyard-first layout with shared shell, 4-tab drawer, mobile D-pad, and preserves all Supabase controls', async () => {
+test('/family uses courtyard-first layout with shared shell, keyboard-accessible drawer, mobile D-pad, and preserves all Supabase controls', async () => {
   const [html, css, js] = await Promise.all([
     readPublic('family.html'),
     readPublic('family.css'),
@@ -130,13 +130,15 @@ test('/family uses courtyard-first layout with shared shell, 4-tab drawer, mobil
   assert.ok(html.includes('id="family-drawer"'));
   assert.ok(html.includes('id="fam-dpad"'));
   assert.ok(css.includes('touch-action: none'));
-  for (const tab of ['memories', 'add', 'investigate', 'circle']) {
+  for (const tab of ['memories', 'add', 'investigate', 'circle', 'inbox']) {
     assert.ok(html.includes(`data-ftab="${tab}"`), `missing family tab ${tab}`);
   }
   for (const id of ['family-map', 'nearby-memory', 'evidence-card', 'evidence-photo', 'evidence-source', 'create-memory', 'voice-transcribe', 'photo-file', 'compare-family', 'family-questions', 'pending-invites', 'family-members']) {
     assert.ok(html.includes(`id="${id}"`), `missing family id #${id}`);
   }
-  assert.ok(js.includes("selectFamilyTab('memories', true)"));
+  assert.ok(js.includes('openFamilyLocation('));
+  assert.ok(js.includes('rememberFamilyLocation()'));
+  assert.ok(html.includes('id="evidence-back"'));
   assert.ok(js.includes("selectFamilyTab('investigate', true)"));
 });
 
