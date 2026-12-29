@@ -968,17 +968,21 @@ dialog .actions {
   font-size: 11.5px;
   color: var(--muted);
 }
-.footer-links {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-}
-.footer-links a {
+.site-footer a {
   color: var(--ink-soft);
   font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
 }
-.footer-links a:hover { color: var(--gold-bright); }
+.site-footer a:hover {
+  color: var(--gold-text);
+  text-decoration-color: var(--gold-text);
+}
+.footer-brand,
+.footer-powered {
+  display: inline;
+}
 
 /* Responsive Navbar & Mobile Safeguards */
 @media (max-width: 1180px) {
