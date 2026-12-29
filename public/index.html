@@ -111,13 +111,16 @@
               <canvas id="map" width="400" height="272" tabindex="0" aria-label="Walk with arrow keys, WASD, or tap. Approach a clue to reveal a memory. Press E to replay a nearby memory."></canvas>
               <span class="map-label"><span class="diamond"></span><span id="mapmode">Explore</span></span>
               <button type="button" id="portal-btn" class="portal-pill" hidden></button>
+              <div id="move-hint" class="move-hint" role="status" aria-live="polite" hidden>
+                <span>Click/tap to move · <kbd>WASD</kbd> / <kbd>↑↓←→</kbd> · <kbd>E</kbd> listen</span>
+                <button type="button" id="move-hint-close" class="move-hint-close" aria-label="Dismiss movement hint">×</button>
+              </div>
               <span id="listen-hint" class="notice" hidden></span>
               <span id="notice" class="notice" hidden></span>
             </div>
             <div class="stage-quick-actions" aria-label="Quick actions">
               <button type="button" class="outline" id="quick-inspect" disabled>Inspect nearby (E)</button>
               <button type="button" class="primary" id="quick-record"><span class="mic-dot"></span> Record memory</button>
-              <button type="button" class="outline" id="quick-sample">Try sample</button>
               <button type="button" class="outline" id="quick-tools">Open Studio</button>
             </div>
             <div id="mobile-dpad" class="mobile-dpad" aria-label="Touch movement controls">
@@ -130,8 +133,6 @@
               </div>
             </div>
             <div class="controls">
-              <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>↑↓←→</kbd> Walk</span>
-              <span><kbd>E</kbd> Listen</span>
               <span id="scene-note" class="scene-note">Walk through the open gate to reach the station.</span>
             </div>
           </section>

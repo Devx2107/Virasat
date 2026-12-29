@@ -54,7 +54,10 @@ test('main courtyard defaults to collapsed Studio drawer, keeps 3 Studio tabs, 3
   assert.ok(html.includes('data-drawer-open="false"'));
   assert.ok(html.includes('id="workspace-drawer"') && html.includes('hidden'));
   assert.ok(html.includes('id="drawer-toggle"'));
-  assert.ok(html.includes('id="quick-inspect"') && html.includes('id="quick-record"') && html.includes('id="quick-sample"') && html.includes('id="quick-tools"'));
+  assert.ok(html.includes('id="quick-inspect"') && html.includes('id="quick-record"') && html.includes('id="quick-tools"'));
+  assert.ok(!html.includes('id="quick-sample"'), 'Try sample quick button should be removed');
+  assert.ok(html.includes('id="move-hint"') && html.includes('id="move-hint-close"'), 'floating dismissible move hint should be present');
+  assert.ok(!html.includes('<span><kbd>E</kbd> Listen</span>'), 'permanent keyboard strip below buttons should be removed');
   assert.ok(html.includes('id="mobile-dpad"'));
   assert.ok(css.includes('touch-action: none'));
   assert.ok(css.includes('data-drawer-open="true"'));

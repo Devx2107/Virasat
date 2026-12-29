@@ -263,12 +263,32 @@ $('quick-record')?.addEventListener('click', () => {
   setJournalView('record');
   $('record')?.click();
 });
-$('quick-sample')?.addEventListener('click', () => {
-  selectTab('journal');
-  setJournalView('record');
-  $('example')?.click();
-});
 $('quick-inspect')?.addEventListener('click', () => triggerInspectNearest());
+
+// Temporary floating movement hint on canvas (auto-dismisses after 35s or on ×)
+(() => {
+  const hint = $('move-hint');
+  const closeBtn = $('move-hint-close');
+  if (!hint) return;
+  const KEY = 'virasat_move_hint_dismissed';
+  let dismissed = false;
+  try { dismissed = sessionStorage.getItem(KEY) === 'true'; } catch {}
+  if (dismissed) return;
+
+  hint.hidden = false;
+  let timer = 0;
+  let gone = false;
+  const dismiss = () => {
+    if (gone) return;
+    gone = true;
+    clearTimeout(timer);
+    try { sessionStorage.setItem(KEY, 'true'); } catch {}
+    hint.classList.add('is-leaving');
+    setTimeout(() => { hint.hidden = true; }, 280);
+  };
+  closeBtn?.addEventListener('click', dismiss);
+  timer = window.setTimeout(dismiss, 35_000);
+})();
 $('journey-minimize')?.addEventListener('click', () => {
   const body = $('journey-body');
   const btn = $('journey-minimize');
