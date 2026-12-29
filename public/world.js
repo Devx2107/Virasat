@@ -386,13 +386,6 @@ function drawGround(ctx) {
   block(ctx,wx-12,wy+3,23,1,'#ae9370');
   // Tulsi platform by the veranda.
   block(ctx,56,166,18,5,'#b08159');block(ctx,60,162,10,4,'#c89f69');planter(ctx,65,163,.84);
-  // Warm afternoon light gradient drifting diagonally across the courtyard.
-  const sun=ctx.createLinearGradient(0,0,WIDTH,HEIGHT);
-  sun.addColorStop(0,'rgba(255,219,145,0.08)');
-  sun.addColorStop(0.55,'rgba(255,204,120,0.02)');
-  sun.addColorStop(1,'rgba(20,28,64,0.22)');
-  ctx.fillStyle=sun;
-  ctx.fillRect(0,0,WIDTH,HEIGHT);
   drawTwilightWash(ctx,'courtyard');
 }
 
@@ -1075,9 +1068,13 @@ function drawShopLife(ctx,now){
 }
 
 function drawAtmosphere(ctx,now,era,visual){
-  const outdoor=visual!=='kitchen'&&visual!=='veranda';
-  // Sunlit diagonal morning sunbeams + drifting golden pollen
-  if(era==='afternoon'){
+  const isIndoor=visual==='kitchen'||visual==='veranda';
+  const outdoor=!isIndoor;
+  const isNightScene=visual==='ghat'||visual==='terrace';
+  const isRaining=typeof window!=='undefined' && Boolean(window.__virasatRain);
+  const isDiwali=typeof window!=='undefined' && Boolean(window.__virasatDiwali);
+  // Sunbeams + pollen ONLY on clear, daytime outdoor scenes (never indoors, never at night/rain/Diwali)
+  if(era==='afternoon' && outdoor && !isNightScene && !isRaining && !isDiwali){
     ctx.save();
     for(const [sx,sw,alpha] of [[68,42,0.09],[176,56,0.11],[292,38,0.08]]){
       ctx.fillStyle=`rgba(255,244,196,${alpha})`;
@@ -1563,9 +1560,9 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
       }
       ctx.restore();
     } else if(visual==='ghat'){
-      // Glowing full moon & broken shimmering water reflection (when not Sunlit)
+      // Glowing full moon & broken shimmering water reflection (evening/night scene)
       ctx.save();
-      if(state.era!=='afternoon'){
+      {
         const mx=204,my=28;
         const mg=ctx.createRadialGradient(mx,my,4,mx,my,36);
         mg.addColorStop(0,'rgba(255,244,200,0.44)');
@@ -1793,7 +1790,12 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
       ctx.restore();
     }
     actors.sort((a,b)=>a.y-b.y).forEach(actor=>actor.draw());
-    drawFireflies(ctx,state.era==='afternoon'?0:now,scene);
+    const isIndoorScene=visual==='kitchen'||visual==='veranda';
+    const isNightRoom=visual==='ghat'||visual==='terrace';
+    const rainActive=typeof window!=='undefined' && Boolean(window.__virasatRain);
+    const diwaliActive=typeof window!=='undefined' && Boolean(window.__virasatDiwali);
+    const allowFireflies=state.era!=='afternoon' || isNightRoom || diwaliActive;
+    drawFireflies(ctx,allowFireflies?now:0,scene);
 
     // Multi-era visual tint overlay so visitors can revisit the same place in different eras
     if(state.era==='1940s'){
@@ -1806,7 +1808,7 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
       ctx.fillStyle=vig;
       ctx.fillRect(0,0,WIDTH,HEIGHT);
       ctx.restore();
-    } else if(state.era==='afternoon'){
+    } else if(state.era==='afternoon' && !isIndoorScene && !isNightRoom && !rainActive && !diwaliActive){
       ctx.save();
       ctx.fillStyle='rgba(255, 224, 162, 0.14)';
       ctx.fillRect(0,0,WIDTH,HEIGHT);
