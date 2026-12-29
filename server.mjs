@@ -102,9 +102,11 @@ const pages = {
   '/stories': ['stories.html', 'text/html'],
   '/capsules': ['capsules.html', 'text/html'],
   '/family': ['family.html', 'text/html'],
+  '/verandah-dash': ['verandah-dash.html', 'text/html'],
   '/style.css': ['style.css', 'text/css'],
   '/shell.css': ['shell.css', 'text/css'],
   '/family.css': ['family.css', 'text/css'],
+  '/verandah-dash.css': ['verandah-dash.css', 'text/css'],
   '/app.js': ['app.js', 'text/javascript'],
   '/shell.js': ['shell.js', 'text/javascript'],
   '/icons.js': ['icons.js', 'text/javascript'],
@@ -113,6 +115,7 @@ const pages = {
   '/gather.js': ['gather.js', 'text/javascript'],
   '/stories.js': ['stories.js', 'text/javascript'],
   '/capsules.js': ['capsules.js', 'text/javascript'],
+  '/verandah-dash.js': ['verandah-dash.js', 'text/javascript'],
   '/model.js': ['model.js', 'text/javascript'],
   '/pixel-art.js': ['pixel-art.js', 'text/javascript'],
   '/world.js': ['world.js', 'text/javascript'],
@@ -132,7 +135,27 @@ let key = process.env.SARVAM_API_KEY || '';
 const groqKey = (process.env.GROQ_API_KEY || '').trim();
 const rawGroqModel = (process.env.GROQ_MODEL || '').trim();
 const groqModel = /^[a-z0-9._:/-]{3,80}$/i.test(rawGroqModel) ? rawGroqModel : 'llama-3.3-70b-versatile';
-const VALID_DADI_PAGES = new Set(['/', '/courtyard', '/station', '/lahore', '/kitchen', '/ghat', '/terrace', '/veranda', '/orchard', '/gather', '/stories', '/capsules', '/family']);
+const VALID_DADI_PAGES = new Set(['/', '/courtyard', '/station', '/lahore', '/kitchen', '/ghat', '/terrace', '/veranda', '/orchard', '/gather', '/stories', '/capsules', '/family', '/verandah-dash']);
+const VERANDAH_DASH_ASSETS = new Map([
+  ['courtyard_backdrop.png', 'image/png'],
+  ['grand_haveli_gate.png', 'image/png'],
+  ['heart_diya_icon.png', 'image/png'],
+  ['postcard_hud_icon.png', 'image/png'],
+  ['dadi_runner_idle.png', 'image/png'],
+  ['dadi_runner_run.png', 'image/png'],
+  ['dadi_runner_jump.png', 'image/png'],
+  ['dadi_runner_ground_slide.png', 'image/png'],
+  ['dadi_runner_hurt.png', 'image/png'],
+  ['terracotta_pots_idle.png', 'image/png'],
+  ['woven_charpai_idle.png', 'image/png'],
+  ['laundry_clothesline_idle.png', 'image/png'],
+  ['brass_mango_cart_idle.png', 'image/png'],
+  ['golden_postcard_idle.png', 'image/png'],
+  ['ripe_mango_pickup_idle.png', 'image/png'],
+  ['verandah_lantern_idle.png', 'image/png'],
+  ['marigold_garland_idle.png', 'image/png'],
+  ['bgm_twilight_dash.mp3', 'audio/mpeg'],
+]);
 const isValidWorldScene = s => typeof s === 'string' && (['courtyard', 'station', 'lahore', 'kitchen', 'ghat', 'terrace', 'veranda', 'orchard'].includes(s) || /^place-[a-f0-9-]{4,48}$/i.test(s));
 const stripCtrl = s => String(s ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
 
@@ -443,6 +466,13 @@ const server = createServer(async (request, response) => {
     if (request.method === 'GET' && url.pathname === '/og-card.png') {
       response.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400', ...securityHeaders });
       return response.end(await readFile(new URL('./public/og-card.png', import.meta.url)));
+    }
+    if (request.method === 'GET' && url.pathname.startsWith('/assets/verandah-dash/')) {
+      const fileName = url.pathname.slice('/assets/verandah-dash/'.length);
+      const mime = VERANDAH_DASH_ASSETS.get(fileName);
+      if (!mime) return send(response, 404, { error: 'Not found.' });
+      response.writeHead(200, { 'Content-Type': mime, 'Cache-Control': 'public, max-age=604800', ...securityHeaders });
+      return response.end(await readFile(new URL('./public/assets/verandah-dash/' + fileName, import.meta.url)));
     }
     // Standalone private voice invitation page
     if (request.method === 'GET' && /^\/invite\/[a-z0-9-]+$/i.test(url.pathname)) {

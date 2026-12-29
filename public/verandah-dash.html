@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101420">
+  <title>Verandah Dash · Virasat · विरासत</title>
+  <meta name="description" content="Sprint down the twilight haveli verandah with Dadi Ji, collecting golden postcards, ripe mangoes, and brass diya shields.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1126'/%3E%3Cpath d='M16 5 25 16 16 27 7 16Z' fill='%23ffaf32' fill-opacity='.22' stroke='%23ffd36e' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23ffd36e'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Instrument+Sans:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Tiro+Devanagari+Hindi:ital@0;1&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/shell.css">
+  <link rel="stylesheet" href="/verandah-dash.css">
+</head>
+<body>
+  <div class="ambient" aria-hidden="true"></div>
+  <div id="nav-menu-backdrop" class="nav-backdrop" hidden></div>
+  <aside id="nav-menu-drawer" class="nav-drawer" data-drawer aria-label="Account and workspace menu" hidden>
+    <div class="nav-drawer-head">
+      <strong>Menu</strong>
+      <button type="button" id="nav-menu-close" class="mini" aria-label="Close menu">×</button>
+    </div>
+    <nav class="nav-drawer-section nav-drawer-links" aria-label="Workspace links">
+      <span class="nav-drawer-label">Spaces</span>
+      <a class="dest-btn" data-nav="gather" data-demo-link href="/gather">Gather · Bonfire</a>
+      <a class="dest-btn" data-nav="stories" data-demo-link href="/stories">Stories · Perspectives</a>
+      <a class="dest-btn" data-nav="capsules" data-demo-link href="/capsules">Capsules · Time locks</a>
+      <a class="dest-btn" data-nav="family" href="/family">Family space ↗</a>
+      <a class="dest-btn" data-nav="verandah-dash" data-demo-link href="/verandah-dash" aria-current="page">Verandah Dash</a>
+    </nav>
+    <div class="nav-drawer-footer">
+      <button type="button" class="outline menu-action" id="settings" title="Sarvam connection" aria-label="Sarvam connection">Sarvam API key</button>
+      <div class="nav-account-block">
+        <label class="viewer-pick" for="viewer">
+          <span>Viewing as</span>
+          <select id="viewer" aria-label="Active family member"></select>
+        </label>
+        <a href="/family#auth" class="outline menu-action" id="nav-login-link">Log in to Family Space →</a>
+      </div>
+    </div>
+  </aside>
+
+  <div class="page-shell">
+    <header class="top">
+      <div class="top-row-main">
+        <div class="top-left">
+          <button type="button" id="nav-menu-toggle" class="outline icon-btn" aria-expanded="false" aria-controls="nav-menu-drawer" aria-label="Open menu">☰</button>
+          <a class="brand" href="/" data-demo-link aria-label="Virasat · विरासत" lang="hi">विरासत</a>
+        </div>
+        <div class="top-controls">
+          <label class="theme-pick" for="theme-select">
+            <span>Theme</span>
+            <select id="theme-select" aria-label="Theme">
+              <option value="twilight">Twilight</option>
+              <option value="1940s">1940s</option>
+              <option value="afternoon">Sunlit</option>
+            </select>
+          </label>
+          <button type="button" id="toggle-motion" class="emoji-toggle" aria-pressed="false" title="Animations ON (click for Still mode)" aria-label="Toggle Still mode">✨</button>
+          <button type="button" id="toggle-sound" class="emoji-toggle" aria-pressed="false" title="Sound ON (click to mute)" aria-label="Toggle Sound">🔊</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="vd-main">
+      <div class="vd-head">
+        <div>
+          <p class="overline">VIRASAT MINI-GAME · DADI RUNNER</p>
+          <h1>Verandah Dash</h1>
+          <p class="vd-head-sub">Dodge terracotta pots, charpais, clotheslines &amp; mango carts on the sprint to the Grand Haveli Gate.</p>
+        </div>
+        <div class="vd-head-actions">
+          <span id="vd-best" class="chip">Best 0</span>
+          <button type="button" id="vd-assist-btn" class="mini" aria-pressed="false">Assist: OFF</button>
+          <button type="button" id="vd-pause-btn" class="outline" disabled>Pause</button>
+          <a href="/" class="outline" data-demo-link>← Back to Courtyard</a>
+        </div>
+      </div>
+
+      <section id="vd-stage" class="vd-stage" aria-label="Verandah Dash game">
+        <canvas id="vd-canvas" class="vd-canvas" width="1376" height="768" aria-label="Verandah Dash playable canvas"></canvas>
+
+        <div class="vd-hud">
+          <div class="vd-hud-group">
+            <span id="vd-hearts" class="vd-pill" aria-label="Lantern hearts"></span>
+            <span id="vd-chapter" class="vd-pill">Ch 1 · Golden Dusk</span>
+          </div>
+          <div class="vd-prog-wrap">
+            <div class="vd-prog-track"><div id="vd-prog-fill" class="vd-prog-fill"></div></div>
+            <span id="vd-dist">0 / 3000m</span>
+          </div>
+          <div class="vd-hud-group">
+            <span class="vd-pill"><img src="/assets/verandah-dash/postcard_hud_icon.png" alt="" class="vd-hud-icon"><span id="vd-cards">0</span></span>
+            <span id="vd-score" class="vd-pill">0</span>
+            <span id="vd-combo" class="vd-combo" hidden>×2</span>
+          </div>
+        </div>
+
+        <div id="vd-powerups" class="vd-powerups"></div>
+        <div id="vd-countdown" class="vd-countdown" hidden>3</div>
+        <div id="vd-banner" class="vd-banner" hidden></div>
+
+        <div id="vd-loader" class="vd-overlay">
+          <div class="vd-card">
+            <p class="overline">VERANDAH DASH</p>
+            <h2>Preparing the courtyard</h2>
+            <div class="vd-load-track"><div id="vd-load-bar" class="vd-load-bar"></div></div>
+            <p id="vd-load-note">Loading courtyard assets…</p>
+          </div>
+        </div>
+
+        <div id="vd-start-overlay" class="vd-overlay">
+          <div class="vd-card">
+            <p class="overline">TWILIGHT COURTYARD SPRINT</p>
+            <h2>Verandah Dash</h2>
+            <p>Help Dadi Ji collect golden postcards, brass diya shields, and ripe mangoes across 3 chapters — or dash endlessly!</p>
+            <div class="vd-card-actions">
+              <button type="button" id="vd-start-btn" class="primary">Play Sprint (3,000m)</button>
+              <button type="button" id="vd-endless-start-btn" class="outline">Endless Dash</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="vd-pause-overlay" class="vd-overlay" hidden>
+          <div class="vd-card">
+            <p class="overline">PAUSED</p>
+            <h2>Chai break!</h2>
+            <p>Take a breath whenever you need one — the postcards are waiting.</p>
+            <div class="vd-card-actions">
+              <button type="button" id="vd-resume-btn" class="primary">Resume</button>
+              <button type="button" id="vd-restart-btn" class="outline">Restart</button>
+              <button type="button" id="vd-menu-btn" class="outline">Title</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="vd-end-overlay" class="vd-overlay" hidden>
+          <div class="vd-card">
+            <span id="vd-end-best" class="vd-record-badge" hidden>New personal best!</span>
+            <h2 id="vd-end-title">Courtyard rest</h2>
+            <p id="vd-end-sub"></p>
+            <div class="vd-stats">
+              <div class="vd-stat"><b id="vd-end-score">0</b><small>Score</small></div>
+              <div class="vd-stat"><b id="vd-end-dist">0m</b><small>Distance</small></div>
+              <div class="vd-stat"><b id="vd-end-cards">0</b><small>Postcards</small></div>
+              <div class="vd-stat"><b id="vd-end-combo">×1</b><small>Top combo</small></div>
+            </div>
+            <div class="vd-card-actions">
+              <button type="button" id="vd-end-retry" class="primary">Play again</button>
+              <button type="button" id="vd-end-endless" class="outline" hidden>Continue Endless</button>
+              <button type="button" id="vd-end-menu" class="outline">Title</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="vd-controls-bar">
+        <div class="vd-touch-pad" role="group" aria-label="Touch runner controls">
+          <button type="button" class="outline" data-vd-dir="left">← Left</button>
+          <button type="button" class="outline" data-vd-dir="up">↑ Jump</button>
+          <button type="button" class="outline" data-vd-dir="down">↓ Slide</button>
+          <button type="button" class="outline" data-vd-dir="right">Right →</button>
+        </div>
+        <span class="vd-hint"><kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd> lane · <kbd>W</kbd>/<kbd>↑</kbd>/<kbd>Space</kbd> jump · <kbd>S</kbd>/<kbd>↓</kbd> slide · <kbd>P</kbd> pause · swipe anywhere</span>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <span class="footer-brand">Virasat · विरासत · <a href="https://github.com/Devx2107/Virasat" target="_blank" rel="noopener noreferrer">GitHub</a></span>
+      <span class="footer-powered">Powered by <a href="https://www.sarvam.ai/" target="_blank" rel="noopener noreferrer">Sarvam AI</a> · <a href="https://www.sarvam.ai/" target="_blank" rel="noopener noreferrer">Saaras</a> · <a href="https://www.sarvam.ai/" target="_blank" rel="noopener noreferrer">105B</a> · <a href="https://www.sarvam.ai/" target="_blank" rel="noopener noreferrer">Prism</a> · <a href="https://www.sarvam.ai/" target="_blank" rel="noopener noreferrer">Dictate</a> · <a href="https://www.sarvam.ai/" target="_blank" rel="noopener noreferrer">Embeddings</a> · <a href="https://www.sarvam.ai/" target="_blank" rel="noopener noreferrer">Mayura</a> · <a href="https://www.sarvam.ai/" target="_blank" rel="noopener noreferrer">Bulbul</a> · <a href="https://www.sarvam.ai/" target="_blank" rel="noopener noreferrer">Document AI</a></span>
+    </footer>
+  </div>
+
+  <dialog id="api-dialog">
+    <form method="dialog" id="key-form">
+      <div class="dialog-heading"><h2>Connect Sarvam</h2><button type="button" id="close-settings" class="outline" aria-label="Close">×</button></div>
+      <p>Paste your API key from <a href="https://indus.sarvam.ai/key-management" target="_blank" rel="noreferrer">Sarvam Indus</a>. The local server keeps it in memory until restart.</p>
+      <label for="api-key">Sarvam API key</label>
+      <input id="api-key" type="password" autocomplete="off" spellcheck="false">
+      <p id="key-status" role="status"></p>
+      <div class="actions">
+        <button type="button" id="remove-key" class="outline">Clear key</button>
+        <button type="button" id="test-key" class="outline">Test key</button>
+        <button class="primary" value="save">Connect</button>
+      </div>
+    </form>
+  </dialog>
+  <script type="module" src="/verandah-dash.js"></script>
+</body>
+</html>

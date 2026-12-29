@@ -8,7 +8,7 @@ const ERA_THEME_COLORS = {
   '1940s': '#0f0f0f',
   afternoon: '#f5efe3',
 };
-const DEMO_ROUTES = new Set(['/', '/courtyard', '/station', '/lahore', '/kitchen', '/ghat', '/terrace', '/veranda', '/orchard', '/gather', '/stories', '/capsules']);
+const DEMO_ROUTES = new Set(['/', '/courtyard', '/station', '/lahore', '/kitchen', '/ghat', '/terrace', '/veranda', '/orchard', '/gather', '/stories', '/capsules', '/verandah-dash']);
 
 const shellState = {
   soundOff: false,
