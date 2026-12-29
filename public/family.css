@@ -601,6 +601,26 @@ audio {
   }
 }
 
+#family-help {
+  max-width: 480px;
+  width: 100%;
+  margin: 14px auto 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink-soft);
+}
+#family-help summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink);
+}
+#family-help ol {
+  margin: 10px 0 6px;
+  padding-left: 18px;
+}
+
 .family-skip {
   position: fixed;
   inset: 0 auto auto 1rem;

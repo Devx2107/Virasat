@@ -99,11 +99,11 @@ const sceneTitles = {
   ghat: 'River ghat · Evening aarti',
 };
 const sceneNotes = {
-  courtyard: 'Walk through the open gate to reach the station.',
-  station: 'Walk right to visit the Fabric Shop, or left to return home.',
-  lahore: 'Walk through either gate to visit the Courtyard or Rasoi.',
-  kitchen: 'Warm spices, bubbling chai, and family mornings.',
-  ghat: 'Walk to the moored boat to sail across the twilight river.',
+  courtyard: 'Walk to the gate to visit Station.',
+  station: 'Walk right for Shop, left for home.',
+  lahore: 'Enter either gate for Courtyard or Rasoi.',
+  kitchen: 'Bubbling chai & warm mornings.',
+  ghat: 'Click the boat to sail the river.',
 };
 
 $('scene-title').textContent = sceneTitles[state.scene] || sceneTitles.courtyard;

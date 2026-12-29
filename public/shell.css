@@ -1140,7 +1140,7 @@ dialog .actions {
 /* Shared Bottom Footer */
 .site-footer {
   margin-top: clamp(32px, 5vw, 56px);
-  padding: 18px 4px 12px;
+  padding: 18px 168px 12px 4px;
   border-top: 1px solid var(--line);
   display: flex;
   justify-content: space-between;
@@ -1149,6 +1149,11 @@ dialog .actions {
   flex-wrap: wrap;
   font-size: 11.5px;
   color: var(--muted);
+}
+@media (max-width: 720px) {
+  .site-footer {
+    padding-right: 118px;
+  }
 }
 .site-footer a {
   color: var(--ink-soft);
@@ -2780,6 +2785,27 @@ body.is-disco-party .frame {
 .dadi-widget.is-golden .dadi-msg-dadi {
   border-left: 3px solid #e6a926;
 }
+/* Comfort spacing inside collapsible creation forms (Stories / Capsules) */
+.sp-create-panel .card-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sp-create-panel .card-form label {
+  display: block;
+  margin-bottom: 4px;
+}
+
+/* Stronger Golden Dadi & in-frame weather pill contrast in Sunlit theme */
+:root[data-era="afternoon"] .dadi-widget.is-golden .dadi-launcher {
+  border-color: #c98810;
+  box-shadow: 0 14px 36px rgba(80, 52, 12, 0.28), 0 0 0 4px rgba(201, 136, 16, 0.26);
+}
+:root[data-era="afternoon"] .frame-weather {
+  background: rgba(54, 40, 26, 0.82);
+  border-color: rgba(255, 214, 120, 0.65);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dadi-widget.is-golden .dadi-launcher,
   .dadi-widget.is-golden .dadi-gold-orbit { animation: none; }

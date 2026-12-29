@@ -983,14 +983,6 @@ function drawSparrow(ctx,now){
 function drawStationLife(ctx,now){
   if(!now) return;
   ctx.save();
-  // Rising soft white locomotive steam puffs
-  for(let i=0;i<5;i++){
-    const life=((now/110+i*14)%40)/40;
-    const sx=322-life*22+Math.sin(now/420+i)*3;
-    const sy=86-life*38;
-    ctx.globalAlpha=(1-life)*0.48;
-    oval(ctx,sx,sy,4+life*7,3+life*4,'#eef2f7');
-  }
   // Soft pulsing golden locomotive headlight cone
   const pulse=0.14+0.06*Math.sin(now/420);
   ctx.globalAlpha=pulse;
@@ -1371,11 +1363,11 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
   const sceneClouds={
     courtyard:[[98,163,24],[127,172,26],[106,192,22],[258,175,24],[283,189,26],[268,202,22],[349,189,14]],
     station:[[76,162,22],[334,118,22],[360,124,18]],
-    lahore:[[82,168,26],[186,168,24],[232,174,25],[318,170,26]],
+    lahore:[[82,168,26],[318,170,26]],
     terrace:[[118,156,22],[298,174,24],[182,196,20]],
-    kitchen:[[86,168,20],[302,178,24],[198,188,20]],
-    ghat:[[108,182,22],[296,178,24],[202,198,20]],
-    veranda:[[84,162,22],[200,174,24],[316,170,22]],
+    kitchen:[],
+    ghat:[[108,182,22],[296,178,24]],
+    veranda:[],
     orchard:[[116,162,24],[284,174,24],[200,204,20]],
   };
   const cloudClearTime=new Map();
@@ -1682,6 +1674,11 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
       if(item.revealed) {
         const dist=Math.hypot(item.x-player.x,item.y-player.y);
         if(dist<nearestDist){nearestDist=dist;nearestRevealed=item;}
+      }
+    }
+    for(const item of savedInScene.filter(item=>!item.offMap)) {
+      if(item.revealed) {
+        const dist=Math.hypot(item.x-player.x,item.y-player.y);
         const revealAge=item.revealedAt?Math.max(0,time-item.revealedAt):Infinity;
         actors.push({y:item.y,draw:()=>{
           if(!isReduced && revealAge<1500){
@@ -1698,7 +1695,8 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
             ring(ctx,item.x,item.y,catalog[item.kind].radius+5+(isReduced?0:Math.sin(now/300)*1.5),'#5de0c4');
           }
           object(ctx,item,now,isReduced?Infinity:revealAge);
-          if(item.kind==='unknown' && (dist<44 || state.inspectedId===item.id || item.replyCount>0)){
+          const showTag=item.kind==='unknown' && ((nearestRevealed?.id===item.id && dist<44) || state.inspectedId===item.id || item.replyCount>0);
+          if(showTag){
             drawTag(ctx,item.label+(item.replyCount>0?' ✦':''),item.x,item.y-catalog.unknown.height-2,'#f6e7c1','#9a8f6e');
           }
         }});
