@@ -407,12 +407,18 @@
       <input id="place-name" maxlength="40" placeholder="e.g. Nani’s Terrace, Amritsar" required>
       <label for="place-year" class="mt-6">Year or short note (optional)</label>
       <input id="place-year" maxlength="48" placeholder="e.g. 1970s summers · imagined layout">
-      <label for="place-layout" class="mt-6">Visual layout</label>
+      <label for="place-layout" class="mt-6">Visual layout (8 handcrafted scenes)</label>
       <select id="place-layout">
         <option value="courtyard">Ancestral Courtyard</option>
+        <option value="terrace">Chhat · Rooftop Terrace</option>
+        <option value="kitchen">Rasoi · Family Kitchen</option>
+        <option value="veranda">Baithak · Living Room</option>
+        <option value="ghat">River Ghat &amp; Steps</option>
+        <option value="orchard">Bagh · Mango Orchard</option>
         <option value="station">Railway Station</option>
         <option value="lahore">Old Bazaar Lane</option>
       </select>
+      <small id="place-layout-hint">Tip: typing words like “terrace”, “kitchen”, “ghat”, “baithak”, or “orchard” auto-picks the matching room.</small>
       <label for="place-audience" class="mt-6">Who can visit?</label>
       <select id="place-audience">
         <option value="family">Family circle (excluding guests)</option>

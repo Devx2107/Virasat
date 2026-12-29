@@ -124,6 +124,17 @@ test('store hardening: validates media, dates, discovery people, objects, storie
       () => store.reviewCurationSegment('draft-courtyard-chat', 'seg-1', 'dadi', 'trim', { startSec: 'abc', endSec: 10 }),
       /numbers/i,
     );
+
+    // Custom places accept all 8 layouts, fall back safely on unknown layout, and respect privacy
+    for (const layout of ['terrace', 'kitchen', 'ghat', 'veranda', 'orchard']) {
+      await store.addPlace({ ownerId: 'dadi', label: `Test ${layout}`, layout, audience: 'family' });
+    }
+    const privPlace = await store.addPlace({ ownerId: 'dadi', label: 'Secret attic', layout: 'unknown-layout', audience: 'private' });
+    assert.equal(privPlace.layout, 'courtyard');
+    assert.ok(store.snapshotFor('dadi').destinations.some(d => d.id === privPlace.id));
+    assert.ok(!store.snapshotFor('ananya').destinations.some(d => d.id === privPlace.id));
+    assert.ok(store.snapshotFor('ananya').destinations.some(d => d.layout === 'ghat'));
+    assert.ok(!store.snapshotFor('guest').destinations.some(d => d.layout === 'ghat'));
   } finally {
     if (prevDir === undefined) delete process.env.VIRASAT_DATA_DIR;
     else process.env.VIRASAT_DATA_DIR = prevDir;

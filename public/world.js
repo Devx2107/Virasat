@@ -25,6 +25,13 @@ function ring(ctx,x,y,r,color) {
   ctx.stroke();
 }
 
+function oval(ctx,x,y,rx,ry,fill) {
+  ctx.fillStyle=fill;
+  ctx.beginPath();
+  ctx.ellipse(Math.round(x),Math.round(y),Math.max(1,rx),Math.max(1,ry),0,0,Math.PI*2);
+  ctx.fill();
+}
+
 function shadow(ctx,x,y,width) {
   ctx.globalAlpha *= .28;
   shape(ctx,[[x-width,y],[x-width+5,y-4],[x+width-4,y-4],[x+width+6,y],[x+width-4,y+4],[x-width+3,y+4]],'#534932');
@@ -543,6 +550,223 @@ function drawLahore(ctx) {
   drawTwilightWash(ctx,'lahore');
 }
 
+function drawTerrace(ctx) {
+  // Evening sky horizon
+  const sky=ctx.createLinearGradient(0,0,0,104);
+  sky.addColorStop(0,'#2e335c');sky.addColorStop(0.55,'#5e496e');sky.addColorStop(1,'#c78868');
+  ctx.fillStyle=sky;ctx.fillRect(0,0,WIDTH,104);
+  // Distant neighbourhood rooftop silhouettes & water tank
+  for(const [rx,rw,rh] of [[0,54,32],[48,66,44],[108,42,26],[146,72,38],[212,52,28],[260,76,46],[332,68,36]]){
+    block(ctx,rx,104-rh,rw,rh,'#2c2740');
+    if(rx%3===0) block(ctx,rx+12,104-rh+8,4,4,'#ffcb69');
+  }
+  block(ctx,286,44,32,20,'#39344d');
+  block(ctx,292,64,4,10,'#282338');block(ctx,308,64,4,10,'#282338');
+  block(ctx,284,42,36,3,'#4a4462');
+  // Sandstone parapet wall
+  block(ctx,0,100,WIDTH,18,'#b5936a');
+  block(ctx,0,98,WIDTH,4,'#d9bc92');
+  for(let x=12;x<WIDTH;x+=28) block(ctx,x,104,16,9,'#9f7c56');
+  // Terracotta rooftop floor tiles
+  for(let y=118;y<HEIGHT;y+=12){
+    for(let x=0;x<WIDTH;x+=16){
+      block(ctx,x,y,15,11,((x/16)+(y/12))%2===0?'#b87c5d':'#ad7256');
+    }
+  }
+  // Low stairhead room (mumty) on left
+  block(ctx,16,58,64,62,'#c9ab80');
+  block(ctx,12,54,72,6,'#8d5a48');
+  block(ctx,34,76,26,44,'#4d3c34');
+  block(ctx,36,78,22,40,'#635045');
+  block(ctx,53,97,2,2,'#e6be72');
+  // Corner woven rug & cushions
+  block(ctx,258,154,84,42,'#7a4649');
+  block(ctx,264,160,72,30,'#a66353');
+  block(ctx,268,164,64,22,'#c99c62');
+  block(ctx,274,162,18,8,'#e5c994');
+  block(ctx,308,162,18,8,'#547980');
+  // Potted terrace plants along parapet
+  for(const px of [104,148,226,348]) planter(ctx,px,120,0.88);
+  drawTwilightWash(ctx,'courtyard');
+}
+
+function drawKitchen(ctx) {
+  // Warm plaster upper wall
+  block(ctx,0,0,WIDTH,124,'#d9c39f');
+  block(ctx,0,0,WIDTH,14,'#a37f5a');
+  // Lower ceramic backsplash band
+  for(let y=82;y<124;y+=10){
+    for(let x=0;x<WIDTH;x+=10){
+      block(ctx,x,y,9,9,((x+y)/10)%2===0?'#c7d4cb':'#9eb8ad');
+    }
+  }
+  // Arched kitchen window showing twilight sky
+  block(ctx,156,28,88,58,'#785942');
+  block(ctx,162,34,76,46,'#2d395c');
+  block(ctx,162,62,76,18,'#4f5b78');
+  for(const gx of [186,212]) block(ctx,gx,34,2,46,'#8d6d50');
+  block(ctx,162,56,76,2,'#8d6d50');
+  block(ctx,152,82,96,5,'#a8815c');
+  // Wooden spice shelves (left & right)
+  for(const [sx,sy] of [[24,42],[24,68],[282,42],[282,68]]){
+    block(ctx,sx,sy,92,4,'#7a5136');
+    block(ctx,sx,sy+4,92,2,'#4d311f');
+  }
+  // Steel dabbas & brass jars
+  const jars=[[32,30,'#c9a252'],[46,32,'#b8c2cc'],[60,28,'#9ea9b5'],[76,32,'#c97b52'],[92,30,'#d4b468'],
+              [290,30,'#b8c2cc'],[306,28,'#c9a252'],[322,32,'#9ea9b5'],[338,30,'#b86d54'],[354,32,'#d4b468']];
+  for(const [jx,jy,jc] of jars){block(ctx,jx,jy,11,12,jc);block(ctx,jx+1,jy,9,2,'#ffffff44');}
+  // Hanging copper pots beneath right shelf
+  for(const px of [298,324,350]){
+    block(ctx,px,74,1,8,'#4a372a');
+    oval(ctx,px,86,7,6,'#b86d46');
+    oval(ctx,px-2,84,2,2,'#e6a67c');
+  }
+  // Kitchen floor mosaic (terracotta & cream)
+  for(let y=124;y<HEIGHT;y+=14){
+    for(let x=0;x<WIDTH;x+=16){
+      block(ctx,x,y,15,13,((x/16)+(y/14))%2===0?'#c4a784':'#b08e6e');
+    }
+  }
+  // Long stone counter on left + clay chulha hearth
+  block(ctx,20,118,128,28,'#8f745c');
+  block(ctx,18,114,132,6,'#d9c5a8');
+  // Earthen chulha
+  block(ctx,46,104,34,12,'#b06b4c');
+  block(ctx,54,108,18,8,'#2e1c14');
+  // Cooking pot on chulha
+  oval(ctx,63,100,12,5,'#c9a45c');
+  block(ctx,52,96,22,4,'#a68342');
+  // Low wooden chauki / dining mat on right
+  block(ctx,258,158,92,40,'#8c5e3c');
+  block(ctx,262,162,84,32,'#b07d52');
+  oval(ctx,284,178,8,5,'#ccd4db');oval(ctx,320,178,8,5,'#ccd4db');
+  block(ctx,298,172,8,8,'#d4a652');
+  drawTwilightWash(ctx,'courtyard');
+}
+
+function drawGhat(ctx) {
+  // Calm twilight sky
+  const sky=ctx.createLinearGradient(0,0,0,92);
+  sky.addColorStop(0,'#20294d');sky.addColorStop(0.6,'#4d466e');sky.addColorStop(1,'#c48d72');
+  ctx.fillStyle=sky;ctx.fillRect(0,0,WIDTH,92);
+  // Distant temple spire & bank silhouette
+  block(ctx,0,76,WIDTH,18,'#2a2a42');
+  shape(ctx,[[68,78],[80,44],[92,78]],'#362e4a');
+  block(ctx,78,38,4,8,'#e0b464');
+  shape(ctx,[[106,78],[114,56],[122,78]],'#362e4a');
+  shape(ctx,[[294,78],[308,40],[322,78]],'#362e4a');
+  block(ctx,306,34,4,8,'#e0b464');
+  // River water band (lower half of horizon before ghat steps)
+  const water=ctx.createLinearGradient(0,92,0,158);
+  water.addColorStop(0,'#2f566b');water.addColorStop(0.5,'#26485e');water.addColorStop(1,'#1e3b52');
+  ctx.fillStyle=water;ctx.fillRect(0,92,WIDTH,66);
+  // Subtle reflected golden sky shimmer
+  for(let y=96;y<144;y+=6){
+    block(ctx,160+((y*7)%40),y,48+((y*3)%36),2,'#e0ad6e33');
+  }
+  // Moored wooden boat
+  shape(ctx,[[258,128],[328,128],[318,140],[268,140]],'#5e3e2c');
+  block(ctx,266,126,54,3,'#875b40');
+  block(ctx,292,114,2,14,'#3f2b1e');
+  // Stepped sandstone ghat descending from foreground up to the river
+  const stepColors=['#c9a67d','#bf9b72','#b59068','#ab855f','#9f7a56'];
+  for(let i=0;i<5;i++){
+    const sy=156+i*12;
+    block(ctx,0,sy,WIDTH,11,stepColors[i]);
+    block(ctx,0,sy+10,WIDTH,2,'#7d5f42');
+  }
+  block(ctx,0,216,WIDTH,HEIGHT-216,'#d1b28a');
+  // Tall stone lamp pillars (deepstambh) on left & right
+  for(const lx of [58,342]){
+    block(ctx,lx-8,142,16,38,'#9c7a56');
+    block(ctx,lx-11,138,22,5,'#c9a67d');
+    block(ctx,lx-5,112,10,26,'#b59068');
+    oval(ctx,lx,110,6,3,'#ffd278');
+  }
+  // Lower landing rug & marigold basket
+  block(ctx,148,188,68,20,'#9e4b45');
+  block(ctx,154,192,56,12,'#d4a25e');
+  oval(ctx,118,198,8,5,'#f09c24');
+  drawTwilightWash(ctx,'station');
+}
+
+function drawVeranda(ctx) {
+  // Warm ivory living-room wall
+  block(ctx,0,0,WIDTH,116,'#e3d2b4');
+  block(ctx,0,104,WIDTH,12,'#9c7a54');
+  block(ctx,0,0,WIDTH,14,'#7a5a3f');
+  // Central arched doorway
+  block(ctx,168,40,64,76,'#6e4f38');
+  shape(ctx,[[172,116],[172,56],[184,44],[216,44],[228,56],[228,116]],'#39544e');
+  block(ctx,198,44,4,72,'#6e4f38');
+  // Framed sepia family portraits on the gallery wall
+  for(const [fx,fy,fw,fh] of [[56,42,30,36],[98,48,26,30],[276,42,32,38],[320,48,26,30]]){
+    block(ctx,fx,fy,fw,fh,'#5c3e2b');
+    block(ctx,fx+3,fy+3,fw-6,fh-6,'#d9c39f');
+    oval(ctx,fx+fw/2,fy+fh/2-4,4,5,'#7a634f');
+    block(ctx,fx+fw/2-6,fy+fh/2+2,12,7,'#5c4a3c');
+  }
+  // Classic checkered terrazzo floor
+  for(let y=116;y<HEIGHT;y+=16){
+    for(let x=0;x<WIDTH;x+=16){
+      block(ctx,x,y,15,15,((x/16)+(y/16))%2===0?'#d9c9ad':'#5b7573');
+    }
+  }
+  // Woven heritage central rug
+  block(ctx,118,148,164,58,'#8c443e');
+  block(ctx,126,156,148,42,'#b8634f');
+  block(ctx,134,164,132,26,'#d4a96a');
+  // Wooden diwan with bolsters along the back-left wall
+  block(ctx,32,120,108,26,'#6e4730');
+  block(ctx,36,114,100,12,'#f2e4c7');
+  oval(ctx,44,116,8,6,'#c95d46');oval(ctx,128,116,8,6,'#c95d46');
+  block(ctx,36,126,100,6,'#a34a3e');
+  // Brass standing lamp & side table on right
+  block(ctx,334,76,4,54,'#c99c4c');
+  shape(ctx,[[324,78],[348,78],[342,64],[330,64]],'#f5d996');
+  oval(ctx,336,130,10,4,'#a67e3b');
+  block(ctx,284,122,34,20,'#7a5136');
+  planter(ctx,268,122,0.85);
+  drawTwilightWash(ctx,'courtyard');
+}
+
+function drawOrchard(ctx) {
+  // Golden-dusk orchard horizon
+  const sky=ctx.createLinearGradient(0,0,0,76);
+  sky.addColorStop(0,'#2c385e');sky.addColorStop(0.55,'#6b5878');sky.addColorStop(1,'#e0a46e');
+  ctx.fillStyle=sky;ctx.fillRect(0,0,WIDTH,76);
+  // Distant rolling orchard hills
+  shape(ctx,[[0,76],[70,56],[160,70],[260,52],[350,68],[400,58],[400,88],[0,88]],'#415c46');
+  // Lush layered orchard grass
+  block(ctx,0,76,WIDTH,HEIGHT-76,'#5c7849');
+  const rnd=noise(88);
+  for(let i=0;i<180;i++){
+    block(ctx,rnd()*WIDTH,80+rnd()*(HEIGHT-84),3+rnd()*5,2,i%2===0?'#6e8c54':'#4c663d');
+  }
+  // Winding warm dirt footpath
+  shape(ctx,[[172,HEIGHT],[184,180],[194,132],[204,76],[214,76],[214,132],[232,180],[248,HEIGHT]],'#b8966b');
+  shape(ctx,[[184,HEIGHT],[192,180],[200,132],[208,76],[212,76],[208,132],[222,180],[232,HEIGHT]],'#cca97c');
+  // Wooden rail fence along top edge
+  block(ctx,0,90,WIDTH,3,'#7a5a3a');
+  block(ctx,0,98,WIDTH,3,'#6b4e32');
+  for(let x=12;x<WIDTH;x+=36) block(ctx,x,84,5,24,'#593f28');
+  // Mango orchard trees flanking the path (with subtle golden mangoes!)
+  for(const [tx,ty,sc] of [[68,128,1.0],[132,118,0.88],[278,118,0.9],[336,130,1.0],[52,208,0.92],[348,208,0.92]]){
+    oval(ctx,tx,ty+6,18*sc,6*sc,'#364d2c');
+    block(ctx,tx-3,ty-22*sc,6,28*sc,'#694a31');
+    oval(ctx,tx,ty-30*sc,22*sc,16*sc,'#466b3c');
+    oval(ctx,tx-6*sc,ty-34*sc,14*sc,10*sc,'#5a8248');
+    oval(ctx,tx+8*sc,ty-30*sc,12*sc,9*sc,'#678f50');
+    block(ctx,tx-8*sc,ty-28*sc,3,3,'#e6b347');
+    block(ctx,tx+6*sc,ty-32*sc,3,3,'#e6b347');
+  }
+  // Low stone well edge on right clearing
+  oval(ctx,296,176,18,9,'#6f7e8a');
+  oval(ctx,296,174,12,5,'#355c6e');
+  drawTwilightWash(ctx,'courtyard');
+}
+
 export function drawCourtyardPreview(canvas, item) {
   const ctx = canvas.getContext('2d');
   drawGround(ctx);
@@ -556,7 +780,11 @@ export function drawCourtyardPreview(canvas, item) {
 export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>{},onPortal=()=>{},isActive=()=>true) {
   const ctx=canvas.getContext('2d');
   const bgs={};
-  for(const [name,draw] of [['courtyard',drawGround],['station',drawStation],['lahore',drawLahore]]){
+  for(const [name,draw] of [
+    ['courtyard',drawGround],['station',drawStation],['lahore',drawLahore],
+    ['terrace',drawTerrace],['kitchen',drawKitchen],['ghat',drawGhat],
+    ['veranda',drawVeranda],['orchard',drawOrchard],
+  ]){
     const c=document.createElement('canvas');c.width=WIDTH;c.height=HEIGHT;draw(c.getContext('2d'));bgs[name]=c;
   }
   const keys=new Set();
@@ -581,6 +809,11 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
     courtyard:[[98,163,24],[127,172,26],[106,192,22],[258,175,24],[283,189,26],[268,202,22],[349,189,14]],
     station:[[76,162,22],[334,118,22],[360,124,18]],
     lahore:[[82,168,26],[186,168,24],[232,174,25],[318,170,26]],
+    terrace:[[118,156,22],[298,174,24],[182,196,20]],
+    kitchen:[[86,168,20],[302,178,24],[198,188,20]],
+    ghat:[[108,182,22],[296,178,24],[202,198,20]],
+    veranda:[[84,162,22],[200,174,24],[316,170,22]],
+    orchard:[[116,162,24],[284,174,24],[200,204,20]],
   };
   const cloudClearTime=new Map();
   function render(time) {
@@ -606,16 +839,16 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
     if(state.mode==='refine'){ dx=dy=0; moveTarget=null; }
     const savedInScene=state.saved.filter(i=>(i.scene||'courtyard')===scene);
     const activeDest=(state.destinations||[]).find(d=>d.id===scene);
-    const visual=activeDest?.layout||(['courtyard','station','lahore'].includes(scene)?scene:'courtyard');
+    const visual=activeDest?.layout||(['courtyard','station','lahore','terrace','kitchen','ghat','veranda','orchard'].includes(scene)?scene:'courtyard');
     if(dx||dy){
       player.facing=dx?(dx<0?'left':'right'):(dy<0?'up':'down');
       const norm=Math.hypot(dx,dy),speed=.082*delta;
-      const staticBlockers=visual==='courtyard'?[[324,152,19],[64,162,12],[72,132,10]]:[];
+      const staticBlockers=visual==='courtyard'?[[324,152,19],[64,162,12],[72,132,10]]:visual==='orchard'?[[296,176,20]]:[];
       const blocked=(x,y)=>[...staticBlockers,...savedInScene.filter(i=>i.revealed&&!i.offMap).map(i=>[i.x,i.y,Math.max(4,Math.round(catalog[i.kind].radius*.72))])].some(([cx,cy,r])=>Math.hypot(x-cx,y-cy)<r);
       const minX=visual==='courtyard'?47:20;
       const maxX=visual==='courtyard'?355:380;
-      const minY=visual==='courtyard'?116:visual==='station'?116:132;
-      const maxY=visual==='courtyard'?218:visual==='station'?182:222;
+      const minY=visual==='ghat'?158:visual==='kitchen'?134:visual==='veranda'?124:visual==='terrace'?124:visual==='lahore'?132:116;
+      const maxY=visual==='station'?182:visual==='courtyard'?218:226;
       const nx=Math.max(minX,Math.min(maxX,player.x+dx*speed/norm));
       const ny=Math.max(minY,Math.min(maxY,player.y+dy*speed/norm));
       if(!blocked(nx,player.y))player.x=nx;
@@ -654,6 +887,49 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
         ctx.stroke();
         ctx.restore();
       }
+    } else if(visual==='terrace'){
+      drawTwinkleLights(ctx,now);
+    } else if(visual==='kitchen'){
+      // Subtle animated chulha hearth ember glow
+      const pulse=now?0.7+0.3*Math.sin(now/240):0.85;
+      ctx.save();
+      ctx.globalAlpha=0.38*pulse;
+      ctx.fillStyle='#ff9a3b';
+      ctx.beginPath();ctx.arc(63,112,11,0,Math.PI*2);ctx.fill();
+      ctx.globalAlpha=1;
+      block(ctx,58,111,10,3,'#ffd36e');
+      ctx.restore();
+    } else if(visual==='ghat'){
+      // Animated river water ripples & gently floating golden diyas
+      ctx.save();
+      for(let i=0;i<6;i++){
+        const rx=((i*67)+(now?now*0.012:0))%360+20;
+        const ry=104+(i%4)*12;
+        ctx.globalAlpha=0.32;
+        block(ctx,rx,ry,16,1,'#cde8f5');
+      }
+      for(let i=0;i<4;i++){
+        const dx=96+i*62+(now?Math.sin(now/1200+i)*5:0);
+        const dy=120+(i%2)*16+(now?Math.cos(now/900+i)*1.5:0);
+        ctx.globalAlpha=0.35;ctx.fillStyle='#ffbd4a';
+        ctx.beginPath();ctx.arc(dx,dy,6,0,Math.PI*2);ctx.fill();
+        ctx.globalAlpha=1;block(ctx,dx-1,dy-1,2,2,'#ffe496');
+      }
+      ctx.restore();
+    } else if(visual==='veranda'){
+      // Gentle spinning ceiling fan shadow
+      const ang=now?now/420:0.4;
+      ctx.save();
+      ctx.translate(200,162);
+      ctx.scale(1,0.38);
+      ctx.rotate(ang);
+      ctx.globalAlpha=0.10;
+      ctx.fillStyle='#1f1912';
+      for(let i=0;i<3;i++){
+        ctx.rotate((Math.PI*2)/3);
+        ctx.fillRect(-3,0,6,34);
+      }
+      ctx.restore();
     }
     const clouds=sceneClouds[visual]||[];
     for(const [index,[x,y,r]] of clouds.entries()) {

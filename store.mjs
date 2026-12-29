@@ -51,6 +51,7 @@ const PHOTO_MIME_EXT = {
   'image/png': 'png',
   'image/webp': 'webp',
 };
+const VALID_LAYOUTS = new Set(['courtyard', 'station', 'lahore', 'terrace', 'kitchen', 'ghat', 'veranda', 'orchard']);
 const VALID_OBJECT_KINDS = new Set(['mango', 'neem', 'bicycle', 'charpai', 'swing', 'matka', 'lantern', 'unknown']);
 
 function tokensEqual(a, b) {
@@ -928,7 +929,7 @@ export class VirasatStore {
         id: p.id,
         label: p.label,
         year: p.year || 'Custom place · imagined layout',
-        layout: ['courtyard', 'station', 'lahore'].includes(p.layout) ? p.layout : 'courtyard',
+        layout: VALID_LAYOUTS.has(p.layout) ? p.layout : 'courtyard',
         custom: true,
         ownerId: p.ownerId,
         audience: p.audience,
@@ -1333,7 +1334,7 @@ export class VirasatStore {
     if (!isMember(ownerId)) throw new Error('Unknown creator.');
     const cleanLabel = String(label || '').trim().slice(0, 40);
     if (!cleanLabel) throw new Error('Enter a name for the new place.');
-    const safeLayout = ['courtyard', 'station', 'lahore'].includes(layout) ? layout : 'courtyard';
+    const safeLayout = VALID_LAYOUTS.has(layout) ? layout : 'courtyard';
     const safeAudience = audience === 'private' ? 'private' : 'family';
     const place = {
       id: `place-${randomUUID().slice(0, 8)}`,

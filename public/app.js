@@ -433,7 +433,22 @@ function renderDestinations() {
   });
 }
 
-// Add new place dialog
+// Add new place dialog (with smart layout auto-pick from Hindi/Hinglish/English name)
+function guessPlaceLayout(name) {
+  const s = String(name || '').toLowerCase();
+  if (/\b(chhat|terrace|roof|rooftop|barsati|patang|kite)\b/.test(s)) return 'terrace';
+  if (/\b(rasoi|kitchen|chai|stove|chulha|cook|bakers|bakery)\b/.test(s)) return 'kitchen';
+  if (/\b(ghat|river|lake|pond|nadi|ganga|banaras|varanasi|haridwar|boat)\b/.test(s)) return 'ghat';
+  if (/\b(baithak|living|room|hall|parlour|parlor|study|library|drawing|salon)\b/.test(s)) return 'veranda';
+  if (/\b(bagh|orchard|farm|garden|khet|field|village|grove|mango|park)\b/.test(s)) return 'orchard';
+  if (/\b(station|train|rail|platform|junction)\b/.test(s)) return 'station';
+  if (/\b(bazaar|market|shop|lane|gali|lahore|chandni|chowk|fabric)\b/.test(s)) return 'lahore';
+  return '';
+}
+$('place-name')?.addEventListener('input', () => {
+  const guessed = guessPlaceLayout($('place-name').value);
+  if (guessed && $('place-layout')) $('place-layout').value = guessed;
+});
 const addPlaceDialog = $('add-place-dialog');
 $('add-place-btn')?.addEventListener('click', () => {
   if (!addPlaceDialog) return;
