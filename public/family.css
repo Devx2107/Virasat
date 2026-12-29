@@ -272,10 +272,11 @@
 }
 
 .fam-guide-strip {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 18px;
+  margin-top: 12px;
 }
 
 .memory-dock {
@@ -283,46 +284,43 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-top: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--line-gold);
-  border-radius: 14px;
-  background: var(--surface);
+  margin-top: 14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
-.memory-dock-label {
-  color: var(--ink-soft);
-  font-weight: 600;
+.memory-dock #nearby-memory {
   margin-right: auto;
 }
 .fg-step {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 8px 10px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 600;
-  background: var(--surface-inset);
-  border: 1px solid var(--line-strong);
-  color: var(--ink-soft);
+  gap: 6px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  background: transparent;
+  color: var(--muted);
 }
 
 .fg-step:hover:not(:disabled) {
-  background: var(--gold-soft);
-  border-color: var(--line-gold);
+  color: var(--gold-text);
+  background: transparent;
 }
 
 .fg-step span {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--gold-soft);
-  color: var(--gold-bright);
-  font-size: 10.5px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 10px;
   flex-shrink: 0;
 }
 
@@ -451,25 +449,31 @@
 }
 
 .fam-tabs {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding-bottom: 8px;
   margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
 }
+.fam-tabs::-webkit-scrollbar { display: none; }
 
 .fam-tab {
-  padding: 8px 10px;
-  border-radius: 9px;
-  font-size: 11.5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 12px;
   font-weight: 600;
-  background: var(--surface-subtle);
-  border: 1px solid var(--line-strong);
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: transparent;
+  border: 1px solid transparent;
   color: var(--muted);
 }
 
 .fam-tab:hover {
   color: var(--ink);
-  border-color: var(--line-gold);
+  background: var(--surface-subtle);
 }
 
 .fam-tab[aria-selected="true"] {
@@ -479,18 +483,23 @@
 }
 
 .family-tools {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 12px 14px;
-  margin: 12px 0;
-  background: var(--surface-inset);
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: 12px 0;
+  margin: 12px 0 4px;
+  background: transparent;
 }
 
 .family-tools summary {
   cursor: pointer;
-  color: var(--gold-bright);
+  color: var(--ink);
   font-weight: 600;
   font-size: 13px;
+}
+
+.family-tools summary:hover {
+  color: var(--gold-text);
 }
 
 .family-tools[open] summary {

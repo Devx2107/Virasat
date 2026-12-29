@@ -73,13 +73,13 @@ function renderCapsules() {
   if (!wrap) return;
 
   if (!list.length) {
-    wrap.innerHTML = `<p class="evidence-sub">No visible capsules for ${escapeHtml(snapshot?.viewer?.name || 'you')}.</p>`;
+    wrap.innerHTML = `<div class="sp-empty">No visible capsules for ${escapeHtml(snapshot?.viewer?.name || 'you')}.</div>`;
     return;
   }
 
   wrap.replaceChildren(...list.map(c => {
     const box = document.createElement('article');
-    box.className = 'card-box';
+    box.className = 'sp-capsule-card';
     box.id = `capsule-${c.id}`;
     const trigger = c.triggerType === 'milestone'
       ? `${c.milestone} · Guardian: ${c.guardianName || 'none'}`

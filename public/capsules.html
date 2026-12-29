@@ -74,77 +74,98 @@
       </div>
     </aside>
 
-    <main>
-      <section class="page-hero">
-        <p class="overline">TIME CAPSULES · MEMORY GUARDIAN</p>
-        <h1>Time-locked family capsules</h1>
-        <p class="intro">Seal messages for a future date, a recipient’s birthday at a chosen age, or a life milestone confirmed by a Memory Guardian who has zero access to the sealed contents. Live updates release capsules the moment their time or confirmation arrives.</p>
+    <main class="sp-wrap-narrow">
+      <section class="sp-head">
+        <div class="sp-head-copy">
+          <h1>Time capsules</h1>
+          <p class="sp-sub">Seal messages for a future date, birthday, or milestone confirmed by a Memory Guardian.</p>
+        </div>
       </section>
 
-      <div class="capsules-grid">
-        <section aria-labelledby="capsules-list-heading">
-          <div class="surface-card">
-            <p class="overline">VAULT &amp; LIVE RELEASES</p>
-            <h2 id="capsules-list-heading">Sealed &amp; released capsules</h2>
-            <p class="evidence-sub">Switch <strong>Viewing as</strong> in the left menu to compare recipient, guardian (Papa), and owner (Dada) perspectives.</p>
-            <div id="capsules-list" class="mt-6" aria-live="polite"></div>
-          </div>
-        </section>
-
-        <section class="surface-card" aria-labelledby="capsule-form-heading">
-          <p class="overline">CREATE CAPSULE</p>
+      <details class="sp-cta-disclosure sp-create-panel">
+        <summary>+ Seal a capsule</summary>
+        <div class="sp-disclosure-panel">
           <form id="capsule-form" class="card-form">
             <h4 id="capsule-form-heading">Seal a new capsule</h4>
-            <label for="cap-title">Title</label>
-            <input id="cap-title" maxlength="100" placeholder="A letter for later">
-            <label for="cap-recipient">Recipient</label>
-            <select id="cap-recipient"></select>
-            <label for="cap-visibility">Appearance</label>
-            <select id="cap-visibility">
-              <option value="envelope">Visible sealed envelope</option>
-              <option value="hidden">Hidden surprise until release</option>
-            </select>
-            <label for="cap-trigger">When it opens</label>
-            <select id="cap-trigger">
-              <option value="milestone">Life milestone (Memory Guardian)</option>
-              <option value="date">Specific date &amp; time</option>
-              <option value="age">Recipient’s birthday at age</option>
-            </select>
+            <div class="sp-field-grid">
+              <div>
+                <label for="cap-title">Title</label>
+                <input id="cap-title" maxlength="100" placeholder="A letter for later">
+              </div>
+              <div>
+                <label for="cap-recipient">Recipient</label>
+                <select id="cap-recipient"></select>
+              </div>
+            </div>
+            <div class="sp-field-grid">
+              <div>
+                <label for="cap-visibility">Appearance</label>
+                <select id="cap-visibility">
+                  <option value="envelope">Visible sealed envelope</option>
+                  <option value="hidden">Hidden surprise until release</option>
+                </select>
+              </div>
+              <div>
+                <label for="cap-trigger">When it opens</label>
+                <select id="cap-trigger">
+                  <option value="milestone">Life milestone (Memory Guardian)</option>
+                  <option value="date">Specific date &amp; time</option>
+                  <option value="age">Recipient’s birthday at age</option>
+                </select>
+              </div>
+            </div>
             <div id="cap-milestone-fields">
               <label for="cap-guardian">Memory Guardian (no access to contents)</label>
               <select id="cap-guardian"></select>
             </div>
-            <div id="cap-date-fields" hidden>
-              <label for="cap-date">Release date &amp; time</label>
-              <input id="cap-date" type="datetime-local">
-              <label for="cap-tz">Time zone</label>
-              <select id="cap-tz">
-                <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
-                <option value="UTC">UTC</option>
-                <option value="Europe/London">Europe/London</option>
-                <option value="America/New_York">America/New_York</option>
-              </select>
+            <div id="cap-date-fields" class="sp-field-grid" hidden>
+              <div>
+                <label for="cap-date">Release date &amp; time</label>
+                <input id="cap-date" type="datetime-local">
+              </div>
+              <div>
+                <label for="cap-tz">Time zone</label>
+                <select id="cap-tz">
+                  <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
+                  <option value="UTC">UTC</option>
+                  <option value="Europe/London">Europe/London</option>
+                  <option value="America/New_York">America/New_York</option>
+                </select>
+              </div>
             </div>
-            <div id="cap-age-fields" hidden>
-              <label for="cap-dob">Recipient date of birth</label>
-              <input id="cap-dob" type="date">
-              <label for="cap-age">Target age</label>
-              <input id="cap-age" type="number" min="1" max="120" placeholder="e.g. 21">
-              <small id="cap-age-preview" class="evidence-sub"></small>
+            <div id="cap-age-fields" class="sp-field-grid" hidden>
+              <div>
+                <label for="cap-dob">Recipient date of birth</label>
+                <input id="cap-dob" type="date">
+              </div>
+              <div>
+                <label for="cap-age">Target age</label>
+                <input id="cap-age" type="number" min="1" max="120" placeholder="e.g. 21">
+              </div>
+              <small id="cap-age-preview" class="sp-hint" style="grid-column:1 / -1"></small>
             </div>
-            <label for="cap-delay">Optional demo fallback timer (seconds)</label>
-            <input id="cap-delay" type="number" min="0" max="3600" placeholder="e.g. 20 (leave blank for none)">
             <label for="cap-content">Message</label>
             <textarea id="cap-content" rows="3" maxlength="2000" placeholder="Write what stays sealed…"></textarea>
-            <div id="cap-recipient-preview" class="card-box mt-6" aria-live="polite">
-              <small id="cap-preview-title">Recipient view before sealing</small>
-              <p id="cap-preview-body" class="evidence-sub"></p>
+            <details class="sp-inline-toggle">
+              <summary>Optional demo timer</summary>
+              <label for="cap-delay">Fallback timer (seconds)</label>
+              <input id="cap-delay" type="number" min="0" max="3600" placeholder="e.g. 20 (leave blank for none)">
+            </details>
+            <div id="cap-recipient-preview" class="sp-hint" style="margin:12px 0" aria-live="polite">
+              <strong id="cap-preview-title" style="color:var(--ink-soft)">Recipient view:</strong>
+              <span id="cap-preview-body"></span>
             </div>
             <button type="submit" class="primary w-full">Seal time capsule</button>
             <p id="cap-status" class="feedback" role="status"></p>
           </form>
-        </section>
-      </div>
+        </div>
+      </details>
+
+      <section aria-labelledby="capsules-list-heading">
+        <h2 id="capsules-list-heading" class="sp-section-title" style="margin-bottom:4px">Sealed &amp; released</h2>
+        <p class="sp-hint" style="margin:0 0 14px">Switch <strong>Viewing as</strong> in the menu to compare recipient, guardian, and owner views.</p>
+        <div id="capsules-list" class="sp-list-stack" aria-live="polite"></div>
+      </section>
     </main>
 
     <footer class="site-footer">

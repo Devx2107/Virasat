@@ -62,7 +62,9 @@ function renderStories() {
       input.value = memory.id;
       input.checked = chosen.has(memory.id);
       const text = document.createElement('span');
-      text.textContent = `${memory.ownerName} · ${memory.transcript.slice(0, 100)}`;
+      const raw = memory.transcript.trim();
+      const snippet = raw.length > 92 ? `${raw.slice(0, 92).replace(/\s+\S*$/, '')}…` : raw;
+      text.textContent = `${memory.ownerName} · ${snippet}`;
       label.append(input, text);
       return label;
     }));
@@ -72,16 +74,16 @@ function renderStories() {
   if (!storiesWrap) return;
 
   if (!list.length) {
-    storiesWrap.innerHTML = '<section class="surface-card"><p class="evidence-sub">No visible stories for this viewer yet.</p></section>';
+    storiesWrap.innerHTML = '<div class="sp-empty">No visible stories for this viewer yet.</div>';
     return;
   }
 
   storiesWrap.replaceChildren(...list.map(s => {
     const box = document.createElement('article');
-    box.className = 'surface-card';
+    box.className = 'sp-story-card';
     box.id = `story-${s.id}`;
     box.innerHTML = `<div class="card-box"><h4>${escapeHtml(s.title)}</h4>
-      <div class="neutral-q"><strong>Question first:</strong> ${escapeHtml(s.neutralQuestion)}</div></div>`;
+      <div class="neutral-q">${escapeHtml(s.neutralQuestion)}</div></div>`;
 
     const headBox = box.querySelector('.card-box');
     const qRow = document.createElement('div');
@@ -290,15 +292,23 @@ function renderStories() {
     if (!s.linkedMemories || s.proposedLink) box.appendChild(votes);
 
     if (!s.linkedMemories) {
+      const addDetails = document.createElement('details');
+      addDetails.className = 'sp-inline-toggle';
+      const addSummary = document.createElement('summary');
+      addSummary.textContent = 'Add perspective';
+      addDetails.appendChild(addSummary);
+
       const form = document.createElement('form');
       form.className = 'card-form';
-      form.innerHTML = `<label>Add your perspective (preserves all earlier accounts)</label>
-        <input name="quote" maxlength="500" placeholder="What do you remember?">
+      form.style.borderTop = '0';
+      form.style.marginTop = '0';
+      form.style.paddingTop = '4px';
+      form.innerHTML = `<input name="quote" maxlength="500" placeholder="Share what you remember…">
         <div class="owner-row mt-6">
-          <input name="date" placeholder="Year" style="max-width:84px">
+          <input name="date" placeholder="Year" style="max-width:90px">
           <input name="place" placeholder="Place">
-          <button type="submit" class="mini">Add</button>
-          <button type="button" class="mini" data-separate>Save as separate story</button>
+          <button type="submit" class="primary" style="padding:7px 14px;font-size:12px">Add</button>
+          <button type="button" class="mini" data-separate>Separate story</button>
         </div>`;
 
       form.querySelector('[data-separate]')?.addEventListener('click', async () => {
@@ -319,6 +329,7 @@ function renderStories() {
         });
         if (r.ok) {
           form.reset();
+          addDetails.open = false;
           showToast('Saved as a separate story; original question stays open.');
         } else {
           showToast((await r.json().catch(() => ({}))).error || 'Could not save story.');
@@ -342,26 +353,33 @@ function renderStories() {
               place: form.place.value.trim(),
             }),
           });
-          if (r.ok) form.reset();
-          else showToast((await r.json().catch(() => ({}))).error || 'Could not add perspective.');
+          if (r.ok) {
+            form.reset();
+            addDetails.open = false;
+          } else showToast((await r.json().catch(() => ({}))).error || 'Could not add perspective.');
         } catch {
           showToast('Network error. Your draft is still here.');
         } finally {
           if (submitBtn) submitBtn.disabled = false;
         }
       });
-      box.appendChild(form);
+      addDetails.appendChild(form);
+      box.appendChild(addDetails);
 
-      // Scan a wedding invitation / family letter with Sarvam Document AI (labeled as planned date)
+      // Scan a wedding invitation / family letter with Sarvam Document AI (collapsed until needed)
+      const docDetails = document.createElement('details');
+      docDetails.className = 'sp-inline-toggle';
+      const docSummary = document.createElement('summary');
+      docSummary.textContent = 'Scan invitation or letter (Document AI)';
+      docDetails.appendChild(docSummary);
+
       const docWrap = document.createElement('div');
-      docWrap.className = 'card-form';
-      docWrap.innerHTML = `<label>Scan invitation or letter (Sarvam Document AI)</label>
-        <input type="file" accept="application/pdf,image/png,image/jpeg">
+      docWrap.innerHTML = `<input type="file" accept="application/pdf,image/png,image/jpeg">
         <div class="vote-row">
           <button type="button" class="mini" data-doc-sample>Try sample 1978 invite</button>
           <button type="button" class="mini" data-doc-save hidden>Save as document source</button>
         </div>
-        <p class="evidence-sub" hidden></p>`;
+        <p class="sp-hint" hidden></p>`;
 
       const docInput = docWrap.querySelector('input');
       const docSample = docWrap.querySelector('[data-doc-sample]');
@@ -437,7 +455,8 @@ function renderStories() {
         }
       });
 
-      box.appendChild(docWrap);
+      docDetails.appendChild(docWrap);
+      box.appendChild(docDetails);
     }
 
     return box;

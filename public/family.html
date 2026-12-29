@@ -106,7 +106,23 @@
 
     <main class="fam-main" id="family-main" tabindex="-1">
       <p id="status" role="status" aria-live="polite"></p>
-      <details id="family-help" class="family-help surface-card">
+
+      <section id="auth" class="auth-card surface-card">
+        <p class="overline">PRIVATE FAMILY SPACE</p>
+        <h2>Sign in or create an account</h2>
+        <p class="notice">Real accounts, visible only to relatives you invite. The fictional demo at <a href="/">/</a> stays separate.</p>
+        <form id="auth-form">
+          <label>Email <input id="email" type="email" autocomplete="email" required></label>
+          <label>Password <input id="password" type="password" autocomplete="current-password" minlength="6" required></label>
+          <div class="actions">
+            <button id="signin" type="submit" disabled>Sign in</button>
+            <button id="signup" type="button" disabled>Create account</button>
+          </div>
+        </form>
+        <p class="auth-hint">New accounts may need to confirm their email before signing in.</p>
+      </section>
+
+      <details id="family-help" class="sp-subtle-details">
         <summary>How to use your family space</summary>
         <ol>
           <li>Sign in, then create a family or join one with an invitation code in Family Tools.</li>
@@ -119,21 +135,6 @@
         <p>Your family space uses real accounts. The demo contains fictional sample memories.</p>
       </details>
 
-      <section id="auth" class="auth-card surface-card">
-        <p class="overline">PRIVATE FAMILY SPACE</p>
-        <h2>Sign in or create an account</h2>
-        <p class="notice">Your private family home — real accounts, visible only to relatives you invite. The fictional courtyard demo at <a href="/">/</a> stays completely separate.</p>
-        <form id="auth-form">
-          <label>Email <input id="email" type="email" autocomplete="email" required></label>
-          <label>Password <input id="password" type="password" autocomplete="current-password" minlength="6" required></label>
-          <div class="actions">
-            <button id="signin" type="submit" disabled>Sign in</button>
-            <button id="signup" type="button" disabled>Create account</button>
-          </div>
-        </form>
-        <p class="auth-hint">New accounts may need to confirm their email before signing in.</p>
-      </section>
-
       <section id="space" hidden class="space-wrap">
         <div id="fam-empty-setup" class="auth-card surface-card" hidden>
           <p class="overline">GETTING STARTED</p>
@@ -144,7 +145,6 @@
           <div id="family-content" class="fam-stage fam-hero-stage" hidden>
             <div class="fam-stage-head">
               <div>
-                <p class="overline">REAL-ACCOUNT COURTYARD</p>
                 <h1>Your family courtyard</h1>
               </div>
               <p id="live-status" class="live-pill" role="status" aria-live="polite">Live connection off</p>
@@ -153,14 +153,8 @@
               <canvas id="family-map" width="400" height="272" tabindex="0" aria-label="Family courtyard. Walk using arrow keys, WASD, or touch to discover your accessible memories."></canvas>
             </div>
             <p id="discovered" role="status" aria-live="polite"></p>
-            <div class="fam-quick-bar">
-              <button id="nearby-memory" type="button" class="fam-primary" disabled>Walk near a discovery to open its memory</button>
-              <button type="button" data-ftab-jump="memories">Memories</button>
-              <button type="button" data-ftab-jump="investigate">Investigate &amp; Ask</button>
-              <button type="button" data-ftab-jump="circle">Circle &amp; Invites</button>
-            </div>
             <div class="memory-dock" role="group" aria-label="Create a family memory">
-              <span class="memory-dock-label">Share a memory</span>
+              <button id="nearby-memory" type="button" disabled>Walk near a discovery</button>
               <button type="button" class="fam-primary" data-ftab-jump="add" data-memory-focus="voice">Record a story</button>
               <button type="button" data-ftab-jump="add" data-memory-focus="text">Write</button>
               <button type="button" data-ftab-jump="add" data-memory-focus="photo">Add photo</button>

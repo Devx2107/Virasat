@@ -27,54 +27,55 @@
       <span class="invite-badge">Private Invitation</span>
       <a href="/" class="journey-switch">Sample Museum ↗</a>
     </header>
-    <main class="invite-body">
-    <div class="invite-steps" id="invite-steps" aria-label="Reply progress">
-      <div class="inv-step" data-istep="1" data-state="active">1 · Read question</div>
-      <div class="inv-step" data-istep="2">2 · Share memory</div>
-      <div class="inv-step" data-istep="3">3 · Receipt &amp; follow-up</div>
-    </div>
-    <p class="overline">DEMO INVITATION · PRIVATE QUESTION</p>
-    <h1 id="inv-title" style="font-size:28px;margin-bottom:8px">Loading invitation…</h1>
-    <p id="inv-from" class="intro"></p>
-    <p id="inv-context" class="evidence-sub"></p>
-    <p class="evidence-sub" style="margin-top:6px"><a href="/">← Back to Demo museum</a></p>
-    <form id="reply-form" class="card-form" hidden>
-      <label for="speaker">Your name</label>
-      <input id="speaker" maxlength="60" placeholder="e.g. Mausi">
-      <label for="reply-text">Your recollection</label>
-      <textarea id="reply-text" rows="4" maxlength="2000" placeholder="Share what you remember in your own words…"></textarea>
-      <button type="button" id="reply-rec" class="outline mt-6">Record voice reply (optional)</button>
-      <audio id="reply-audio" controls hidden></audio>
-      <label for="reply-audience">Who can hear your reply?</label>
-      <select id="reply-audience"></select>
-      <p class="evidence-sub">You control this reply’s audience. The rest of the family museum remains private.</p>
-      <button type="submit" class="primary w-full">Send reply</button>
-      <p id="reply-status" class="feedback" role="status"></p>
-    </form>
-
-    <section id="receipt-panel" class="card-form" hidden>
-      <p class="overline">PRIVATE REPLY RECEIPT</p>
-      <p id="receipt-summary" class="evidence-sub"></p>
-      <p id="receipt-link-text" class="evidence-sub" style="word-break:break-all"></p>
-      <div class="vote-row">
-        <button type="button" id="receipt-copy" class="mini">Copy private receipt link</button>
-        <button type="button" id="receipt-withdraw" class="mini danger">Withdraw my reply</button>
+    <main class="invite-clean">
+      <div class="invite-steps" id="invite-steps" aria-label="Reply progress">
+        <div class="inv-step" data-istep="1" data-state="active">1 · Read</div>
+        <div class="inv-step" data-istep="2">2 · Share</div>
+        <div class="inv-step" data-istep="3">3 · Receipt</div>
       </div>
-      <p id="receipt-status" class="feedback" role="status"></p>
-    </section>
+      <div class="invite-clean-card">
+        <p class="overline">PRIVATE QUESTION</p>
+        <h1 id="inv-title">Loading invitation…</h1>
+        <p id="inv-from" class="sp-sub"></p>
+        <p id="inv-context" class="sp-hint"></p>
+        <form id="reply-form" class="card-form" hidden>
+          <label for="speaker">Your name</label>
+          <input id="speaker" maxlength="60" placeholder="e.g. Mausi">
+          <label for="reply-text">Your recollection</label>
+          <textarea id="reply-text" rows="4" maxlength="2000" placeholder="Share what you remember in your own words…"></textarea>
+          <button type="button" id="reply-rec" class="outline mt-6">Record voice reply (optional)</button>
+          <audio id="reply-audio" controls hidden></audio>
+          <label for="reply-audience">Who can hear your reply?</label>
+          <select id="reply-audience"></select>
+          <p class="sp-hint">You control this reply’s audience. The rest of the family museum remains private.</p>
+          <button type="submit" class="primary w-full" style="margin-top:12px">Send reply</button>
+          <p id="reply-status" class="feedback" role="status"></p>
+        </form>
 
-    <section id="interview-panel" class="card-form" hidden>
-      <p class="overline">OPTIONAL FOLLOW-UP</p>
-      <p id="interview-saved" class="cap-secret">Your first reply is saved with the audience you chose.</p>
-      <p id="interview-q" class="neutral-q"></p>
-      <textarea id="interview-answer" rows="3" maxlength="1000" placeholder="Add a short follow-up answer, or skip…"></textarea>
-      <div class="vote-row">
-        <button type="button" id="interview-send" class="primary">Review &amp; add answer</button>
-        <button type="button" id="interview-skip" class="mini">Skip question</button>
-        <button type="button" id="interview-stop" class="mini">Stop &amp; finish</button>
+        <section id="receipt-panel" class="card-form" hidden>
+          <p class="overline">PRIVATE REPLY RECEIPT</p>
+          <p id="receipt-summary" class="sp-hint"></p>
+          <p id="receipt-link-text" class="sp-hint" style="word-break:break-all"></p>
+          <div class="vote-row">
+            <button type="button" id="receipt-copy" class="mini">Copy private receipt link</button>
+            <button type="button" id="receipt-withdraw" class="mini danger">Withdraw my reply</button>
+          </div>
+          <p id="receipt-status" class="feedback" role="status"></p>
+        </section>
+
+        <section id="interview-panel" class="card-form" hidden>
+          <p class="overline">OPTIONAL FOLLOW-UP</p>
+          <p id="interview-saved" class="cap-secret">Your first reply is saved with the audience you chose.</p>
+          <p id="interview-q" class="neutral-q"></p>
+          <textarea id="interview-answer" rows="3" maxlength="1000" placeholder="Add a short follow-up answer, or skip…"></textarea>
+          <div class="vote-row">
+            <button type="button" id="interview-send" class="primary">Review &amp; add answer</button>
+            <button type="button" id="interview-skip" class="mini">Skip</button>
+            <button type="button" id="interview-stop" class="mini">Finish</button>
+          </div>
+          <p id="interview-status" class="feedback" role="status"></p>
+        </section>
       </div>
-      <p id="interview-status" class="feedback" role="status"></p>
-    </section>
     </main>
     <footer class="site-footer">
       <span class="footer-brand">Virasat · विरासत · <a href="https://github.com/Devx2107/Virasat" target="_blank" rel="noopener noreferrer">GitHub</a></span>

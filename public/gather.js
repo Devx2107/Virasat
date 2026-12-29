@@ -318,17 +318,24 @@ function renderCurationDrafts() {
           enSlider.value = enIn.value;
         });
 
+        const trimDetails = document.createElement('details');
+        trimDetails.className = 'sp-inline-toggle';
+        const trimSummary = document.createElement('summary');
+        trimSummary.textContent = 'Trim segment';
+        trimDetails.appendChild(trimSummary);
+
         const trBtn = document.createElement('button');
         trBtn.type = 'button';
-        trBtn.className = 'mini';
+        trBtn.className = 'mini trim-apply';
         trBtn.textContent = 'Apply trim';
         trBtn.addEventListener('click', () => reviewSeg(d.id, seg.id, 'trim', {
           startSec: Number(stIn.value),
           endSec: Number(enIn.value),
         }));
 
-        trimRow.append('Trim (s):', stSlider, stIn, '–', enIn, enSlider, trBtn);
-        s.appendChild(trimRow);
+        trimRow.append('Start (s)', stSlider, stIn, 'End (s)', enSlider, enIn, trBtn);
+        trimDetails.appendChild(trimRow);
+        s.appendChild(trimDetails);
       }
       box.appendChild(s);
     }

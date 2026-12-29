@@ -16,7 +16,10 @@
     .gather-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
     .gather-card-head h2, .gather-card-head h3 { margin: 0; }
     .gather-audio { width: 100%; margin-top: 10px; height: 36px; }
-    .trim-slider { flex: 1; min-width: 110px; accent-color: var(--gold); padding: 0; border: 0; background: transparent; }
+    .trim-slider { width: 100%; min-width: 80px; accent-color: var(--gold); padding: 0; border: 0; background: transparent; }
+    .trim-row { display: grid; grid-template-columns: auto 1fr 56px; align-items: center; gap: 6px 10px; font-size: 12px; color: var(--muted); }
+    .trim-row input[type="number"] { padding: 4px 6px; font-size: 12px; text-align: center; }
+    .trim-row .trim-apply { grid-column: 1 / -1; justify-self: start; margin-top: 2px; }
   </style>
 </head>
 <body>
@@ -68,55 +71,52 @@
       </div>
     </aside>
 
-    <main>
-      <section class="page-hero">
-        <p class="overline">BONFIRE GATHERING · CONSENT-FIRST</p>
-        <h1>Gather around the courtyard fire</h1>
-        <p class="intro">Calls and recording always begin muted with consent off. Unmute to join proximity voice beside the bonfire, turn on a post-consent 60-second memory rewind, step aside for a private call, or review 7-day AI curation drafts together.</p>
+    <main class="sp-wrap">
+      <section class="sp-head">
+        <div class="sp-head-copy">
+          <h1>Gather around the fire</h1>
+          <p class="sp-sub">Consent-first voice beside the courtyard bonfire. Everything starts muted with recording off.</p>
+        </div>
+        <span class="chip" id="gather-bonfire-pos">Bonfire · (242, 208)</span>
       </section>
 
       <div class="page-grid-2">
         <div class="gather-stack">
-          <section class="surface-card" aria-labelledby="bonfire-heading">
-            <div class="gather-card-head">
-              <div>
-                <p class="overline">LIVE BONFIRE &amp; EARSHOT</p>
-                <h2 id="bonfire-heading">Voice, consent &amp; AI prompt</h2>
-              </div>
-              <span class="chip" id="gather-bonfire-pos">Bonfire · (242, 208)</span>
-            </div>
+          <section class="sp-card" aria-labelledby="bonfire-heading">
+            <h2 id="bonfire-heading" class="sp-section-title">Live bonfire</h2>
             <div id="gather-status" class="status-bar" role="status">Mic muted · Recording off</div>
-            <div id="gather-earshot" class="evidence-sub">Checking who is nearby…</div>
-            <div id="gather-peers" class="chip-row" aria-label="Online relatives"></div>
-            <div class="vote-row">
-              <button type="button" id="gather-mic" class="mini">Unmute (listen-only)</button>
-              <button type="button" id="gather-consent" class="mini">Grant recording consent</button>
+            <div id="gather-earshot" class="sp-hint">Checking who is nearby…</div>
+            <div id="gather-peers" class="chip-row" aria-label="Online relatives" style="margin-top:10px"></div>
+            <div class="vote-row" style="margin-top:14px">
+              <button type="button" id="gather-mic" class="primary">Unmute (listen-only)</button>
+              <button type="button" id="gather-consent" class="outline">Grant recording consent</button>
+            </div>
+            <div class="vote-row" style="margin-top:8px">
               <button type="button" id="gather-ai" class="mini">AI guide: ON</button>
               <button type="button" id="gather-suggest" class="mini">Suggest question (group-safe)</button>
             </div>
-            <p id="gather-prompt-out" class="evidence-sub" hidden></p>
-          </section>
+            <p id="gather-prompt-out" class="sp-hint" hidden></p>
 
-          <section class="surface-card" aria-labelledby="recmode-heading">
-            <p class="overline">CAPTURE &amp; MEMORY REWIND</p>
-            <h2 id="recmode-heading">Recording mode</h2>
-            <div class="vote-row">
+            <hr class="sp-divider">
+
+            <h3 id="recmode-heading" class="sp-section-title" style="font-size:17px">Recording mode</h3>
+            <div class="sp-segment" style="margin-top:8px">
               <button type="button" class="mini" data-recmode="off">Off</button>
-              <button type="button" class="mini" data-recmode="solo">Solo story</button>
-              <button type="button" class="mini" data-recmode="rewind">Memory rewind</button>
+              <button type="button" class="mini" data-recmode="solo">Solo</button>
+              <button type="button" class="mini" data-recmode="rewind">Rewind (60s)</button>
               <button type="button" class="mini" data-recmode="group">Group + AI</button>
             </div>
-            <p id="rewind-note" class="evidence-sub"></p>
+            <p id="rewind-note" class="sp-hint"></p>
             <div id="rewind-controls" class="vote-row mt-6" hidden>
               <button type="button" id="rewind-arm" class="mini">Start rolling buffer</button>
               <button type="button" id="rewind-save" class="mini" disabled>Save last 60s</button>
               <button type="button" id="rewind-clear" class="mini danger">Clear buffer</button>
             </div>
-            <p id="rewind-status" class="evidence-sub" hidden></p>
+            <p id="rewind-status" class="sp-hint" hidden></p>
 
             <div id="rewind-review" class="card-form" hidden>
-              <h3>Review rewind clip &amp; save to Courtyard</h3>
-              <p class="evidence-sub">Add or refine the transcript, preview extracted objects with Sarvam 105B, and save directly into the Courtyard.</p>
+              <h3>Review rewind clip</h3>
+              <p class="sp-hint">Refine the transcript, preview extracted objects, and save into the Courtyard.</p>
               <audio id="draft-audio" class="gather-audio" controls hidden aria-label="Rewind clip playback"></audio>
               <label for="rewind-transcript">Clip transcript or memory note</label>
               <textarea id="rewind-transcript" rows="3" maxlength="4000" placeholder="Write or refine what was remembered in this 60s clip…"></textarea>
@@ -138,22 +138,22 @@
             </div>
           </section>
 
-          <section class="surface-card" aria-labelledby="private-heading">
-            <p class="overline">PRIVATE SIDEBAR</p>
-            <h2 id="private-heading">Private call beside bonfire</h2>
-            <p class="evidence-sub">Speak one-on-one without nearby listeners hearing either side. Ending the call leaves your mic muted until you rejoin.</p>
-            <div class="owner-row mt-6">
-              <select id="private-peer" aria-label="Choose relative for private call"></select>
-              <button type="button" id="private-start" class="mini">Start private</button>
+          <details class="sp-disclosure" aria-labelledby="private-heading">
+            <summary id="private-heading">Private one-on-one call</summary>
+            <div class="sp-disclosure-body">
+              <p class="sp-hint">Step aside from nearby listeners. Ending the call leaves your mic muted.</p>
+              <div class="owner-row mt-6">
+                <select id="private-peer" aria-label="Choose relative for private call"></select>
+                <button type="button" id="private-start" class="mini">Start private</button>
+              </div>
+              <button type="button" id="private-end" class="mini danger mt-6" hidden>End private call (stays muted)</button>
             </div>
-            <button type="button" id="private-end" class="mini danger mt-6" hidden>End private call (stays muted)</button>
-          </section>
+          </details>
         </div>
 
-        <section class="surface-card" aria-labelledby="curation-heading">
-          <p class="overline">SHARED APPROVALS · 7-DAY WINDOW</p>
-          <h2 id="curation-heading">AI curation drafts</h2>
-          <p class="evidence-sub">Every speaker approves, declines, omits overlapping crosstalk, or trims their own segment. Rebuilds never extend the original 7-day expiry.</p>
+        <section class="sp-card" aria-labelledby="curation-heading">
+          <h2 id="curation-heading" class="sp-section-title">AI curation drafts</h2>
+          <p class="sp-section-desc">7-day shared approval window. Each speaker approves, declines, or trims their own segment.</p>
           <audio id="audio" class="gather-audio" controls hidden aria-label="Curation playback"></audio>
           <div id="curation-list" class="mt-6"></div>
         </section>

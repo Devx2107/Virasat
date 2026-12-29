@@ -108,34 +108,31 @@
       </div>
     </aside>
 
-    <main>
-      <section class="page-hero">
-        <p class="overline">MULTI-ACCOUNT STORIES · QUESTION-FIRST</p>
-        <h1>Stories &amp; differing perspectives</h1>
-        <p class="intro">Every speaker’s account stays preserved alongside earlier voices without overwriting anyone. Compare accessible accounts with Sarvam 105B and Sarvam Prism, translate in 10 Indian languages, listen aloud via Bulbul v3, or scan documents with Sarvam Document AI.</p>
-        <audio id="audio" class="story-audio" controls hidden aria-label="Spoken playback"></audio>
+    <main class="sp-wrap-narrow">
+      <section class="sp-head">
+        <div class="sp-head-copy">
+          <h1>Stories &amp; perspectives</h1>
+          <p class="sp-sub">Every voice stays preserved side by side — compare accounts, translate, or add yours.</p>
+        </div>
       </section>
 
-      <div class="stories-grid">
-        <div class="stories-stack">
-          <div id="stories-list" aria-live="polite"></div>
+      <details class="sp-cta-disclosure sp-create-panel">
+        <summary>+ New investigation</summary>
+        <div class="sp-disclosure-panel">
+          <form id="investigation-form" class="card-form">
+            <h4>Investigate family memories</h4>
+            <label for="investigation-title">What are you exploring?</label>
+            <input id="investigation-title" maxlength="100" required placeholder="For example, our old courtyard">
+            <p class="sp-hint">Choose two to six memories you can access.</p>
+            <div id="investigation-memories" class="mem-check-list"></div>
+            <button type="submit" class="primary w-full">Create investigation</button>
+            <p id="investigation-status" class="feedback" role="status"></p>
+          </form>
         </div>
+      </details>
 
-        <aside class="stories-stack" aria-label="Create investigation">
-          <section class="surface-card">
-            <p class="overline">NEW INVESTIGATION</p>
-            <form id="investigation-form" class="card-form">
-              <h4>Investigate family memories</h4>
-              <label for="investigation-title">What are you exploring?</label>
-              <input id="investigation-title" maxlength="100" required placeholder="For example, our old courtyard">
-              <p class="evidence-sub">Choose two to six memories you can access.</p>
-              <div id="investigation-memories" class="mem-check-list"></div>
-              <button type="submit" class="primary w-full">Create investigation</button>
-              <p id="investigation-status" class="feedback" role="status"></p>
-            </form>
-          </section>
-        </aside>
-      </div>
+      <audio id="audio" class="story-audio" controls hidden aria-label="Spoken playback"></audio>
+      <div id="stories-list" class="sp-list-stack" aria-live="polite"></div>
     </main>
 
     <footer class="site-footer">
