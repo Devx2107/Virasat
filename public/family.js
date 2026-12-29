@@ -3,14 +3,23 @@ import { createWorld, drawCourtyardPreview } from './world.js';
 import { familyMarkers } from './family-world.js';
 import { publishFamilyMemory } from './family-save.js';
 import { createPrivateDraftWriter, readVoiceBackupPreference, writeVoiceBackupPreference, savePrivateDraftAudio } from './family-drafts.js';
-import { createFamilyLive, quarantineSharedMemories } from './family-live.js';
+import { clearFamilyPanelContent, createFamilyLive, quarantineSharedMemories } from './family-live.js';
 import { languages } from './languages.js';
 import { catalog, colors } from './model.js';
 
-const projectUrl = 'https://wxvoqcnmgycwrutpkars.supabase.co';
-const publicKey = 'sb_publishable_GNmsDwzMslY3plDYptcjcA_FVrU0PU9';
-const client = window.supabase.createClient(projectUrl, publicKey);
 const $ = id => document.getElementById(id);
+async function connectFamilyProject() {
+  try {
+    const response = await fetch('/api/family/config');
+    if (!response.ok) throw new Error('Family project unavailable');
+    const { supabaseUrl, publishableKey } = await response.json();
+    return window.supabase.createClient(supabaseUrl, publishableKey);
+  } catch {
+    $('status').textContent = 'Family sign-in is unavailable. Reload to try again.';
+    return null;
+  }
+}
+const client = await connectFamilyProject();
 let activeSpokenAudio = null;
 const worldState = { mode: 'explore', scene: 'courtyard', era: 'twilight', reducedMotion: false, viewerColor: '#607e72', draft: [], saved: [], peers: [], destinations: [], selected: null, suggestion: null };
 const shell = initShell({
@@ -156,13 +165,8 @@ const live = createFamilyLive({
   onDiscovery: () => refreshDiscoveries().catch(() => { $('live-status').textContent = 'Could not update discoveries; refresh to retry.'; }),
   onMemoryChange: () => scheduleMemoryUpdate(),
   onRevoked: () => {
-    memoryUpdateGeneration++;
-    closeVoiceStudio(); resetCloudDraft();
-    resetFamilyTabHistory();
-    publicationId = null; pendingMemorySave = null; setMemorySaveLock(false);
-    $('memory').value = ''; $('audience').value = 'private';
-    clearQuestionVoice(); clearRecording(); clearPhotoDraft(); clearMemories(); $('family-content').hidden = true;
-    $('family-sidebar-tools').hidden = true; updateFamilyTools(false);
+    clearCurrentFamily();
+    clearInbox(); refreshUnread();
     status('Your access to this family was removed.');
     refreshFamilies().catch(() => status('Your family access changed. Refresh to continue.'));
   },
@@ -900,44 +904,53 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && user) { refreshUnread(); if (familyTab === 'inbox' && famDrawerOpen) refreshInbox(); }
 });
 
+function clearFamilyContext() {
+  memoryUpdateGeneration++;
+  clearTimeout(memoryUpdateTimer);
+  memoryUpdatePending = false;
+  questionVersion++; investigationVersion++;
+  live.stop();
+  resetFamilyTabHistory();
+  closeVoiceStudio(); clearQuestionVoice(); clearRecording(); clearPhotoDraft();
+  activeSpokenAudio?.pause();
+  activeSpokenAudio = null;
+  document.querySelectorAll('#memories audio, #family-questions audio').forEach(audio => audio.pause());
+  resetCloudDraft();
+  pendingMemorySave = null; publicationId = null;
+  setMemorySaveLock(false);
+  $('memory').value = ''; $('audience').value = 'private';
+  clearMemories();
+  clearFamilyPanelContent($);
+}
+function clearCurrentFamily() {
+  activeFamilyId = '';
+  $('families').replaceChildren();
+  clearFamilyContext();
+  $('family-name').value = ''; $('invite-code').value = '';
+  $('family-content').hidden = true;
+  $('family-sidebar-tools').hidden = true;
+  $('fam-empty-setup').hidden = true;
+  setFamilyDrawerOpen(false);
+  updateFamilyTools(false);
+}
 async function showSession(session) {
   const nextUserId = session?.user?.id;
   if (user && user.id === nextUserId) { user = session.user; return; }
-  memoryUpdateGeneration++;
-  clearInbox(); closeVoiceStudio();
-  $('recover-questions').hidden = true;
-  resetFamilyTabHistory();
-  live.stop();
-  investigationVersion++;
-  $('investigations').replaceChildren();
-  $('shared-investigations').replaceChildren();
-  if (user?.id !== nextUserId) {
-    resetCloudDraft();
-    pendingMemorySave = null; publicationId = null; setMemorySaveLock(false);
-    clearQuestionVoice();
-    clearRecording();
-    clearPhotoDraft();
-    $('memory').value = '';
-    $('investigation-title').value = '';
-  }
-  clearMemories();
+  clearCurrentFamily();
+  clearInbox();
+  $('family-search-all').checked = false;
   user = session?.user || null;
-  if (!user) updateFamilyTools(false);
   refreshVoiceBackupPreference();
   $('auth').hidden = !!user; $('space').hidden = !user;
-  $('family-sidebar-tools').hidden = true;
   if ($('fam-top-controls')) $('fam-top-controls').hidden = !user;
   if ($('nav-auth-signedin')) $('nav-auth-signedin').hidden = !user;
   if ($('nav-auth-signedout')) $('nav-auth-signedout').hidden = Boolean(user);
   const displayName = user?.user_metadata?.family_display_name?.trim() || (user?.email ? user.email.split('@')[0] : '');
   $('account').textContent = user ? `Logged in · ${displayName}` : '';
-  $('invite-result').textContent = ''; $('password').value = '';
+  $('password').value = '';
   if (user) { refreshUnread(); await refreshFamilies(); }
-  else { activeFamilyId = ''; setFamilyDrawerOpen(false); $('families').replaceChildren(); $('family-content').hidden = true; }
 }
 async function refreshFamilies() {
-  live.stop();
-  clearMemories();
   const currentUser = user?.id;
   const families = checked(await client.from('virasat_families').select('id,name').order('created_at'));
   if (!user || user.id !== currentUser) return;
@@ -954,8 +967,21 @@ async function refreshFamilies() {
   $('family-sidebar-tools').hidden = !$('families').value;
   if ($('fam-empty-setup')) $('fam-empty-setup').hidden = Boolean($('families').value);
   if (!$('families').value) selectFamilyTab('circle', true, false);
-  else setFamilyDrawerOpen(false);
-  if ($('families').value) { await refreshMemories(); await refreshInvestigations(); await refreshQuestions(); await refreshMembers(); await refreshPendingInvites(); for (const id of ['family-questions','investigations','shared-investigations']) $(id).hidden = false; await connectLive(); }
+  else {
+    setFamilyDrawerOpen(false);
+    const familyId = activeFamilyId;
+    await loadFamilyContext(familyId, currentUser);
+  }
+}
+async function loadFamilyContext(familyId, actor) {
+  const current = () => user?.id === actor && $('families').value === familyId;
+  await refreshMemories();
+  if (!current()) return false;
+  await Promise.all([refreshInvestigations(), refreshQuestions(), refreshMembers(), refreshPendingInvites()]);
+  if (!current()) return false;
+  for (const id of ['family-questions', 'investigations', 'shared-investigations']) $(id).hidden = false;
+  await connectLive();
+  return true;
 }
 async function refreshPendingInvites() {
   const wrap = $('pending-invites-wrap'), list = $('pending-invites');
@@ -1253,26 +1279,12 @@ async function switchFamily(nextFamily, newlyJoined = false) {
   if (![...familySelect.options].some(option => option.value === nextFamily)) throw new Error('This family is no longer available.');
   familySelect.value = nextFamily;
   activeFamilyId = nextFamily;
-  memoryUpdateGeneration++; publicationId = null;
-  closeVoiceStudio(); resetCloudDraft();
-  $('recover-questions').hidden = true;
-  resetFamilyTabHistory(); live.stop(); clearRecording(); clearQuestionVoice(); clearPhotoDraft(); clearMemories();
-  questionVersion++; investigationVersion++;
-  $('memory').value = ''; $('audience').value = 'private'; $('investigation-title').value = ''; $('invite-result').textContent = '';
-  $('question-link').value = ''; $('question-link-wrap').hidden = true;
-  $('pending-invites-wrap').hidden = true; $('pending-invites').replaceChildren();
-  $('member-controls').hidden = true; $('family-members').replaceChildren(); $('sent-inbox-invites').replaceChildren();
-  for (const id of ['family-questions', 'investigations', 'shared-investigations']) { $(id).replaceChildren(); $(id).hidden = true; }
+  clearFamilyContext();
   $('fam-empty-setup').hidden = true;
   $('family-content').hidden = false;
   $('family-sidebar-tools').hidden = false;
   updateFamilyTools(true);
-  await refreshMemories();
-  await Promise.all([refreshInvestigations(), refreshQuestions(), refreshMembers(), refreshPendingInvites()]);
-  if (familySelect.value !== nextFamily || user?.id !== actor) return false;
-  for (const id of ['family-questions','investigations','shared-investigations']) $(id).hidden = false;
-  await connectLive();
-  return true;
+  return loadFamilyContext(nextFamily, actor);
 }
 $('families').onchange = run(async () => { await switchFamily($('families').value); });
 $('refresh-memories').onclick = run(async () => { await refreshMemories(); status('Family memories refreshed.'); });
@@ -1943,6 +1955,9 @@ $('create-memory').onsubmit = run(async () => {
   setMemorySaveLock(true);
   await retryMemorySave();
 });
-client.auth.getSession().then(({ data, error }) => { if (error) throw error; return showSession(data.session); }).catch(error => status(error.message));
-client.auth.onAuthStateChange((_event, session) => { setTimeout(() => showSession(session).catch(error => status(error.message)), 0); });
+if (client) {
+  $('signin').disabled = false; $('signup').disabled = false;
+  client.auth.getSession().then(({ data, error }) => { if (error) throw error; return showSession(data.session); }).catch(error => status(error.message));
+  client.auth.onAuthStateChange((_event, session) => { setTimeout(() => showSession(session).catch(error => status(error.message)), 0); });
+}
 

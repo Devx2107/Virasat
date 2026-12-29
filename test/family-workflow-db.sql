@@ -1,4 +1,4 @@
--- Run only on an isolated test database with migrations through 202612290017.
+-- Run only on an isolated test database with migrations through 202612290018.
 begin;
 insert into auth.users(id, email, email_confirmed_at, raw_user_meta_data) values
   ('00000000-0000-4000-8000-000000000101', 'author@example.test', now(), '{"family_display_name":"Asha"}'),
@@ -132,6 +132,60 @@ do $$ begin
     raise exception 'former member retained access';
   end if;
 end $$;
+
+-- Joining by code leaves any earlier addressed invitation pending.
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000101', true);
+select set_config('test.alternate_code', public.virasat_create_invitation('10000000-0000-4000-8000-000000000102'), true);
+select public.virasat_send_inbox_invitation('10000000-0000-4000-8000-000000000102','reader@example.test');
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000102', true);
+select set_config('test.pending_invitation', i.target_id::text, true)
+from public.virasat_family_inbox() i
+where i.kind='invitation' and i.family_id='10000000-0000-4000-8000-000000000102';
+select public.virasat_accept_invitation(current_setting('test.alternate_code'));
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000101', true);
+select public.virasat_remove_family_member('10000000-0000-4000-8000-000000000102','00000000-0000-4000-8000-000000000102');
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000102', true);
+do $$
+declare old_invitation uuid := current_setting('test.pending_invitation')::uuid;
+begin
+  if old_invitation is null then raise exception 'Pending invitation fixture was not created'; end if;
+  begin
+    perform public.virasat_accept_inbox_invitation(old_invitation);
+  exception when raise_exception then
+    if sqlerrm <> 'Invitation is unavailable' then raise; end if;
+    if exists (select 1 from public.virasat_family_inbox() i where i.target_id=old_invitation) then
+      raise exception 'Revoked invitation is still visible';
+    end if;
+    return;
+  end;
+  raise exception 'A pending invitation restored removed membership';
+end $$;
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000101', true);
+select public.virasat_send_inbox_invitation('10000000-0000-4000-8000-000000000102','reader@example.test');
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000102', true);
+select public.virasat_accept_inbox_invitation(i.target_id)
+from public.virasat_family_inbox() i
+where i.kind='invitation' and i.family_id='10000000-0000-4000-8000-000000000102' and not i.accepted;
+do $$ begin
+  if not exists (select 1 from public.virasat_family_members where family_id='10000000-0000-4000-8000-000000000102') then
+    raise exception 'A newly issued invitation could not restore membership';
+  end if;
+end $$;
+
 reset role;
+do $$
+declare family uuid := '10000000-0000-4000-8000-000000000101';
+begin
+  if not exists (select 1 from public.virasat_family_revisions where family_id=family and revision > 1)
+    or not exists (select 1 from public.virasat_personal_revisions where family_id=family) then
+    raise exception 'Memory changes did not publish their family and personal revisions';
+  end if;
+  delete from public.virasat_families where id=family;
+  if not found or exists (select 1 from public.virasat_family_memories where family_id=family)
+    or exists (select 1 from public.virasat_family_revisions where family_id=family)
+    or exists (select 1 from public.virasat_personal_revisions where family_id=family) then
+    raise exception 'Deleting a family did not cascade through its memories and revisions';
+  end if;
+end $$;
 rollback;
 select 'family workflow database checks passed' as result;

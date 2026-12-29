@@ -110,9 +110,33 @@ if (!key && existsSync(new URL('./.env', import.meta.url))) {
   } catch { /* Ignore unreadable local .env. */ }
 }
 
-// Public project configuration only; never put a Supabase secret or service-role key here.
-const supabaseUrl = process.env.SUPABASE_URL || 'https://wxvoqcnmgycwrutpkars.supabase.co';
-const supabasePublishableKey = process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_GNmsDwzMslY3plDYptcjcA_FVrU0PU9';
+function familyProjectConfig() {
+  const url = process.env.SUPABASE_URL?.trim();
+  const key = process.env.SUPABASE_PUBLISHABLE_KEY?.trim();
+  if (!url && !key) return {
+    supabaseUrl: 'https://wxvoqcnmgycwrutpkars.supabase.co',
+    publishableKey: 'sb_publishable_GNmsDwzMslY3plDYptcjcA_FVrU0PU9',
+  };
+  if (!url || !key) return null;
+  try {
+    const project = new URL(url);
+    const loopback = ['localhost', '127.0.0.1'].includes(project.hostname);
+    if (project.protocol !== 'https:' && !(loopback && project.protocol === 'http:')) return null;
+    if (project.username || project.password || project.pathname !== '/' || project.search || project.hash) return null;
+
+    // Legacy anon keys are public as well. Service-role JWTs and secret keys
+    // must never reach the browser, even when supplied in the wrong variable.
+    const legacy = /^[A-Za-z0-9_-]+\.([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]+$/.exec(key);
+    const isPublic = /^sb_publishable_[A-Za-z0-9_-]+$/.test(key) ||
+      (legacy && JSON.parse(Buffer.from(legacy[1], 'base64url').toString('utf8')).role === 'anon');
+    if (!isPublic) return null;
+    return { supabaseUrl: project.origin, publishableKey: key };
+  } catch {
+    return null;
+  }
+}
+const familyConfig = familyProjectConfig();
+const { supabaseUrl, publishableKey: supabasePublishableKey } = familyConfig ?? {};
 
 const store = new VirasatStore();
 await store.init();
@@ -347,6 +371,11 @@ const server = createServer(async (request, response) => {
     if (request.method === 'GET' && url.pathname === '/supabase.js') {
       response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store', ...securityHeaders });
       return response.end(await readFile(new URL('./node_modules/@supabase/supabase-js/dist/umd/supabase.js', import.meta.url)));
+    }
+    if (request.method === 'GET' && url.pathname === '/api/family/config') {
+      return familyConfig
+        ? send(response, 200, familyConfig)
+        : send(response, 503, { error: 'Family project configuration is unavailable.' });
     }
     // Static pages
     if (request.method === 'GET' && pages[url.pathname]) {

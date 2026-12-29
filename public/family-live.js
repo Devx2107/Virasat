@@ -8,6 +8,17 @@ export function quarantineSharedMemories(memories, artwork, photos, markers, use
     photos:new Map([...photos].filter(([id]) => ids.has(id))), markers:markers.filter(item => ids.has(item.id)) };
 }
 
+export function clearFamilyPanelContent(element) {
+  for (const id of ['family-members', 'pending-invites', 'sent-inbox-invites']) element(id).replaceChildren();
+  for (const id of ['family-questions', 'investigations', 'shared-investigations']) {
+    element(id).replaceChildren();
+    element(id).hidden = true;
+  }
+  for (const id of ['member-controls', 'pending-invites-wrap', 'question-link-wrap', 'recover-questions']) element(id).hidden = true;
+  for (const id of ['family-display-name', 'invite-email', 'question-link', 'investigation-title']) element(id).value = '';
+  element('invite-result').textContent = '';
+}
+
 export function peerPositions(rows, ownUserId, now = Date.now()) {
   return (rows || []).filter(p => p.user_id !== ownUserId && Number.isFinite(p.x) && Number.isFinite(p.y) &&
     p.x >= 47 && p.x <= 355 && p.y >= 116 && p.y <= 218 &&

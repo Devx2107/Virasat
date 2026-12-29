@@ -1,6 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFamilyLive, peerPositions, quarantineSharedMemories } from '../public/family-live.js';
+import { clearFamilyPanelContent, createFamilyLive, peerPositions, quarantineSharedMemories } from '../public/family-live.js';
+
+test('clearing a family removes the old directory, questions and invitation data', () => {
+  const lists = ['family-members', 'pending-invites', 'sent-inbox-invites', 'family-questions', 'investigations', 'shared-investigations'];
+  const panels = ['member-controls', 'pending-invites-wrap', 'question-link-wrap', 'recover-questions', ...lists.slice(3)];
+  const fields = ['family-display-name', 'invite-email', 'question-link', 'investigation-title'];
+  const elements = new Map([...lists, ...panels, ...fields, 'invite-result'].map(id => [id, {
+    hidden: false, value: 'previous account', textContent: 'previous family',
+    children: ['private item'], replaceChildren() { this.children = []; },
+  }]));
+  const element = id => elements.get(id);
+  clearFamilyPanelContent(element);
+  for (const id of lists) assert.deepEqual(element(id).children, [], id);
+  for (const id of panels) assert.equal(element(id).hidden, true, id);
+  for (const id of fields) assert.equal(element(id).value, '', id);
+  assert.equal(element('invite-result').textContent, '');
+});
 
 test('a shared change hides other sources and related media while preserving the editor’s draft', () => {
   const result = quarantineSharedMemories([{id:'mine',author_id:'me'}, {id:'other',author_id:'relative'}],

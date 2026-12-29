@@ -52,7 +52,7 @@
 
 ## Family space walkthrough · 45–60 seconds
 
-Use two demo accounts in a staging family. Apply migrations through `202612290017_family_inbox.sql` and connect a Sarvam key before recording the live service. Use a synthetic story and a fresh recording.
+Use two demo accounts in a staging family. Apply migrations through `202612290018_family_access_lifecycle.sql` and connect a Sarvam key before recording the live service. Use a synthetic story and a fresh recording.
 
 | Time | On screen | Voiceover |
 | --- | --- | --- |
