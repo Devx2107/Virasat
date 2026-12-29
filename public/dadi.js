@@ -510,7 +510,15 @@ function matchEasterEggOrOfflineReply(rawText) {
       toggleParty: true,
     };
   }
-  if (/\b(konami|easter|secret|halo|magic|up up)\b/.test(text)) {
+  if (/\b(konami|golden|crown|secret code|up up)\b/.test(text) || /↑\s*↑\s*↓\s*↓/.test(rawText)) {
+    markGolden();
+    return {
+      reply: '👑 Golden Dadi unlocked! Jeete raho, legend — you got the royal crown (works with ↑ ↑ ↓ ↓ ← → ← → too)!',
+      celebrate: true,
+      unlockGolden: true,
+    };
+  }
+  if (/\b(easter|secret|halo|magic)\b/.test(text)) {
     markBlessed();
     return {
       reply: 'Arre wah, you found Dadi’s secret! Marigolds for you, beta. Tip: try clicking my face 5 times quickly too!',
@@ -1022,10 +1030,16 @@ export function initDadi({ getEra, isReducedMotion, isSoundOff } = {}) {
     const minPause = reduced ? 120 : (780 + Math.min(360, q.length * 10));
     const startedAt = Date.now();
 
-    const finishReply = async (reply, celebrate = false, toggleParty = false) => {
+    const finishReply = async (reply, celebrate = false, toggleParty = false, unlockGolden = false) => {
       const remaining = minPause - (Date.now() - startedAt);
       if (remaining > 0) await wait(remaining);
       typing.remove();
+      if (unlockGolden) {
+        golden = true;
+        markGolden();
+        fireConfettiBurst(true);
+        syncPartyUI({ announce: false });
+      }
       if (toggleParty) setParty(true, { announce: false });
       if (celebrate) triggerCelebrate(4500);
       addMessage('dadi', reply);
@@ -1036,7 +1050,7 @@ export function initDadi({ getEra, isReducedMotion, isSoundOff } = {}) {
     try {
       const local = matchEasterEggOrOfflineReply(q);
       if (local) {
-        await finishReply(local.reply, Boolean(local.celebrate), Boolean(local.toggleParty));
+        await finishReply(local.reply, Boolean(local.celebrate), Boolean(local.toggleParty), Boolean(local.unlockGolden));
         return;
       }
 
