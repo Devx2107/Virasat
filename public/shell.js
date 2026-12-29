@@ -1,5 +1,6 @@
 import { initDadi } from './dadi.js';
 import { initCharacterPicker } from './characters.js';
+import { phosphorIcon } from './icons.js';
 
 const VALID_ERAS = new Set(['twilight', '1940s', 'afternoon']);
 const ERA_THEME_COLORS = {
@@ -264,7 +265,7 @@ export function initShell(options = {}) {
     diwaliBtn.id = 'toggle-diwali';
     diwaliBtn.className = stageFrame ? 'frame-weather-btn diwali-toggle' : 'emoji-toggle diwali-toggle';
     diwaliBtn.setAttribute('aria-pressed', String(diwali));
-    diwaliBtn.textContent = '🪔';
+    diwaliBtn.innerHTML = phosphorIcon('flame', 16);
     diwaliBtn.title = diwali ? 'Diwali lantern night ON (click to dim)' : 'Toggle Diwali lantern night';
     diwaliBtn.setAttribute('aria-label', diwaliBtn.title);
     if (stageFrame) weatherHost.appendChild(diwaliBtn);
@@ -280,7 +281,7 @@ export function initShell(options = {}) {
     rainBtn.id = 'toggle-rain';
     rainBtn.className = 'frame-weather-btn rain-toggle';
     rainBtn.setAttribute('aria-pressed', String(raining));
-    rainBtn.textContent = raining ? '🌧️' : '🌙';
+    rainBtn.innerHTML = phosphorIcon(raining ? 'cloud-rain' : 'moon-stars', 16);
     rainBtn.title = raining ? 'Monsoon rain ON (click for clear sky)' : 'Clear sky (click for Monsoon rain)';
     rainBtn.setAttribute('aria-label', rainBtn.title);
     weatherHost.appendChild(rainBtn);
@@ -307,7 +308,7 @@ export function initShell(options = {}) {
     writePref('virasat_rain', String(raining));
     if (rainBtn) {
       rainBtn.setAttribute('aria-pressed', String(raining));
-      rainBtn.textContent = raining ? '🌧️' : '🌙';
+      rainBtn.innerHTML = phosphorIcon(raining ? 'cloud-rain' : 'moon-stars', 16);
       rainBtn.title = raining ? 'Monsoon rain ON (click for clear sky)' : 'Clear sky (click for Monsoon rain)';
       rainBtn.setAttribute('aria-label', rainBtn.title);
     }
@@ -335,6 +336,23 @@ export function initShell(options = {}) {
   let navHideTimer = 0;
 
   if (navDrawer) navDrawer.setAttribute('data-drawer', '');
+  if (navToggle) navToggle.innerHTML = phosphorIcon('list', 18);
+  document.querySelectorAll('.help-icon-btn').forEach(btn => {
+    btn.innerHTML = phosphorIcon('question', 17);
+  });
+  document.querySelectorAll('.search-icon').forEach(el => {
+    const tmp = document.createElement('span');
+    tmp.innerHTML = phosphorIcon('magnifying-glass', 15);
+    const svg = tmp.firstElementChild;
+    if (svg) {
+      svg.classList.add('search-icon');
+      el.replaceWith(svg);
+    }
+  });
+  const settingsIconBtn = document.getElementById('settings');
+  if (settingsIconBtn) {
+    settingsIconBtn.innerHTML = `${phosphorIcon('gear', 15)} <span>Sarvam API key</span>`;
+  }
 
   function syncNavLayout({ animate = true } = {}) {
     if (!navDrawer) return;
@@ -466,7 +484,7 @@ export function initShell(options = {}) {
     const btn = document.getElementById('toggle-motion');
     if (btn) {
       btn.setAttribute('aria-pressed', String(reducedMotion));
-      btn.textContent = reducedMotion ? '⏸️' : '✨';
+      btn.innerHTML = phosphorIcon(reducedMotion ? 'pause' : 'sparkle', 17);
       btn.title = reducedMotion ? 'Still mode ON (click for animations)' : 'Animations ON (click for Still mode)';
       btn.setAttribute('aria-label', btn.title);
     }
@@ -480,7 +498,7 @@ export function initShell(options = {}) {
     const btn = document.getElementById('toggle-sound');
     if (btn) {
       btn.setAttribute('aria-pressed', String(soundOff));
-      btn.textContent = soundOff ? '🔇' : '🔊';
+      btn.innerHTML = phosphorIcon(soundOff ? 'speaker-slash' : 'speaker-high', 17);
       btn.title = soundOff ? 'Sound OFF (click to unmute)' : 'Sound ON (click to mute)';
       btn.setAttribute('aria-label', btn.title);
     }

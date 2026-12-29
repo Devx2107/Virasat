@@ -332,6 +332,12 @@ a:hover { text-decoration: underline; }
 }
 .theme-pick select:focus { outline: none; }
 
+.ph-icon {
+  display: block;
+  flex: 0 0 auto;
+  pointer-events: none;
+}
+
 .emoji-toggle {
   width: 36px;
   height: 36px;
@@ -342,7 +348,7 @@ a:hover { text-decoration: underline; }
   justify-content: center;
   background: var(--surface);
   border: 1px solid var(--line-strong);
-  color: var(--ink);
+  color: var(--ink-soft);
   font-size: 16px;
   line-height: 1;
   flex-shrink: 0;
@@ -350,11 +356,19 @@ a:hover { text-decoration: underline; }
 .emoji-toggle:hover {
   border-color: var(--line-gold);
   background: var(--gold-soft);
+  color: var(--gold-text);
 }
 .emoji-toggle[aria-pressed="true"] {
   border-color: var(--line-gold);
   background: var(--gold-soft);
+  color: var(--gold-text);
   box-shadow: 0 0 0 1px var(--line-gold);
+}
+#toggle-sound[aria-pressed="true"] {
+  color: var(--coral);
+  border-color: var(--coral-line);
+  background: var(--coral-bg);
+  box-shadow: 0 0 0 1px var(--coral-line);
 }
 
 .help-icon-btn {
@@ -829,11 +843,12 @@ a:hover { text-decoration: underline; }
   border-radius: 999px !important;
   font-size: 15px;
   line-height: 1;
+  color: var(--ink-soft);
   background: var(--surface) !important;
   border: 1px solid var(--line) !important;
   flex-shrink: 0;
 }
-.icon-btn:hover { border-color: var(--line-gold) !important; color: var(--gold-bright); }
+.icon-btn:hover { border-color: var(--line-gold) !important; color: var(--gold-text); }
 
 .primary, .outline {
   border-radius: 9px;
@@ -2245,9 +2260,13 @@ body.has-dadi-open:not(.has-active-call) .shell-toast { bottom: 164px; }
    Disco Party Easter Egg (🥚 next to volume button, or type "disco"/"party")
    ========================================================================== */
 .dadi-egg-top[aria-pressed="true"] {
+  color: #ff85df;
   border-color: #ff6ad5;
   box-shadow: 0 0 14px rgba(255, 106, 213, 0.65), 0 0 0 2px rgba(87, 240, 255, 0.45);
   animation: egg-spin 2.2s linear infinite;
+}
+:root[data-era="afternoon"] .dadi-egg-top[aria-pressed="true"] {
+  color: #a21caf;
 }
 @keyframes egg-spin {
   0%, 100% { transform: scale(1) rotate(-8deg); }
@@ -2652,17 +2671,19 @@ body.is-disco-party .frame {
   border-radius: 50%;
   border: 1px solid transparent;
   background: transparent;
+  color: var(--ink-soft);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 14px;
   line-height: 1;
   cursor: pointer;
-  transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
 }
 .frame-weather-btn:hover {
   transform: scale(1.08);
   background: var(--surface-ghost);
+  color: var(--ink);
 }
 .frame-weather-btn:focus-visible {
   outline: 2px solid var(--gold);
@@ -2671,13 +2692,18 @@ body.is-disco-party .frame {
 
 /* Global Monsoon rain & Diwali lantern toggle active states */
 .rain-toggle[aria-pressed="true"] {
+  color: #7cc6f7;
   border-color: #7cc6f7 !important;
   box-shadow: 0 0 0 2px rgba(124, 198, 247, 0.32), 0 0 14px rgba(124, 198, 247, 0.35);
 }
 .diwali-toggle[aria-pressed="true"] {
+  color: #ffbe55;
   border-color: #ffae42 !important;
   box-shadow: 0 0 0 2px rgba(255, 174, 66, 0.38), 0 0 18px rgba(255, 148, 42, 0.52);
   background: rgba(255, 174, 66, 0.18) !important;
+}
+:root[data-era="afternoon"] .emoji-toggle.diwali-toggle[aria-pressed="true"] {
+  color: #b45309;
 }
 
 /* Sepia "Thread of Memory" vertical timeline connecting accounts on /stories */
@@ -2846,6 +2872,13 @@ body.is-disco-party .frame {
 :root[data-era="afternoon"] .frame-weather {
   background: rgba(54, 40, 26, 0.82);
   border-color: rgba(255, 214, 120, 0.65);
+}
+:root[data-era="afternoon"] .frame-weather-btn {
+  color: rgba(255, 244, 224, 0.9);
+}
+:root[data-era="afternoon"] .frame-weather-btn:hover {
+  background: rgba(255, 232, 186, 0.14);
+  color: #fff8ea;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,6 +1,7 @@
 // Persistent Dadi Ji pixel-art guide chatbot (half-body + face portrait)
 // Idle: gently looks at cursor & blinks. Open: holds Namaste pose with sparkles.
 // Includes hidden Easter eggs (5-tap blessing + secret Hindi/family keywords).
+import { phosphorIcon } from './icons.js';
 
 const DADI_W = 64;
 const DADI_H = 64;
@@ -949,7 +950,7 @@ export function initDadi({ getEra, isReducedMotion, isSoundOff } = {}) {
     partyBtn.setAttribute('aria-pressed', 'false');
     partyBtn.title = 'Surprise Easter egg';
     partyBtn.setAttribute('aria-label', 'Toggle disco party Easter egg');
-    partyBtn.textContent = '🥚';
+    partyBtn.innerHTML = phosphorIcon('egg', 17);
     const soundBtn = document.getElementById('toggle-sound');
     if (soundBtn && soundBtn.parentNode === topControls) {
       soundBtn.after(partyBtn);
@@ -1019,7 +1020,7 @@ export function initDadi({ getEra, isReducedMotion, isSoundOff } = {}) {
     discoStage.setAttribute('aria-hidden', String(!partyOn));
     if (partyBtn) {
       partyBtn.setAttribute('aria-pressed', String(partyOn));
-      partyBtn.textContent = partyOn ? '🪩' : '🥚';
+      partyBtn.innerHTML = phosphorIcon(partyOn ? 'disco-ball' : 'egg', 17);
       partyBtn.title = partyOn ? 'Stop disco party' : 'Surprise Easter egg';
     }
     if (subtitleEl) {

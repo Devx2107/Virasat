@@ -107,6 +107,7 @@ const pages = {
   '/family.css': ['family.css', 'text/css'],
   '/app.js': ['app.js', 'text/javascript'],
   '/shell.js': ['shell.js', 'text/javascript'],
+  '/icons.js': ['icons.js', 'text/javascript'],
   '/dadi.js': ['dadi.js', 'text/javascript'],
   '/characters.js': ['characters.js', 'text/javascript'],
   '/gather.js': ['gather.js', 'text/javascript'],
