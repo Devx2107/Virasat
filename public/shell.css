@@ -2398,3 +2398,74 @@ body.has-dadi-open:not(.has-active-call) .shell-toast { bottom: 120px; }
   from { transform: translateY(0) rotate(-6deg) scale(1); }
   to { transform: translateY(-7px) rotate(6deg) scale(1.06); }
 }
+
+/* Brief 3.2s rectangular floating welcome banner (on visit & sign-in) */
+.welcome-flash {
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translate(-50%, -18px);
+  z-index: 290;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: min(360px, calc(100vw - 24px));
+  max-width: min(460px, calc(100vw - 24px));
+  padding: 13px 18px 16px;
+  border-radius: 12px;
+  background: var(--surface-overlay);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--line-gold);
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.34);
+  color: var(--overlay-ink);
+  overflow: hidden;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.24s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.welcome-flash.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.welcome-flash[hidden] { display: none !important; }
+.welcome-flash-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--gold-soft);
+  border: 1px solid var(--line-gold);
+  color: var(--gold-text);
+  font-size: 15px;
+  flex-shrink: 0;
+}
+.welcome-flash-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.welcome-flash-copy strong {
+  font: 500 16px/1.2 var(--serif);
+  color: var(--ink);
+}
+.welcome-flash-copy small {
+  font: 400 12px/1.35 var(--sans);
+  color: var(--muted);
+}
+.welcome-flash-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  background: linear-gradient(90deg, var(--gold), var(--teal));
+  transform-origin: left center;
+}
+@keyframes welcome-drain {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}

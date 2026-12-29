@@ -1,4 +1,4 @@
-import { initShell, escapeHtml, blobToBase64, showToast } from '/shell.js';
+import { initShell, escapeHtml, blobToBase64, showToast, showWelcomeBanner } from '/shell.js';
 import { createWorld, drawCourtyardPreview } from './world.js';
 import { familyMarkers } from './family-world.js';
 import { isFamilyMemoryPublished, publishFamilyMemory } from './family-save.js';
@@ -1021,6 +1021,9 @@ async function showSession(session) {
   if ($('nav-auth-signedout')) $('nav-auth-signedout').hidden = Boolean(user);
   const displayName = user?.user_metadata?.family_display_name?.trim() || (user?.email ? user.email.split('@')[0] : '');
   $('account').textContent = user ? `Logged in · ${displayName}` : '';
+  if (user && !previousUserId) {
+    showWelcomeBanner(`Welcome back, ${displayName || 'family'}`, 'Your private family courtyard is ready.', 3200);
+  }
   if (previousUserId || nextUserId) $('password').value = '';
   if (user) { refreshUnread(); await refreshFamilies({ followQuestionLink: true }); }
 }

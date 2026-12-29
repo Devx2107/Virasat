@@ -15,6 +15,7 @@ const shellState = {
 };
 
 let toastTimer = null;
+let welcomeTimer = null;
 let activeSpokenAudio = null;
 
 export function escapeHtml(s) {
@@ -119,6 +120,50 @@ export async function speakText(text, language = 'en-IN', btn = null) {
       btn.textContent = origText;
     }
   }
+}
+
+export function showWelcomeBanner(title, subtitle = '', durationMs = 3200) {
+  if (typeof document === 'undefined' || !title) return;
+  let el = document.getElementById('welcome-flash');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'welcome-flash';
+    el.className = 'welcome-flash';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    el.innerHTML = `<span class="welcome-flash-mark" aria-hidden="true">✦</span>
+      <div class="welcome-flash-copy">
+        <strong id="welcome-flash-title"></strong>
+        <small id="welcome-flash-sub"></small>
+      </div>
+      <span class="welcome-flash-bar" aria-hidden="true"></span>`;
+    el.addEventListener('click', () => {
+      clearTimeout(welcomeTimer);
+      el.classList.remove('is-visible');
+      window.setTimeout(() => { el.hidden = true; }, 260);
+    });
+    document.body.appendChild(el);
+  }
+  const titleEl = el.querySelector('#welcome-flash-title');
+  const subEl = el.querySelector('#welcome-flash-sub');
+  const barEl = el.querySelector('.welcome-flash-bar');
+  if (titleEl) titleEl.textContent = title;
+  if (subEl) {
+    subEl.textContent = subtitle;
+    subEl.hidden = !subtitle;
+  }
+  if (barEl) {
+    barEl.style.animation = 'none';
+    void barEl.offsetWidth;
+    barEl.style.animation = `welcome-drain ${durationMs}ms linear forwards`;
+  }
+  el.hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('is-visible')));
+  clearTimeout(welcomeTimer);
+  welcomeTimer = window.setTimeout(() => {
+    el.classList.remove('is-visible');
+    window.setTimeout(() => { el.hidden = true; }, 260);
+  }, durationMs);
 }
 
 export function initShell(options = {}) {
@@ -646,6 +691,18 @@ export function initShell(options = {}) {
     getEra: () => currentEra,
     isReducedMotion: () => reducedMotion,
   });
+
+  // Brief 3.2s rectangular floating welcome banner once per tab session
+  try {
+    if (sessionStorage.getItem('virasat_welcomed') !== 'true') {
+      sessionStorage.setItem('virasat_welcomed', 'true');
+      showWelcomeBanner(
+        isDemo ? 'Namaste · Welcome to Virasat' : 'Welcome to Family Space',
+        isDemo ? 'Walk the courtyard, listen to voices, or tap 🥚 for a surprise.' : 'Your private family courtyard awaits.',
+        3200
+      );
+    }
+  } catch {}
 
   // On pages without connectDemoWorld (e.g. /family), verify any active call in sessionStorage
   if (!isDemo) {
