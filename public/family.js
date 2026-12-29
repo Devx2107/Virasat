@@ -693,7 +693,13 @@ async function openFamilyLocation(target, remember = true) {
   const tab = kind === 'memory' ? 'memories' : kind === 'person' ? 'circle' : 'investigate';
   const itemId = `${kind}-${id}`;
   if (kind === 'memory' && !$(itemId)) await refreshMemories(true, id);
-  if (kind === 'question' && !$(itemId)) await refreshQuestions(id);
+  if (kind === 'question') {
+    const refreshed = await refreshQuestions(id);
+    if (refreshed && current()) {
+      $('family-questions').hidden = false;
+      $('recover-questions').hidden = true;
+    }
+  }
   if (kind.endsWith('investigation')) await refreshInvestigations({ kind, id });
   if (kind === 'person') await refreshMembers();
   if (!current()) return;
