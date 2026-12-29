@@ -2570,6 +2570,58 @@ body.is-disco-party .frame {
   animation: scene-wipe-anim 0.76s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* In-frame top-right HUD dock (keeps portal pill beside compact weather toggle pill) */
+.frame-hud-tr {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-width: calc(100% - 140px);
+}
+.frame-hud-tr .portal-pill {
+  position: static;
+}
+.frame-weather {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--surface-overlay);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--line-gold);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+}
+.frame-weather-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.frame-weather-btn:hover {
+  transform: scale(1.08);
+  background: var(--surface-ghost);
+}
+.frame-weather-btn:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+
 /* Global Monsoon rain & Diwali lantern toggle active states */
 .rain-toggle[aria-pressed="true"] {
   border-color: #7cc6f7 !important;

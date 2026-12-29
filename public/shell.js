@@ -234,32 +234,61 @@ export function initShell(options = {}) {
 
   let rainBtn = null;
   let diwaliBtn = null;
+  const stageFrame = document.querySelector('.frame');
   const topControlsEl = document.querySelector('.top-controls');
-  if (topControlsEl && !document.getElementById('toggle-rain')) {
-    rainBtn = document.createElement('button');
-    rainBtn.type = 'button';
-    rainBtn.id = 'toggle-rain';
-    rainBtn.className = 'emoji-toggle rain-toggle';
-    rainBtn.setAttribute('aria-pressed', String(raining));
-    rainBtn.textContent = raining ? '🌧️' : '🌙';
-    rainBtn.title = raining ? 'Monsoon rain ON (click for clear sky)' : 'Clear sky (click for Monsoon rain)';
-    rainBtn.setAttribute('aria-label', rainBtn.title);
-    const motionBtn = document.getElementById('toggle-motion');
-    if (motionBtn && motionBtn.parentNode === topControlsEl) motionBtn.before(rainBtn);
-    else topControlsEl.appendChild(rainBtn);
+  let weatherHost = topControlsEl;
+  if (stageFrame) {
+    let hudTr = stageFrame.querySelector('.frame-hud-tr');
+    if (!hudTr) {
+      hudTr = document.createElement('div');
+      hudTr.className = 'frame-hud-tr';
+      stageFrame.appendChild(hudTr);
+    }
+    const existingPortal = stageFrame.querySelector('#portal-btn');
+    if (existingPortal && existingPortal.parentNode !== hudTr) {
+      hudTr.appendChild(existingPortal);
+    }
+    let weatherDock = hudTr.querySelector('.frame-weather');
+    if (!weatherDock) {
+      weatherDock = document.createElement('div');
+      weatherDock.className = 'frame-weather';
+      weatherDock.setAttribute('role', 'group');
+      weatherDock.setAttribute('aria-label', 'Weather and festival toggles');
+      hudTr.appendChild(weatherDock);
+    }
+    weatherHost = weatherDock;
   }
-  if (topControlsEl && !document.getElementById('toggle-diwali')) {
+  if (weatherHost && !document.getElementById('toggle-diwali')) {
     diwaliBtn = document.createElement('button');
     diwaliBtn.type = 'button';
     diwaliBtn.id = 'toggle-diwali';
-    diwaliBtn.className = 'emoji-toggle diwali-toggle';
+    diwaliBtn.className = stageFrame ? 'frame-weather-btn diwali-toggle' : 'emoji-toggle diwali-toggle';
     diwaliBtn.setAttribute('aria-pressed', String(diwali));
     diwaliBtn.textContent = '🪔';
     diwaliBtn.title = diwali ? 'Diwali lantern night ON (click to dim)' : 'Toggle Diwali lantern night';
     diwaliBtn.setAttribute('aria-label', diwaliBtn.title);
-    const anchor = document.getElementById('toggle-rain') || document.getElementById('toggle-motion');
-    if (anchor && anchor.parentNode === topControlsEl) anchor.before(diwaliBtn);
-    else topControlsEl.appendChild(diwaliBtn);
+    if (stageFrame) weatherHost.appendChild(diwaliBtn);
+    else {
+      const motionBtn = document.getElementById('toggle-motion');
+      if (motionBtn && motionBtn.parentNode === weatherHost) motionBtn.before(diwaliBtn);
+      else weatherHost.appendChild(diwaliBtn);
+    }
+  }
+  if (weatherHost && !document.getElementById('toggle-rain')) {
+    rainBtn = document.createElement('button');
+    rainBtn.type = 'button';
+    rainBtn.id = 'toggle-rain';
+    rainBtn.className = stageFrame ? 'frame-weather-btn rain-toggle' : 'emoji-toggle rain-toggle';
+    rainBtn.setAttribute('aria-pressed', String(raining));
+    rainBtn.textContent = raining ? '🌧️' : '🌙';
+    rainBtn.title = raining ? 'Monsoon rain ON (click for clear sky)' : 'Clear sky (click for Monsoon rain)';
+    rainBtn.setAttribute('aria-label', rainBtn.title);
+    if (stageFrame) weatherHost.appendChild(rainBtn);
+    else {
+      const motionBtn = document.getElementById('toggle-motion');
+      if (motionBtn && motionBtn.parentNode === weatherHost) motionBtn.before(rainBtn);
+      else weatherHost.appendChild(rainBtn);
+    }
   }
 
   function applyDiwali(next, { notify = true } = {}) {
