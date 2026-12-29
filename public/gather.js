@@ -221,7 +221,9 @@ function renderGather() {
   }
 
   document.querySelectorAll('[data-recmode]').forEach(btn => {
-    btn.style.borderColor = btn.dataset.recmode === g.mode ? 'var(--gold)' : '';
+    const active = btn.dataset.recmode === g.mode;
+    btn.style.borderColor = active ? 'var(--gold)' : '';
+    btn.setAttribute('aria-pressed', String(active));
   });
 
   renderCurationDrafts();
@@ -257,7 +259,7 @@ function renderCurationDrafts() {
         row.className = 'vote-row';
         const appBtn = document.createElement('button');
         appBtn.type = 'button';
-        appBtn.className = 'mini';
+        appBtn.className = 'mini approve';
         appBtn.textContent = 'Approve';
         appBtn.addEventListener('click', () => reviewSeg(d.id, seg.id, 'approve'));
 

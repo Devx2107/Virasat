@@ -125,12 +125,12 @@
 .memory-dock button[type="button"]:not(.fam-primary),
 .fam-quick-bar button[type="button"]:not(.fam-primary) {
   font: 600 12.5px/1 var(--sans);
-  background: var(--surface-ghost);
+  background: var(--btn-bg);
   color: var(--ink);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--btn-border);
   border-radius: 9px;
   padding: 9px 13px;
-  box-shadow: none;
+  box-shadow: var(--btn-shadow);
 }
 
 .auth-card button[type="button"]:hover:not(:disabled),
@@ -138,8 +138,9 @@
 .evidence-card button[type="button"]:hover:not(:disabled),
 .memory-dock button[type="button"]:not(.fam-primary):hover:not(:disabled),
 .fam-quick-bar button[type="button"]:not(.fam-primary):hover:not(:disabled) {
-  background: var(--gold-soft);
+  background: var(--btn-bg-hover);
   border-color: var(--line-gold);
+  transform: translateY(-1px);
 }
 
 .actions {
@@ -541,19 +542,21 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  padding: 9px 10px;
+  padding: 9px 12px;
   border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--surface-subtle);
-  color: var(--muted);
+  border: 1px solid var(--btn-border);
+  background: var(--btn-bg);
+  color: var(--ink-soft);
   font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
+  box-shadow: var(--btn-shadow);
 }
 .j-step:hover {
   border-color: var(--line-gold);
-  background: var(--gold-soft);
-  color: var(--gold-text);
+  background: var(--btn-bg-hover);
+  color: var(--ink);
+  transform: translateY(-1px);
 }
 .j-step span {
   display: inline-flex;

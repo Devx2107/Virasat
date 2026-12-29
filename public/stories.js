@@ -326,8 +326,8 @@ function renderStories() {
     ]) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'mini';
-      if (s.myVote === v) b.style.borderColor = 'var(--gold)';
+      b.className = v === 'endorse' ? 'mini approve' : (v === 'dispute' ? 'mini danger' : 'mini');
+      b.setAttribute('aria-pressed', String(s.myVote === v));
       b.textContent = lbl;
       b.addEventListener('click', async () => {
         await fetch(`/api/stories/vote?as=${encodeURIComponent(viewerId)}`, {
