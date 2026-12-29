@@ -1241,6 +1241,7 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
   let lastStepAt=0;
   let bellAudioCtx=null;
   function ringAartiBell(bx,by,soundOff=false){
+    while(bellRings.length>=14) bellRings.shift();
     bellRings.push({x:bx,y:by,r:4,life:1});
     bellRings.push({x:bx,y:by,r:1,life:0.85});
     if(soundOff) return;
@@ -1265,6 +1266,7 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
   function burstKitchenSteam(){
     kettleWobble=1;
     for(let i=0;i<14;i++){
+      if(kettleSparks.length>=48) kettleSparks.shift();
       const a=-Math.PI*0.2-Math.random()*Math.PI*0.6;
       const sp=0.6+Math.random()*1.4;
       kettleSparks.push({x:63+(Math.random()-0.5)*10,y:92,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-0.4,life:1,isSteam:i%3!==0});
@@ -1458,12 +1460,12 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
         const ny=Math.max(minY,Math.min(maxY,player.y+dy*speed/norm));
         if(!blocked(nx,player.y))player.x=nx;
         if(!blocked(player.x,ny))player.y=ny;
-        if(time-lastStepAt>115 && !(reduced||Boolean(state.reducedMotion))){
+        if((time-lastStepAt>115 || time<lastStepAt) && !(reduced||Boolean(state.reducedMotion))){
           lastStepAt=time;
           let hasGold=false;
           try{hasGold=localStorage.getItem('virasat_golden_dadi')==='true';}catch{}
           const kind=hasGold?'gold':(typeof window!=='undefined'&&window.__virasatRain?'rain':'dust');
-          if(footsteps.length>26) footsteps.shift();
+          while(footsteps.length>=28) footsteps.shift();
           footsteps.push({x:player.x+(Math.random()-0.5)*5,y:player.y+1,life:1,kind});
         }
         if(time-lastSend>90){
@@ -1617,9 +1619,9 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
       }
       // Visitor-floated custom clay diyas released by clicking the Ghat river!
       for(const d of customDiyas){
-        const dx=d.x+(now?((time-d.born)*0.008):0);
+        const rawDx=d.x+(now?Math.max(0,time-d.born)*0.008:0);
+        const dx=((rawDx+12)%(WIDTH+24))-12;
         const dy=d.y+(now?Math.sin(now/700+d.phase)*1.6:0);
-        if(dx>WIDTH+12) d.x=-8;
         ctx.globalAlpha=0.45;ctx.fillStyle='#ffbd4a';
         ctx.beginPath();ctx.arc(dx,dy,9,0,Math.PI*2);ctx.fill();
         ctx.globalAlpha=1;block(ctx,dx-3,dy,6,2,'#b85c3e');block(ctx,dx-1,dy-3,2,3,'#fff0b2');

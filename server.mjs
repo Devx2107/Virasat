@@ -61,6 +61,17 @@ function checkRateLimit(request, bucket = 'sarvam', limit = rateLimitPerMin) {
   const bucketKey = `${bucket}:${clientIp(request)}`;
   const now = Date.now();
   const windowStart = now - 60_000;
+  if (!rateBuckets.has(bucketKey) && rateBuckets.size >= 10_000) {
+    for (const [k, times] of rateBuckets.entries()) {
+      const kept = times.filter(t => t > windowStart);
+      if (kept.length) rateBuckets.set(k, kept);
+      else rateBuckets.delete(k);
+    }
+    if (rateBuckets.size >= 10_000) {
+      const oldestKey = rateBuckets.keys().next().value;
+      if (oldestKey !== undefined) rateBuckets.delete(oldestKey);
+    }
+  }
   const recent = (rateBuckets.get(bucketKey) || []).filter(t => t > windowStart);
   if (recent.length >= limit) return false;
   recent.push(now);
@@ -114,8 +125,12 @@ const pages = {
 };
 
 let key = process.env.SARVAM_API_KEY || '';
-const groqKey = process.env.GROQ_API_KEY || '';
-const groqModel = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
+const groqKey = (process.env.GROQ_API_KEY || '').trim();
+const rawGroqModel = (process.env.GROQ_MODEL || '').trim();
+const groqModel = /^[a-z0-9._:/-]{3,80}$/i.test(rawGroqModel) ? rawGroqModel : 'llama-3.3-70b-versatile';
+const VALID_DADI_PAGES = new Set(['/', '/courtyard', '/station', '/lahore', '/kitchen', '/ghat', '/gather', '/stories', '/capsules', '/family']);
+const isValidWorldScene = s => typeof s === 'string' && (['courtyard', 'station', 'lahore', 'kitchen', 'ghat'].includes(s) || /^place-[a-f0-9-]{4,48}$/i.test(s));
+const stripCtrl = s => String(s ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
 
 function familyProjectConfig() {
   const url = process.env.SUPABASE_URL?.trim();
@@ -191,6 +206,9 @@ const securityHeaders = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Permissions-Policy': 'geolocation=(), camera=(), usb=(), payment=()',
+  ...(!isLoopback ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' } : {}),
 };
 
 const AUDIO_FILE_RE = /^[a-f0-9-]+\.(wav|webm|mp3|mp4|ogg)$/i;
@@ -222,8 +240,13 @@ async function input(request, maxBytes = 16000) {
   }
   const body = Buffer.concat(chunks).toString('utf8');
   try {
-    return JSON.parse(body || '{}');
-  } catch {
+    const parsed = JSON.parse(body || '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw httpError(400, 'JSON body must be an object.');
+    }
+    return parsed;
+  } catch (err) {
+    if (err?.status) throw err;
     throw httpError(400, 'Invalid JSON body.');
   }
 }
@@ -932,14 +955,16 @@ const server = createServer(async (request, response) => {
       }
     }
     if (url.pathname === '/api/dadi') {
-      const msg = String(body.message || '').trim().slice(0, 280);
+      const msg = stripCtrl(body.message).slice(0, 280);
       if (!msg) return send(response, 400, { error: 'Ask Dadi a question first.' });
-      const page = String(body.page || '/').trim().slice(0, 40);
+      const rawPage = String(body.page || '/').split('?')[0].trim();
+      const page = VALID_DADI_PAGES.has(rawPage) ? rawPage : '/';
       const history = Array.isArray(body.history)
         ? body.history
           .filter(h => h && (h.role === 'user' || h.role === 'assistant') && typeof h.content === 'string')
           .slice(-6)
-          .map(h => ({ role: h.role, content: h.content.trim().slice(0, 280) }))
+          .map(h => ({ role: h.role, content: stripCtrl(h.content).slice(0, 280) }))
+          .filter(h => h.content.length > 0)
         : [];
       const systemPrompt = [
         'You are Dadi Ji, a warm, witty, affectionate elderly Indian grandmother guiding visitors inside Virasat, a pixel-art family memory museum.',
@@ -1447,8 +1472,13 @@ server.on('upgrade', (request, socket, head) => {
     return;
   }
   if (url.pathname === '/api/world-ws') {
+    if (!checkRateLimit(request, 'ws', Math.max(20, rateLimitPerMin)) || worldSockets.clients.size >= 60) {
+      socket.end('HTTP/1.1 429 Too Many Requests\r\nRetry-After: 60\r\nConnection: close\r\n\r\n');
+      return;
+    }
     const viewerId = isMember(url.searchParams.get('as')) ? url.searchParams.get('as') : 'ananya';
-    const scene = ['courtyard', 'station', 'lahore'].includes(url.searchParams.get('scene')) ? url.searchParams.get('scene') : 'courtyard';
+    const rawScene = url.searchParams.get('scene') || '';
+    const scene = isValidWorldScene(rawScene) ? rawScene : 'courtyard';
     worldSockets.handleUpgrade(request, socket, head, client => worldSockets.emit('connection', client, viewerId, scene));
     return;
   }
@@ -1469,11 +1499,17 @@ worldSockets.on('connection', (client, viewerId, scene) => {
   client.send(JSON.stringify({ event: 'world', data: store.snapshotFor(viewerId) }));
   broadcastPresence();
 
+  let msgWindowStart = Date.now();
+  let msgCount = 0;
   client.on('message', raw => {
+    const nowMs = Date.now();
+    if (nowMs - msgWindowStart > 1000) { msgWindowStart = nowMs; msgCount = 0; }
+    if (++msgCount > 40) return;
     try {
       const msg = JSON.parse(raw.toString());
+      if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return;
       if (msg.event === 'move') {
-        meta.scene = ['courtyard', 'station', 'lahore'].includes(msg.scene) ? msg.scene : meta.scene;
+        meta.scene = isValidWorldScene(msg.scene) ? msg.scene : meta.scene;
         meta.x = Number.isFinite(Number(msg.x)) ? Math.max(0, Math.min(400, Number(msg.x))) : 204;
         meta.y = Number.isFinite(Number(msg.y)) ? Math.max(0, Math.min(272, Number(msg.y))) : 188;
         meta.facing = ['up', 'down', 'left', 'right'].includes(msg.facing) ? msg.facing : 'down';
@@ -1487,6 +1523,7 @@ worldSockets.on('connection', (client, viewerId, scene) => {
         const pc = store.data.gathering?.privateCall?.members;
         if (pc && (pc.includes(meta.viewerId) !== pc.includes(msg.to))) return;
         const payload = JSON.stringify({ event: msg.event, from: meta.viewerId, data: msg.data });
+        if (payload.length > 3800) return;
         for (const [peerWs, peerMeta] of worldClients.entries()) {
           if (peerWs !== client && peerMeta.viewerId === msg.to && peerWs.readyState === WebSocket.OPEN) {
             peerWs.send(payload);

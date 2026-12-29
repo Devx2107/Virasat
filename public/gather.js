@@ -1228,6 +1228,7 @@ let bonfireBurst = 0;
     const cx = canvas.width / 2;
     const cy = 84;
     for (let i = 0; i < 18; i++) {
+      if (bonfireSparks.length >= 72) bonfireSparks.shift();
       const a = -Math.PI * 0.15 - Math.random() * Math.PI * 0.7;
       const s = 1.6 + Math.random() * 2.8;
       bonfireSparks.push({

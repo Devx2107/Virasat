@@ -800,6 +800,7 @@ export function initDadi({ getEra, isReducedMotion, isSoundOff } = {}) {
     confettiCanvas.height = window.innerHeight;
     const colors = ['#ff9c2a', '#ffd85b', '#ff6ad5', '#57f0ff', '#7eff9b', '#fff5d6', '#b88cff'];
     const count = double ? 140 : 90;
+    if (confettiPieces.length > 240) confettiPieces.splice(0, confettiPieces.length - 240 + count);
     for (let i = 0; i < count; i++) {
       const fromLeft = i % 2 === 0;
       const angle = fromLeft

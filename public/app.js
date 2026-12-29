@@ -1293,10 +1293,10 @@ function renderInvites() {
   $('invites-list').replaceChildren(...list.map(i => {
     const box = document.createElement('div');
     box.className = 'card-box mt-6';
-    const fullUrl = `${location.origin}/invite/${i.token}`;
+    const fullUrl = `${location.origin}/invite/${encodeURIComponent(i.token)}`;
     box.innerHTML = `<h4>${escapeHtml(i.question)}</h4>
       <small>Asked by ${escapeHtml(i.ownerName)} · ${i.replies.length} ${i.replies.length === 1 ? 'reply' : 'replies'}</small>
-      <a class="invite-link" href="${fullUrl}" target="_blank" rel="noreferrer">${escapeHtml(fullUrl)}</a>`;
+      <a class="invite-link" href="${escapeHtml(fullUrl)}" target="_blank" rel="noreferrer">${escapeHtml(fullUrl)}</a>`;
     const btnRow = document.createElement('div');
     btnRow.className = 'vote-row';
     const copyBtn = document.createElement('button');
