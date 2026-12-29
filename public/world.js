@@ -1221,7 +1221,21 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
   let activeScene='courtyard';
   let portalHandler=null;
   const footsteps=[];
-  const customDiyas=[];
+  const DIYA_KEY='virasat_ghat_diyas';
+  const DIYA_TTL_MS=30*60*1000;
+  const DIYA_MAX=40;
+  const customDiyas=(()=>{
+    try{
+      const raw=JSON.parse(sessionStorage.getItem(DIYA_KEY)||'[]');
+      const nowMs=Date.now();
+      return Array.isArray(raw)
+        ? raw.filter(d=>d && Number.isFinite(d.x) && Number.isFinite(d.y) && Number.isFinite(d.bornAt) && Number.isFinite(d.phase) && (nowMs-d.bornAt)<DIYA_TTL_MS).slice(-DIYA_MAX)
+        : [];
+    }catch{return [];}
+  })();
+  const saveDiyas=()=>{
+    try{sessionStorage.setItem(DIYA_KEY,JSON.stringify(customDiyas.slice(-DIYA_MAX)));}catch{}
+  };
   const bellRings=[];
   const kettleSparks=[];
   let kettleWobble=0;
@@ -1328,10 +1342,11 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
           ringAartiBell(236,184,Boolean(readState()?.soundOff));
           return false;
         }
-        // Click open river water to float your own glowing clay diya!
+        // Click open river water to float your own glowing clay diya (persists 30 min across visits)!
         if(sy>=94 && sy<=150 && sx>=46 && sx<=354){
-          if(customDiyas.length>=14) customDiyas.shift();
-          customDiyas.push({x:sx,y:sy,born:performance.now(),phase:Math.random()*Math.PI*2});
+          while(customDiyas.length>=DIYA_MAX) customDiyas.shift();
+          customDiyas.push({x:Math.round(sx),y:Math.round(sy),bornAt:Date.now(),phase:Math.random()*Math.PI*2});
+          saveDiyas();
           return true;
         }
       }
@@ -1379,7 +1394,6 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
       moveTarget=null;
       resetBoat();
       footsteps.length=0;
-      customDiyas.length=0;
       bellRings.length=0;
       kettleSparks.length=0;
       cloudClearTime.clear();
@@ -1606,15 +1620,22 @@ export function createWorld(canvas,readState,onReach,onNearby=()=>{},onMove=()=>
         const py=104+(i%5)*9+(now?Math.sin(now/800+i)*1.5:0);
         block(ctx,px,py,2,1,i%2===0?'#ff9824':'#ffd24c');
       }
-      // Visitor-floated custom clay diyas released by clicking the Ghat river!
-      for(const d of customDiyas){
-        const rawDx=d.x+(now?Math.max(0,time-d.born)*0.008:0);
+      // Visitor-floated custom clay diyas released by clicking the Ghat river (30 min lifetime, gentle drift)!
+      const nowMs=Date.now();
+      let pruned=false;
+      for(let i=customDiyas.length-1;i>=0;i--){
+        const d=customDiyas[i];
+        const ageMs=Math.max(0,nowMs-d.bornAt);
+        if(ageMs>=DIYA_TTL_MS){customDiyas.splice(i,1);pruned=true;continue;}
+        const fade=ageMs>DIYA_TTL_MS-15000?Math.max(0,(DIYA_TTL_MS-ageMs)/15000):1;
+        const rawDx=d.x+(now?ageMs*0.0045:0);
         const dx=((rawDx+12)%(WIDTH+24))-12;
         const dy=d.y+(now?Math.sin(now/700+d.phase)*1.6:0);
-        ctx.globalAlpha=0.45;ctx.fillStyle='#ffbd4a';
+        ctx.globalAlpha=0.45*fade;ctx.fillStyle='#ffbd4a';
         ctx.beginPath();ctx.arc(dx,dy,9,0,Math.PI*2);ctx.fill();
-        ctx.globalAlpha=1;block(ctx,dx-3,dy,6,2,'#b85c3e');block(ctx,dx-1,dy-3,2,3,'#fff0b2');
+        ctx.globalAlpha=fade;block(ctx,dx-3,dy,6,2,'#b85c3e');block(ctx,dx-1,dy-3,2,3,'#fff0b2');
       }
+      if(pruned) saveDiyas();
       // Expanding golden soundwave rings from clicking the Brass Aarti Bell!
       for(let i=bellRings.length-1;i>=0;i--){
         const b=bellRings[i];
