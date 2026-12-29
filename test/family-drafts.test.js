@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { savePrivateTextDraft, createPrivateDraftWriter, readVoiceBackupPreference, writeVoiceBackupPreference, savePrivateDraftAudio } from '../public/family-drafts.js';
+import { savePrivateTextDraft, createPrivateDraftWriter, readPrivateDraftPage, readVoiceBackupPreference, writeVoiceBackupPreference, savePrivateDraftAudio } from '../public/family-drafts.js';
 
 function fakeClient() {
   let row = null, loseResponse = false;
@@ -29,6 +29,37 @@ function fakeClient() {
   };
 }
 const draft = { id: 'd', familyId: 'f', authorId: 'a', content: 'First story', audience: 'private', caption: '', revision: null };
+
+test('private drafts use a timestamp and ID cursor to reach older drafts', async () => {
+  const updated_at = '2026-12-29T10:00:00+00:00';
+  const records = Array.from({ length: 31 }, (_, index) => ({ id: String(31 - index), updated_at }));
+  const calls = [];
+  const client = {
+    from(table) {
+      calls.push(['table', table]);
+      return {
+        select() { return this; },
+        eq(...args) { calls.push(['eq', ...args]); return this; },
+        order(field, { ascending }) { calls.push(['order', field, ascending]); return this; },
+        or(value) { calls.push(['or', value]); return this; },
+        async limit(count) {
+          calls.push(['limit', count]);
+          return { data: calls.some(([type]) => type === 'or') ? records.slice(30) : records };
+        },
+      };
+    },
+  };
+  const first = await readPrivateDraftPage(client, 'family', 'author');
+  assert.equal(first.rows.length, 30);
+  assert.deepEqual(first.next, { id: '2', updated_at });
+  const second = await readPrivateDraftPage(client, 'family', 'author', first.next);
+  assert.deepEqual(second, { rows: [{ id: '1', updated_at }], next: null });
+  assert.deepEqual(calls.slice(0, 6), [
+    ['table', 'virasat_family_drafts'], ['eq', 'family_id', 'family'], ['eq', 'author_id', 'author'],
+    ['order', 'updated_at', false], ['order', 'id', false], ['limit', 31],
+  ]);
+  assert.deepEqual(calls.at(-2), ['or', `updated_at.lt.${updated_at},and(updated_at.eq.${updated_at},id.lt.2)`]);
+});
 
 test('a lost create response can be retried without creating another draft', async () => {
   const client = fakeClient(); client.loseNextResponse();

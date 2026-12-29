@@ -1,9 +1,9 @@
 import { initShell, escapeHtml, blobToBase64, showToast } from '/shell.js';
 import { createWorld, drawCourtyardPreview } from './world.js';
 import { familyMarkers } from './family-world.js';
-import { publishFamilyMemory } from './family-save.js';
-import { createPrivateDraftWriter, readVoiceBackupPreference, writeVoiceBackupPreference, savePrivateDraftAudio } from './family-drafts.js';
-import { clearFamilyPanelContent, createFamilyLive, quarantineSharedMemories } from './family-live.js';
+import { isFamilyMemoryPublished, publishFamilyMemory } from './family-save.js';
+import { createPrivateDraftWriter, readPrivateDraftPage, readVoiceBackupPreference, writeVoiceBackupPreference, savePrivateDraftAudio } from './family-drafts.js';
+import { clearFamilyPanelContent, createFamilyLive, familyInboxPageSize, quarantineSharedMemories, readFamilyInbox } from './family-live.js';
 import { languages } from './languages.js';
 import { catalog, colors } from './model.js';
 
@@ -55,6 +55,7 @@ $('nav-signin-jump')?.addEventListener('click', () => {
 let user = null;
 let activeFamilyId = '';
 let cloudDraft = null, cloudDraftTimer = null;
+let draftListRequest = 0, draftListCursor = null, draftListBusy = false;
 let voicePreferenceRequest = 0, voiceBackupPreference = null, backupOperation = null;
 let memoryVersion = 0;
 let investigationVersion = 0;
@@ -69,7 +70,7 @@ let pendingMemorySave = null, memorySaveBusy = false;
 let audioDraft = null, audioUrl = '', recorder = null, recorderStream = null, recordTimer = null, recordingGeneration = 0;
 let recordedMs = 0, recordingStarted = 0;
 let captureStarting = false, voiceArt = null, voiceSuggestions = [], voiceArtRequest = 0;
-let publicationId = null;
+let memoryPublication = null;
 let photoDraft = null, photoUrl = '';
 function clearPhotoDraft() {
   photoDraft = null;
@@ -173,7 +174,7 @@ const live = createFamilyLive({
 });
 function scheduleMemoryUpdate() {
   const generation = ++memoryUpdateGeneration;
-  clearFamilySearch(); refreshUnread();
+  clearFamilySearch(); refreshInboxOnActivity();
   memoryUpdatePending = true;
   // An open editor must not keep other people's withdrawn content on screen.
   // Keep the owner's draft, but hide shared material until it can be re-read.
@@ -411,9 +412,12 @@ $('voice-backup-preference').addEventListener('change', async event => {
 });
 function resetCloudDraft() {
   clearTimeout(cloudDraftTimer); cloudDraftTimer = null; cloudDraft = null;
+  draftListRequest++; draftListCursor = null; draftListBusy = false;
   $('cloud-draft-status').textContent = 'Text drafts save privately as you write.';
   $('cloud-draft-retry').hidden = true; $('cloud-draft-fork').hidden = true;
   $('cloud-draft-list').replaceChildren(new Option('Choose a draft', ''));
+  $('cloud-draft-more').hidden = true; $('cloud-draft-more').disabled = false;
+  $('cloud-draft-list-status').textContent = '';
 }
 function cloudSnapshot() {
   return { content: $('memory').value, audience: $('audience').value, caption: $('photo-caption').value.trim().slice(0, 200) };
@@ -466,13 +470,33 @@ function scheduleCloudDraft() {
   $('cloud-draft-status').textContent = 'Unsaved text changes…';
   cloudDraftTimer = setTimeout(() => { cloudDraftTimer = null; saveCloudDraft(state); }, 1000);
 }
-async function refreshCloudDraftList() {
+async function refreshCloudDraftList(more = false) {
   const familyId = $('families').value, authorId = user?.id;
-  if (!familyId || !authorId) return;
-  const result = await client.from('virasat_family_drafts').select('id,content,updated_at').eq('family_id', familyId).eq('author_id', authorId).order('updated_at', { ascending: false }).limit(30);
-  if (familyId !== $('families').value || authorId !== user?.id) return;
-  if (result.error) { $('cloud-draft-status').textContent = 'Private drafts are unavailable. Your current text remains here.'; return; }
-  $('cloud-draft-list').replaceChildren(new Option('Choose a draft', ''), ...result.data.map(row => new Option(row.content.trim().slice(0, 65) || 'Untitled draft', row.id)));
+  if (!familyId || !authorId || (more && (!draftListCursor || draftListBusy))) return;
+  const request = ++draftListRequest, cursor = more ? draftListCursor : null;
+  const current = () => request === draftListRequest && familyId === $('families').value && authorId === user?.id;
+  const list = $('cloud-draft-list'), button = $('cloud-draft-more'), feedback = $('cloud-draft-list-status');
+  draftListBusy = true; button.disabled = true;
+  feedback.textContent = 'Loading drafts…';
+  try {
+    const { rows, next } = await readPrivateDraftPage(client, familyId, authorId, cursor);
+    if (!current()) return;
+    const selected = list.value;
+    if (!more) list.replaceChildren(new Option('Choose a draft', ''));
+    const loaded = new Set([...list.options].map(option => option.value));
+    for (const row of rows) {
+      if (!loaded.has(row.id)) list.add(new Option(row.content.trim().slice(0, 65) || 'Untitled draft', row.id));
+    }
+    if (loaded.has(selected) || rows.some(row => row.id === selected)) list.value = selected;
+    draftListCursor = next;
+    if (!next && document.activeElement === button) list.focus();
+    button.hidden = !next;
+    feedback.textContent = list.length > 1 ? `${list.length - 1} drafts loaded.` : 'No saved drafts.';
+  } catch {
+    if (current()) feedback.textContent = 'Could not load drafts. Try again.';
+  } finally {
+    if (current()) { draftListBusy = false; button.disabled = false; }
+  }
 }
 function updateDraftTranscript(value) {
   if ($('memory').value !== value) $('memory').value = value;
@@ -497,7 +521,8 @@ $('cloud-draft-fork').onclick = run(async () => {
     await refreshCloudDraftList();
   }
 });
-$('cloud-draft-refresh').addEventListener('click', () => refreshCloudDraftList().catch(() => { $('cloud-draft-status').textContent = 'Could not load drafts. Try again.'; }));
+$('cloud-draft-refresh').onclick = () => refreshCloudDraftList();
+$('cloud-draft-more').onclick = () => refreshCloudDraftList(true);
 $('cloud-draft-delete').addEventListener('click', run(async () => {
   const id = $('cloud-draft-list').value, familyId = $('families').value, authorId = user?.id;
   if (pendingMemorySave || captureStarting || recorder) throw new Error('Finish the current recording or save first.');
@@ -510,10 +535,14 @@ $('cloud-draft-delete').addEventListener('click', run(async () => {
   const deleted = checked(await client.from('virasat_family_drafts').delete().eq('id', id).eq('family_id', familyId).eq('author_id', authorId).eq('revision', row.revision).select('id').maybeSingle());
   if (!deleted) throw new Error('The draft changed or access was removed. Refresh before trying again.');
   if (familyId !== $('families').value || authorId !== user?.id) return;
-  await refreshCloudDraftList(); $('cloud-draft-status').textContent = 'Private draft deleted.';
+  const list = $('cloud-draft-list');
+  if (list.value === id) list.value = '';
+  [...list.options].find(option => option.value === id)?.remove();
+  $('cloud-draft-list-status').textContent = list.length > 1 ? `${list.length - 1} drafts loaded.` : 'No drafts loaded.';
+  $('cloud-draft-status').textContent = 'Private draft deleted.';
 }));
 $('cloud-draft-controls').addEventListener('toggle', event => {
-  if (event.currentTarget.open) refreshCloudDraftList().catch(() => { $('cloud-draft-status').textContent = 'Could not load drafts. Try again.'; });
+  if (event.currentTarget.open) refreshCloudDraftList();
 });
 async function prepareToLeaveDraft(prompt) {
   if (pendingMemorySave || captureStarting || recorder) throw new Error('Finish the current recording or save first.');
@@ -530,7 +559,7 @@ $('cloud-draft-new').onclick = run(async () => {
   if (!familyId || !actor || !(await prepareToLeaveDraft('Start a new draft and discard the recording or photo that is only in this tab?'))) return;
   if (familyId !== $('families').value || actor !== user?.id) return;
   resetCloudDraft(); closeVoiceStudio(); clearRecording(); clearPhotoDraft();
-  publicationId = null;
+  memoryPublication = null;
   $('memory').value = ''; $('audience').value = 'private';
   $('memory').focus();
   await refreshCloudDraftList();
@@ -545,7 +574,7 @@ $('cloud-draft-resume').addEventListener('click', run(async () => {
   if (!row || familyId !== $('families').value || authorId !== user?.id) throw new Error('This draft is no longer available.');
   if (cloudDraft !== existing || existing?.edit !== edit || pendingMemorySave) return;
   closeVoiceStudio(); clearRecording(); clearPhotoDraft();
-  publicationId = null;
+  memoryPublication = null;
   const identity = { id: row.id, familyId, authorId };
   cloudDraft = { ...identity, writer: createPrivateDraftWriter(client, identity, row.revision), edit: 0 };
   const restoredState = cloudDraft, audioGeneration = recordingGeneration;
@@ -772,7 +801,7 @@ document.querySelectorAll('[data-ftab-jump]').forEach(btn => btn.addEventListene
   if (targetId) $(targetId)?.focus();
   if (btn.dataset.memoryFocus === 'voice') $('voice-record').click();
   if (btn.closest('#family-sidebar-tools')) {
-    if (!document.body.classList.contains('nav-pinned')) shell.closeNavMenu({ restoreFocus: false });
+    if (!$('nav-menu-drawer').classList.contains('nav-docked')) shell.closeNavMenu({ restoreFocus: false });
     document.querySelector(`.fam-tab[data-ftab="${btn.dataset.ftabJump}"]`)?.focus();
   }
 }));
@@ -802,10 +831,10 @@ $('evidence-source').onclick = run(() => openFamilyLocation({
   kind: 'memory', id: activeEvidenceId, familyId: $('families').value,
 }));
 
-let inboxVersion = 0, inboxCursor = null, inboxBusy = false;
+let inboxVersion = 0, inboxCursor = null, inboxBusy = false, inboxRows = [];
 const notificationLabels = { reply: 'New reply to your question', invitation: 'Family invitation', discovery: 'New courtyard discovery' };
 function clearInbox() {
-  inboxVersion++; inboxCursor = null; inboxBusy = false;
+  inboxVersion++; inboxCursor = null; inboxBusy = false; inboxRows = [];
   $('inbox-items').replaceChildren();
   $('inbox-status').textContent = '';
   $('inbox-count').hidden = true;
@@ -829,7 +858,7 @@ async function markInboxRead(id = null) {
   checked(await update);
   await refreshUnread();
 }
-async function refreshInbox(more = false) {
+async function refreshInbox({ more = false, background = false } = {}) {
   const actor = user?.id;
   if (!actor || inboxBusy || (more && !inboxCursor)) return;
   const version = ++inboxVersion;
@@ -837,72 +866,99 @@ async function refreshInbox(more = false) {
   const items = $('inbox-items'), cursor = more ? inboxCursor : null;
   inboxBusy = true;
   $('inbox-more').disabled = true;
-  $('inbox-status').textContent = 'Loading inbox…';
+  if (!background) $('inbox-status').textContent = 'Loading inbox…';
   try {
-    const rows = checked(await client.rpc('virasat_family_inbox', cursor
-      ? { before_time: cursor.created_at, before_id: cursor.id } : {}));
+    const depth = more ? 1 : Math.max(1, Math.ceil(inboxRows.length / familyInboxPageSize));
+    const { rows, next } = await readFamilyInbox(client, { cursor, pages: depth });
     if (!current()) return;
-    if (!more) items.replaceChildren();
-    for (const row of rows) {
-      const item = document.createElement('article');
-      item.className = 'inbox-item'; item.dataset.unread = String(!row.read_at);
-      const title = document.createElement('h3'); title.textContent = notificationLabels[row.kind];
-      const detail = document.createElement('p');
-      detail.textContent = `${row.family_name} · ${new Date(row.created_at).toLocaleString()}`;
-      const read = document.createElement('span'); read.className = 'inbox-read-state'; read.textContent = row.read_at ? 'Read' : 'Unread';
-      const action = document.createElement('button'); action.type = 'button';
-      action.textContent = row.kind === 'invitation' ? row.accepted ? 'Open family' : 'Accept invitation'
-        : row.kind === 'reply' ? 'Open question' : 'Open discovery';
-      action.onclick = run(async () => {
-        if (user?.id !== actor) return;
-        action.disabled = true;
-        try {
-          // Re-read the event immediately before opening it, including invitations.
-          const event = checked(await client.from('virasat_family_notifications').select('id').eq('id', row.id).maybeSingle());
-          if (user?.id !== actor) return;
-          if (!event) { item.remove(); await refreshUnread(); throw new Error('This notification is no longer available.'); }
-          if (row.kind === 'invitation') {
-            const familyId = row.accepted ? row.family_id
-              : checked(await client.rpc('virasat_accept_inbox_invitation', { target_id: row.object_id }));
-            if (user?.id !== actor) return;
-            if (!await switchFamily(familyId, !row.accepted)) return;
-            if (row.accepted) await markInboxRead(row.id);
-            selectFamilyTab('circle');
-            $('ftab-circle').focus();
-            if (!row.accepted) status('Invitation accepted. You joined the family.');
-          } else {
-            const opened = await openFamilyLocation({
-              kind: row.kind === 'reply' ? 'question' : 'discovery', id: row.target_id, familyId: row.family_id,
-            });
-            if (!opened || user?.id !== actor) return;
-            await markInboxRead(row.id);
-          }
-          item.dataset.unread = 'false'; read.textContent = 'Read';
-        } finally { action.disabled = false; }
-      });
-      item.append(title, detail, read, action); items.append(item);
+    const updated = more ? [...inboxRows, ...rows] : rows;
+    if (!background || JSON.stringify(updated) !== JSON.stringify(inboxRows)) {
+      renderInboxRows(items, updated, actor);
     }
-    inboxCursor = rows.length === 25 ? rows.at(-1) : null;
+    inboxRows = updated;
+    inboxCursor = next;
+    if (!inboxCursor && document.activeElement === $('inbox-more')) $('inbox-refresh').focus();
     $('inbox-more').hidden = !inboxCursor;
-    $('inbox-status').textContent = items.childElementCount ? '' : 'Your inbox is empty.';
-    refreshUnread();
+    $('inbox-status').textContent = inboxRows.length ? '' : 'Your inbox is empty.';
   } catch {
     if (!current()) return;
-    items.replaceChildren();
-    inboxCursor = null; $('inbox-more').hidden = true;
-    $('inbox-status').textContent = 'Inbox unavailable. Refresh to try again.';
+    $('inbox-status').textContent = inboxRows.length
+      ? 'Could not refresh the inbox. Showing the last update.' : 'Inbox unavailable. Refresh to try again.';
   } finally {
-    if (current()) { inboxBusy = false; $('inbox-more').disabled = false; }
+    if (current()) {
+      inboxBusy = false; $('inbox-more').disabled = false;
+      refreshUnread();
+    }
   }
+}
+function renderInboxRows(items, rows, actor) {
+  const focusedId = items.contains(document.activeElement)
+    ? document.activeElement.closest('[data-notification-id]')?.dataset.notificationId : null;
+  const scrollTop = $('family-drawer').scrollTop;
+  const rendered = rows.map(row => {
+    const item = document.createElement('article');
+    item.className = 'inbox-item';
+    item.dataset.unread = String(!row.read_at); item.dataset.notificationId = row.id;
+    const title = document.createElement('h3'); title.textContent = notificationLabels[row.kind];
+    const detail = document.createElement('p');
+    detail.textContent = `${row.family_name} · ${new Date(row.created_at).toLocaleString()}`;
+    const read = document.createElement('span'); read.className = 'inbox-read-state'; read.textContent = row.read_at ? 'Read' : 'Unread';
+    const action = document.createElement('button'); action.type = 'button';
+    action.textContent = row.kind === 'invitation' ? row.accepted ? 'Open family' : 'Accept invitation'
+      : row.kind === 'reply' ? 'Open question' : 'Open discovery';
+    action.onclick = run(async () => {
+      if (user?.id !== actor) return;
+      action.disabled = true;
+      try {
+        // Re-read the event immediately before opening it, including invitations.
+        const event = checked(await client.from('virasat_family_notifications').select('id').eq('id', row.id).maybeSingle());
+        if (user?.id !== actor) return;
+        if (!event) {
+          inboxRows = inboxRows.filter(notification => notification.id !== row.id);
+          items.querySelector(`[data-notification-id="${row.id}"]`)?.remove();
+          await refreshInbox({ background: true });
+          throw new Error('This notification is no longer available.');
+        }
+        if (row.kind === 'invitation') {
+          const familyId = row.accepted ? row.family_id
+            : checked(await client.rpc('virasat_accept_inbox_invitation', { target_id: row.object_id }));
+          if (user?.id !== actor) return;
+          if (!await switchFamily(familyId, !row.accepted)) return;
+          if (row.accepted) await markInboxRead(row.id);
+          selectFamilyTab('circle');
+          $('ftab-circle').focus();
+          if (!row.accepted) status('Invitation accepted. You joined the family.');
+        } else {
+          const opened = await openFamilyLocation({
+            kind: row.kind === 'reply' ? 'question' : 'discovery', id: row.target_id, familyId: row.family_id,
+          });
+          if (!opened || user?.id !== actor) return;
+          await markInboxRead(row.id);
+        }
+        item.dataset.unread = 'false'; read.textContent = 'Read';
+      } finally { action.disabled = false; }
+    });
+    item.append(title, detail, read, action);
+    return item;
+  });
+  items.replaceChildren(...rendered);
+  if (focusedId) {
+    const button = rendered.find(item => item.dataset.notificationId === focusedId)?.querySelector('button');
+    (button || $('inbox-refresh')).focus({ preventScroll: true });
+  }
+  $('family-drawer').scrollTop = scrollTop;
+}
+function refreshInboxOnActivity() {
+  if (document.hidden || !user) return;
+  if (familyTab === 'inbox' && famDrawerOpen) refreshInbox({ background: true });
+  else refreshUnread();
 }
 $('family-inbox-open').onclick = () => { selectFamilyTab('inbox'); $('ftab-inbox').focus(); };
 $('inbox-refresh').onclick = () => refreshInbox();
-$('inbox-more').onclick = () => refreshInbox(true);
+$('inbox-more').onclick = () => refreshInbox({ more: true });
 $('inbox-read-all').onclick = run(async () => { await markInboxRead(); await refreshInbox(); });
-setInterval(() => { if (!document.hidden) refreshUnread(); }, 20000);
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && user) { refreshUnread(); if (familyTab === 'inbox' && famDrawerOpen) refreshInbox(); }
-});
+setInterval(refreshInboxOnActivity, 20000);
+document.addEventListener('visibilitychange', refreshInboxOnActivity);
 
 function clearFamilyContext() {
   memoryUpdateGeneration++;
@@ -916,7 +972,7 @@ function clearFamilyContext() {
   activeSpokenAudio = null;
   document.querySelectorAll('#memories audio, #family-questions audio').forEach(audio => audio.pause());
   resetCloudDraft();
-  pendingMemorySave = null; publicationId = null;
+  pendingMemorySave = null; memoryPublication = null;
   setMemorySaveLock(false);
   $('memory').value = ''; $('audience').value = 'private';
   clearMemories();
@@ -1882,6 +1938,38 @@ function setMemorySaveLock(locked) {
   $('families').disabled = locked;
   $('memory-save-retry').hidden = !locked;
 }
+async function prepareMemorySave(draft, current) {
+  clearTimeout(cloudDraftTimer); cloudDraftTimer = null;
+  await backupOperation?.promise;
+  if (!current()) return false;
+
+  const previous = memoryPublication.submitted;
+  const checkPrevious = () => previous && isFamilyMemoryPublished(client, draft);
+  let published = await checkPrevious();
+  if (!current()) return false;
+  const state = cloudDraft;
+  if (!published && state) {
+    const saved = await saveCloudDraft(state, true);
+    if (!current()) return false;
+    if (!saved) {
+      if (!state.conflicted) throw new Error('Private draft save failed. Your edits remain in this tab.');
+      // The earlier request can delete its draft between our lookup and this write.
+      published = await checkPrevious();
+      if (!current()) return false;
+      if (!published) throw Object.assign(new Error('Save your edits as a new draft before publishing.'), { code: 'PVD01' });
+    }
+    if (!published) {
+      draft.cloudId = state.id;
+      draft.revision = state.writer.getRevision();
+    }
+  }
+  if (published) {
+    draft.cloudId = previous.cloudId;
+    draft.revision = previous.revision;
+  }
+  draft.prepared = true;
+  return true;
+}
 async function retryMemorySave() {
   const draft = pendingMemorySave;
   if (!draft || memorySaveBusy) return;
@@ -1892,34 +1980,28 @@ async function retryMemorySave() {
   $('memory-save-retry').hidden = true;
   status('Saving your reviewed memory…');
   try {
-    if (!draft.prepared) {
-      await backupOperation?.promise;
-      if (!current()) return;
-      const state = cloudDraft;
-      if (state) {
-        clearTimeout(cloudDraftTimer); cloudDraftTimer = null;
-        if (!(await saveCloudDraft(state, true))) {
-          if (state.conflicted) throw Object.assign(new Error('Save your edits as a new draft before publishing.'), { code: 'PVD01' });
-          throw new Error('Private draft save failed. Your edits remain in this tab.');
-        }
-        draft.cloudId = state.id;
-        draft.revision = state.writer.getRevision();
-      }
-      draft.prepared = true;
-    }
+    if (!draft.prepared && !(await prepareMemorySave(draft, current))) return;
     if (!current()) return;
-    draft.submitted = true;
+    memoryPublication.submitted = { cloudId: draft.cloudId, revision: draft.revision };
     await publishFamilyMemory(client, draft, blobBase64);
     if (!current()) return;
-    pendingMemorySave = null; publicationId = null; setMemorySaveLock(false);
+    pendingMemorySave = null; memoryPublication = null; setMemorySaveLock(false);
     resetCloudDraft();
     $('memory').value = ''; $('audience').value = 'private'; closeVoiceStudio(); clearRecording(); clearPhotoDraft();
     status(draft.art ? 'Memory and discovery saved. Your private draft was cleared.' : 'Memory saved. Your private draft was cleared.');
     await refreshMemories().catch(() => status('Memory saved. Refresh the library to see it.'));
   } catch (error) {
     if (!current()) return;
-    if (error.code === 'PVD01') {
-      pendingMemorySave = null; publicationId = null; setMemorySaveLock(false);
+    if (error.code === 'PVD03') {
+      pendingMemorySave = null; memoryPublication = null; setMemorySaveLock(false);
+      if (cloudDraft?.id === draft.cloudId) resetCloudDraft();
+      scheduleCloudDraft();
+      queueVoiceBackup();
+      $('memory').focus();
+      status('The previous version was saved in Memories. Your current edits are still in the editor.');
+      await refreshMemories(true).catch(() => {});
+    } else if (error.code === 'PVD01') {
+      pendingMemorySave = null; memoryPublication = null; setMemorySaveLock(false);
       if (cloudDraft) { cloudDraft.conflicted = true; $('cloud-draft-fork').hidden = false; }
       status('This draft changed elsewhere. Save your edits as a new draft to keep both versions.');
     } else {
@@ -1932,26 +2014,22 @@ async function retryMemorySave() {
   }
 }
 $('retry-memory-save').onclick = run(retryMemorySave);
-$('discard-memory-retry').onclick = run(async () => {
+$('discard-memory-retry').onclick = () => {
   if (memorySaveBusy || !pendingMemorySave) return;
-  const draft = pendingMemorySave;
-  if (draft.submitted) {
-    const saved = checked(await client.from('virasat_family_memories').select('id').eq('id', draft.id).maybeSingle());
-    if (pendingMemorySave !== draft) return;
-    if (saved) { await retryMemorySave(); return; }
-  }
   pendingMemorySave = null; setMemorySaveLock(false);
   $('memory').focus();
-  status('Your memory is still in the editor.');
-});
+  status(memoryPublication?.submitted
+    ? 'Your memory is in the editor. Save again when connected to check the previous attempt.'
+    : 'Your memory is still in the editor.');
+};
 $('create-memory').onsubmit = run(async () => {
   if ($('voice-studio').open || captureStarting || recorder) throw new Error('Finish reviewing the recording before saving.');
   if (!user || !$('families').value || pendingMemorySave || memorySaveBusy) return;
   const snapshot = cloudSnapshot();
   if (!snapshot.content.trim()) { $('memory').focus(); throw new Error('Enter a transcript or memory.'); }
   if (snapshot.audience === 'family' && !confirm(`Share this reviewed memory${voiceArt ? ' and its discovery' : ''} with your selected family?`)) return;
-  publicationId ??= crypto.randomUUID();
-  pendingMemorySave = { ...snapshot, id: publicationId, familyId: $('families').value, authorId: user.id,
+  memoryPublication ??= { id: crypto.randomUUID(), submitted: null };
+  pendingMemorySave = { ...snapshot, id: memoryPublication.id, familyId: $('families').value, authorId: user.id,
     cloudId: null, revision: null, audio: audioDraft, photo: photoDraft, art: voiceArt };
   setMemorySaveLock(true);
   await retryMemorySave();

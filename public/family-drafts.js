@@ -79,3 +79,17 @@ export async function savePrivateDraftAudio(client, draftId, revision, audioBase
   });
   if (error) throw error;
 }
+export const privateDraftPageSize = 30;
+
+export async function readPrivateDraftPage(client, familyId, authorId, cursor) {
+  let query = client.from('virasat_family_drafts').select('id,content,updated_at')
+    .eq('family_id', familyId).eq('author_id', authorId)
+    .order('updated_at', { ascending: false }).order('id', { ascending: false });
+  if (cursor) {
+    query = query.or(`updated_at.lt.${cursor.updated_at},and(updated_at.eq.${cursor.updated_at},id.lt.${cursor.id})`);
+  }
+  const { data, error } = await query.limit(privateDraftPageSize + 1);
+  if (error) throw error;
+  const rows = data.slice(0, privateDraftPageSize);
+  return { rows, next: data.length > privateDraftPageSize ? rows.at(-1) : null };
+}

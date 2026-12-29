@@ -1,6 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clearFamilyPanelContent, createFamilyLive, peerPositions, quarantineSharedMemories } from '../public/family-live.js';
+import { clearFamilyPanelContent, createFamilyLive, peerPositions, quarantineSharedMemories, readFamilyInbox } from '../public/family-live.js';
+
+test('inbox refresh re-reads the loaded pages using the new cursor after incoming or withdrawn notifications', async () => {
+  const created_at = '2026-12-29T10:12:00+00:00';
+  const old = Array.from({ length: 26 }, (_, index) => ({ id: String(26 - index), created_at }));
+  const newest = { id: '27', created_at };
+  const visible = [newest, ...old.filter(row => row.id !== '2')];
+  const calls = [];
+  const client = { async rpc(name, args) {
+    assert.equal(name, 'virasat_family_inbox');
+    calls.push(args);
+    const index = args.before_id ? visible.findIndex(row => row.id === args.before_id) + 1 : 0;
+    return { data: visible.slice(index, index + 25) };
+  } };
+  const result = await readFamilyInbox(client, { pages: 2 });
+  assert.deepEqual(result, { rows: visible, next: null });
+  assert.deepEqual(calls, [{}, { before_time: created_at, before_id: '3' }]);
+});
 
 test('clearing a family removes the old directory, questions and invitation data', () => {
   const lists = ['family-members', 'pending-invites', 'sent-inbox-invites', 'family-questions', 'investigations', 'shared-investigations'];

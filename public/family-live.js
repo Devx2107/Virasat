@@ -19,6 +19,21 @@ export function clearFamilyPanelContent(element) {
   element('invite-result').textContent = '';
 }
 
+export const familyInboxPageSize = 25;
+
+export async function readFamilyInbox(client, { cursor = null, pages = 1 } = {}) {
+  const rows = [];
+  for (let page = 0; page < pages; page++) {
+    const { data, error } = await client.rpc('virasat_family_inbox', cursor
+      ? { before_time: cursor.created_at, before_id: cursor.id } : {});
+    if (error) throw error;
+    rows.push(...data);
+    cursor = data.length === familyInboxPageSize ? data.at(-1) : null;
+    if (!cursor) break;
+  }
+  return { rows, next: cursor };
+}
+
 export function peerPositions(rows, ownUserId, now = Date.now()) {
   return (rows || []).filter(p => p.user_id !== ownUserId && Number.isFinite(p.x) && Number.isFinite(p.y) &&
     p.x >= 47 && p.x <= 355 && p.y >= 116 && p.y <= 218 &&

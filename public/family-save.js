@@ -1,3 +1,10 @@
+export async function isFamilyMemoryPublished(client, draft) {
+  const { data, error } = await client.from('virasat_family_memories').select('id')
+    .eq('id', draft.id).eq('family_id', draft.familyId).eq('author_id', draft.authorId).maybeSingle();
+  if (error) throw error;
+  return Boolean(data);
+}
+
 export async function publishFamilyMemory(client, draft, encode) {
   const [recording, photo] = await Promise.all([
     draft.audio ? encode(draft.audio) : null,

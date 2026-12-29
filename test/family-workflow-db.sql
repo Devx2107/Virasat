@@ -1,4 +1,4 @@
--- Run only on an isolated test database with migrations through 202612290018.
+-- Run only on an isolated test database with migrations through 202612290019.
 begin;
 insert into auth.users(id, email, email_confirmed_at, raw_user_meta_data) values
   ('00000000-0000-4000-8000-000000000101', 'author@example.test', now(), '{"family_display_name":"Asha"}'),
@@ -49,12 +49,24 @@ begin
     or not exists (select 1 from public.virasat_family_draft_audio a where a.draft_id = draft) then
     raise exception 'failed publication partially committed';
   end if;
-  perform public.virasat_publish_family_memory(request,family,draft,2,'a revised mango memory','family','YQ==','audio/webm',null,null,'',art);
-  perform public.virasat_publish_family_memory(request,family,draft,2,'a revised mango memory','family','YQ==','audio/webm',null,null,'',art);
+  perform public.virasat_publish_family_memory(request,family,draft,2,'a revised mango memory','family','YQ==','audio/webm','Yg==','image/png','A caption',art);
+  if public.virasat_publish_family_memory(request,family,draft,2,'a revised mango memory','family','YQ==','audio/webm','Yg==','image/png','A caption',art) <> request then
+    raise exception 'an identical retry did not acknowledge the saved request';
+  end if;
+  begin
+    perform public.virasat_publish_family_memory(request,family,draft,2,'newer edits','family','YQ==','audio/webm','Yg==','image/png','A caption',art);
+    raise exception 'a retry of edited text falsely acknowledged the earlier version';
+  exception when sqlstate 'PVD03' then null; end;
+  begin
+    perform public.virasat_publish_family_memory(request,family,draft,2,'a revised mango memory','family','YQ==','audio/webm','Yw==','image/png','A caption',art);
+    raise exception 'a retry of an edited attachment falsely acknowledged the earlier version';
+  exception when sqlstate 'PVD03' then null; end;
   if exists (select 1 from public.virasat_family_drafts d where d.id = draft)
     or exists (select 1 from public.virasat_family_draft_audio a where a.draft_id = draft)
     or not exists (select 1 from public.virasat_family_memory_art a where a.memory_id = request)
-    or not exists (select 1 from public.virasat_voice_recordings v where v.memory_id = request) then
+    or not exists (select 1 from public.virasat_voice_recordings v where v.memory_id = request)
+    or not exists (select 1 from public.virasat_family_memory_photos p where p.memory_id = request and p.photo_base64 = 'Yg==')
+    or not exists (select 1 from public.virasat_family_memories m where m.id = request and m.content = 'a revised mango memory') then
     raise exception 'publication did not promote all reviewed parts and clear the draft';
   end if;
 end $$;
